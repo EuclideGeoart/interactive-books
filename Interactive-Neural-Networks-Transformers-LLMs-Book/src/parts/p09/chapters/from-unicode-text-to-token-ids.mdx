@@ -1,0 +1,145 @@
+---
+chapterId: IV-37
+title: "From Unicode Text to Token IDs"
+description: "Separate visible characters, Unicode scalars, UTF-16 units, UTF-8 bytes and token IDs; hand-encode and strictly decode a complete multilingual example."
+prerequisites: [IV-16]
+---
+
+import IV37Lab from '../IV37Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p09/iv37.py?raw';
+import tokenSource from '../../../../code/python/p09/token_reference.py?raw';
+
+{/* Source-only authoring: all imports, execution, rendering and validation are UNRUN. */}
+
+A text box can display a letter and an emoji side by side, but a neural network receives numbers. Before looking up an embedding, we must agree on how text becomes a sequence of integer IDs, and how those IDs recover the original text. Different ways of counting the same text produce different answers. Here we will follow each representation without discarding any information.
+
+**Learning objective:** Distinguish characters, code points, UTF-8 bytes and vocabulary IDs.
+
+<IV37Lab client:load />
+
+The authored default is `Aé🦊`: a capital A, an accented letter and a fox. Its result has **4 UTF-16 units, 3 Unicode scalars, 7 bytes and 7 byte-token IDs** with EOS off. Edit the text, inspect a saved calculation step, then reset to follow the worked example. Turning EOS on appends one special ID; it does not add a visible character to the decoded text. Empty text is also a real input: its byte and scalar streams are empty, not padded with an invented letter.
+
+Review <PrerequisiteLink id="IV-16" /> for how an ID selects an embedding row. Book II's <PrerequisiteLink id="I.8" /> introduces indexed lists; Book III's <PrerequisiteLink id="III-41" /> connects representations to neural composition. This lesson supplies the discrete input representation before any learned vector. No model is trained here.
+
+## Five things that “character” might mean
+
+A **character** is a useful informal word for a written item. A **grapheme cluster** is a group of code points treated as a text unit by Unicode segmentation rules; it often corresponds to one perceived character. A visible accented letter may be one code point or a base letter plus a combining mark. Some emoji join several code points. This lab does not implement grapheme segmentation, so its scalar counter is not a universal count of perceived characters.
+
+A **code point** is a Unicode number, written for example as U+0041. `U+` announces the notation; the following digits are **hexadecimal**, or base 16. Hex digits A..F mean decimal 10..15. A **Unicode scalar value** is a code point from 0 through hexadecimal 10FFFF, excluding D800..DFFF. The excluded range contains surrogate code units used by UTF-16. Here a valid text's CodePoints tensor lists scalars in source order.
+
+**UTF-16** represents a scalar with one or two 16-bit code units. A code unit is a storage item, not necessarily a whole character. JavaScript string offsets count these units, starting at zero. **UTF-8** represents each scalar with one to four **bytes**, integers from 0 through 255. A byte has eight binary digits, or bits. Neither encoding learns anything about language: each follows a reversible storage rule.
+
+A **token** is one item emitted by a tokenizer, and its **ID** is an integer naming a vocabulary item. This chapter declares a byte vocabulary: byte value 65 gets ID 65, and similarly for all 256 byte values. That equality is our explicit choice. Other tokenizers can assign different IDs to the same bytes. Nearby IDs do not imply nearby meanings; embedding coordinates are separate learned quantities.
+
+## Names, indices and shapes
+
+Let S be the number of Unicode scalars, U the number of UTF-16 units, B the number of UTF-8 bytes, and T the number of emitted tokens. Lowercase i is a zero-based scalar index; j is a zero-based byte index. An **offset** says where an item begins in a storage sequence; a **width** says how many storage items it occupies. In this example scalar i=2 begins at UTF-16 offset 2 and occupies two units.
+
+The one-dimensional tensors (named numeric lists here) are CodePoints `[S]` and UTF16Offsets `[S]`, with a Scalars axis; Bytes `[B]` and DecodedBytes `[B]`, with a Bytes axis; and TokenIDs `[T]`, with a Tokens axis. Brackets describe list length, not a matrix multiplication. Their `int32` storage means signed 32-bit integers; every permitted value fits exactly. Original and reconstructed strings are textual metadata in the same result. They are not coerced into a numeric tensor.
+
+The flag eos is the integer 0 or 1. EOS means **end of sequence**. Its reserved ID is 512, outside the byte IDs 0..255. Thus T=B+eos. With empty input and eos=0, S=U=B=T=0; zero-length tensors are omitted, while the empty streams and counters remain meaningful. With eos=1, empty text emits only ID 512 and still decodes to empty text.
+
+## Start with the source scalars and UTF-16
+
+The exact default scalars are U+0041=65, U+00E9=233 and U+1F98A=129418. The first two each occupy one UTF-16 unit. The fox occupies the pair D83E, DD8A, decimal units 55358 and 56714. These are **two surrogate units representing one scalar**, not two independently valid scalar values.
+
+For a high surrogate h and low surrogate l, the supplementary scalar is
+
+$$
+c=(h-\mathrm{D800})\,1024+(l-\mathrm{DC00})+65536.
+$$
+
+Here c names the scalar's decimal value; h and l name the two units, and hexadecimal constants are written without `U+` because these are storage units. For the fox, D83E−D800=55358−55296=62 and DD8A−DC00=56714−56320=394. Therefore c=62·1024+394+65536=63488+394+65536=129418. Going the other way, c−65536=63882=62·1024+394, recovering high 55296+62=55358=D83E and low 56320+394=56714=DD8A.
+
+The scalar offsets are `[0,1,2]` and widths are `[1,1,2]`; the total is 1+1+2=4 UTF-16 units. A lone high or low surrogate has no scalar under this rule. The model rejects it instead of replacing it with a different character.
+
+## Why UTF-8 uses six-bit groups
+
+Binary prefixes distinguish a starting byte from following bytes. ASCII names the first 128 character codes, including basic Latin letters, digits and control codes. An ASCII scalar from 0 through 127 fits in `0xxxxxxx`. A two-byte scalar uses `110xxxxx 10xxxxxx`; a three-byte scalar uses `1110xxxx 10xxxxxx 10xxxxxx`; and a four-byte scalar uses `11110xxx 10xxxxxx 10xxxxxx 10xxxxxx`. Each x is a payload bit taken from the scalar. A **continuation byte** begins with `10`, leaving six payload bits, so its payload is between 0 and 63.
+
+Six bits have 64 possible values because 2⁶=64. Splitting an integer into groups of six bits is therefore the same arithmetic as writing base-64 digits. This is the reason for the factors 64, 4096=64² and 262144=64³ below. It is **not the Base64 file-to-text encoding**, and it does not produce Base64 alphabet characters. UTF-8 adds binary marker prefixes to the groups instead.
+
+For a nonnegative integer c, division by 64 gives a quotient q and remainder r with c=64q+r and 0≤r≤63. Repeated division obtains the higher groups. In code, a right shift by six removes one low group; masking with hexadecimal 3F keeps only the low six bits. A bitwise OR combines payload and prefix whose occupied bit positions do not overlap. The continuation marker is hexadecimal 80=128; the two-, three- and four-byte lead markers are C0=192, E0=224 and F0=240. Lead-byte payload capacity shrinks as more marker bits are needed.
+
+The shortest permitted width depends on c: 0..127 uses one byte; 128..2047 uses two; 2048..65535 uses three, excluding surrogate scalars; and 65536..1114111 uses four. Thus é=233 belongs to the two-byte branch and the fox=129418 belongs to the four-byte branch. A prefix identifies a width, but a decoder must also check that the recovered scalar belongs in that width's range.
+
+## Encode every default scalar
+
+For A, c=65 is below 128. Its byte is simply 65, hexadecimal 41, binary `01000001`.
+
+For é, 233=3·64+41. The two payload groups are 3 and 41. Its lead byte is 192+3=195=C3, binary `11000011`. Its continuation is 128+41=169=A9, binary `10101001`. Together they encode exactly 233; neither byte alone names the accented letter.
+
+For the fox, the four payload groups are 0,31,38,10:
+
+$$
+129418=0\cdot262144+31\cdot4096+38\cdot64+10
+       =0+126976+2432+10.
+$$
+
+Attach the prefixes in order: 240+0=240=F0; 128+31=159=9F; 128+38=166=A6; 128+10=138=8A. Their binary forms are `11110000 10011111 10100110 10001010`. These four bytes are one scalar's UTF-8 representation.
+
+<div class="table-scroll" role="region" aria-label="Complete default scalar to byte and token mapping" tabindex="0">
+
+| Scalar index i | Scalar, decimal | UTF-16 offset, width | UTF-8 byte offset, width | Bytes and byte-token IDs |
+| --- | --- | --- | --- | --- |
+| 0 | A, 65 | 0, 1 | 0, 1 | 65 |
+| 1 | é, 233 | 1, 1 | 1, 2 | 195, 169 |
+| 2 | 🦊, 129418 | 2, 2 | 3, 4 | 240, 159, 166, 138 |
+
+</div>
+
+Concatenating in scalar order gives Bytes and TokenIDs `[65,195,169,240,159,166,138]`. Concatenation means appending lists without reordering their contents. EOS on appends 512, making eight IDs; the seven text bytes stay unchanged.
+
+## Reverse all the way to text
+
+Decoding starts from the actual IDs. For this vocabulary, each ordinary ID must be an integer from 0 through 255 and contributes its equal-valued byte. EOS is allowed exactly once at the tail when its flag is on; it contributes no byte. An unknown ID, a missing required EOS, an unexpected EOS or an interior EOS is invalid. The decoder does not copy the original string as its answer.
+
+Read the recovered bytes from left to right. Byte 65 begins with `0`, so it directly yields scalar 65, U+0041, and UTF-16 unit 0041. Byte 195=C3 begins with `110`, so it requires exactly one continuation. Removing its three marker bits leaves payload 3. Byte 169=A9 has the required `10` prefix; removing that prefix leaves 41. Recombine 3·64+41=192+41=233, U+00E9, stored as one UTF-16 unit 00E9.
+
+Byte 240=F0 begins with `11110`, requiring three continuations. Their prefixes are valid; stripping them yields 0,31,38,10. Recombine 0·262144+31·4096+38·64+10=129418, U+1F98A. The supplementary-scalar calculation above reconstructs D83E, DD8A. Appending 0041, 00E9 and this pair constructs `Aé🦊`. Only after this reconstruction does the result compare the decoded text with the input.
+
+Prefix recognition alone is insufficient. A strict decoder also rejects a missing continuation, a continuation used as a lead, a sequence using more bytes than necessary (**overlong encoding**), a surrogate scalar, or a value above U+10FFFF. For example C0,AF cannot be accepted as a longer spelling of slash. Rejecting malformed bytes preserves one canonical UTF-8 spelling for each scalar; silently substituting a replacement character would break exact round-trip evidence.
+
+## Experiments that expose counting mistakes
+
+Try `猫`, the cat character U+732B=29483. It is one scalar, with payload groups 7,12,43 because 7·4096+12·64+43=28672+768+43=29483. The three-byte lead 224+7=231=E7 and continuations 128+12=140=8C, 128+43=171=AB give `[231,140,171]`. Reverse those same groups to recover U+732B. One visible item can therefore require three byte tokens.
+
+Compare precomposed `é` (U+00E9) with `é` (U+0065 followed by U+0301, the combining acute accent). The first has one scalar and bytes C3,A9. The second has two scalars: e gives 101=65 in hex; 769=12·64+1 gives CC,81 for the accent. Its bytes are `[101,204,129]`. **Normalization** is a transformation that can convert between some equivalent Unicode forms. This lab never applies it: these inputs can look alike yet retain different scalars, bytes and IDs. Retaining exact text is a different goal from treating similar spellings as equivalent.
+
+A space, newline, the byte order mark U+FEFF and U+0000 are also data; this codec does not strip a leading U+FEFF. NUL, U+0000, has byte and token ID 0; it is not an instruction to stop decoding. Literal `<eos>` is five ordinary ASCII characters and five byte IDs. It never turns into ID 512 by pattern recognition. The explicit EOS control alone adds that marker.
+
+Input is bounded to 32 UTF-8 bytes. More than 32 UTF-16 units is rejected early; remaining inputs are checked for unpaired surrogates and then actual byte length. The bound is a teaching/display limit, not a limit on Unicode. Text is neither trimmed nor silently truncated. Invalid input makes the whole result unavailable, rather than leaving stale successful tables. Editing restarts the saved trace and clears grades; step navigation inspects recorded operations.
+
+## Read the maintained Python, not a copied demonstration
+
+<PythonSource source={python} />
+<PythonSource source={tokenSource} />
+
+The first disclosure is the actual `iv37.py` wrapper; the second is its actual shared `token_reference.py` helper, both imported as raw text. Follow the wrapper's setup, scalar encoding, byte-to-ID emission, optional EOS, token expansion, strict UTF-8 reconstruction and final equality comparison. The helper supplies the shared validation and integer codec operations. NumPy stores the integer arrays; explicit scalar arithmetic explains the encoding. Keep the helper with the wrapper when later using the source.
+
+In that source, `derive_iv37` coordinates the lesson. `utf8_encode` builds `encoded["codePoints"]`, offsets, widths and bytes; the wrapper copies those bytes into actual ID storage and records each lookup. `append_eos` applies the explicit flag. `decode_byte_ids` expands those IDs and calls `utf8_decode`, whose scalar loop rebuilds the answer from payload accumulators. Finally `TokenTrace.result` puts the summary before the saved operation outputs. The helper is resolved beside the wrapper using the wrapper's own file path; it is part of the example, not an installed tokenizer hiding the conversion.
+
+Map each encoded scalar's offset and width to the table above, each emitted ID to its byte, and the saved decoder operands to the reverse calculations. Original text, decoded text, counters, tensors and piece labels belong to one derived record. Labels are escaped display text, including whitespace; they do not change the underlying string. There is no second codec hidden in the view. These sources have not been imported, executed or runtime-validated for this packet.
+
+In the actual record order, `setup` comes first, then every `source_scalar_i`, every `byte_token_j`, optional `byte_eos`, every `byte_expand_j`, optional `byte_strip_eos`, every `byte_decode_i`, then `roundtrip`. A scalar record saves its original UTF-16 units, payload groups and emitted bytes. A decoder record saves each payload and its running **accumulator**, meaning the integer built so far: start at zero, then repeatedly compute previous·64+payload. For é the successive accumulators are 3 and 3·64+41=233. For the fox they are 0,31,31·64+38=2022,2022·64+10=129418. The final scalar is converted to actual UTF-16 units. These saved intermediate numbers are the reverse calculation, not rounded display guesses. Integer tensor precision metadata is 0; no floating-point approximation is needed for these bounded integers.
+
+## Five graded questions and how to correct a mistake
+
+The lab grades these five questions immediately. For a live question, choose the **value and its mechanism together**: a distractor can repeat the right number while giving an incorrect reason. Use **Calculation step** to inspect saved operands; navigation clears grades but does not change the input. **Reset example** restores the authored text and EOS-off state.
+
+1. **`scalar-versus-grapheme`: What does “Unicode scalar” mean?** Choose a legal code point excluding surrogates. A scalar may occupy two UTF-16 units or several UTF-8 bytes. Counting the fox's two storage units as two scalars confuses an encoding with the item encoded; counting an accented grapheme as always one scalar ignores combining sequences.
+2. **`utf8-e-233`: Which bytes encode 233=3·64+41?** Choose `[195,169]`: add the nonoverlapping lead prefix 192 to payload 3 and continuation prefix 128 to payload 41. `[233]` skips the required two-byte rule; `[3,41]` leaves out both prefixes. Reverse decoding removes those markers and recovers 3·64+41=233.
+3. **`live-byte-id`: Read the current first source byte.** With nonempty input, use `byte_token_0`: the correct option names its actual saved ID **because this vocabulary declares id=byte**. At reset that is 65; after an edit it follows the current byte. The same number paired with a semantic-similarity claim is incorrect. With empty input, the prompt instead uses actual byteCount=0 and tokenCount: there is no first source-byte token. The total is 0 with EOS off or 1 with EOS on, entirely from the explicit marker. No letter, padding byte or invisible pattern is invented. NUL is different: it supplies a real byte 0 and a real lookup record.
+4. **`explicit-eos`: Predict switching EOS on.** Hold valid text fixed. Exactly one ID 512 is appended, increasing tokenCount by one without changing source bytes or decoded text. A “byte 512” is impossible because bytes stop at 255. The marker has no literal-text expansion and does not append the five characters `<eos>`.
+5. **`normalization-counterexample`: Preserve two similar-looking spellings.** Keep precomposed é's `[195,169]` distinct from e-plus-acute's `[101,204,129]`. Both are valid; the combining mark is not rejected for being unfamiliar. Forcing both to the first sequence would normalize the input, contradicting this lab's exact-preservation rule.
+
+## Recap and bridge
+
+- A perceived character, a scalar, a UTF-16 unit, a byte and a token are distinct units of counting.
+- UTF-8 packs scalar payload bits into marked bytes; decoding must validate both structure and scalar range.
+- Byte IDs equal byte values here by declaration; ID magnitude is not meaning.
+- Exact decoding preserves empty text, whitespace, NUL and distinct combining forms. EOS is an explicit separate marker.
+
+Next, <PrerequisiteLink id="IV-38" /> compares three real token streams for the same text and asks what shorter sequences cost in vocabulary size.

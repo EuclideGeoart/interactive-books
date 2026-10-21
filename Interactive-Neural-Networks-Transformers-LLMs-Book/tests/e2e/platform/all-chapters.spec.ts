@@ -1,7 +1,11 @@
 import { test,expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { resolve,relative,sep,dirname } from 'node:path';
+import { resolve,relative,sep,dirname,isAbsolute } from 'node:path';
 import plan from '../../../src/curriculum/plan.json';
+
+function within(root:string,path:string){
+  const name=relative(root,path);return name!=='..'&&!name.startsWith('..'+sep)&&!isAbsolute(name);
+}
 
 // Whole-book campaign source. Run only after all 66 source chapters exist and
 // the owner has explicit machine-use clearance. M1-only runs select its files.
@@ -26,11 +30,12 @@ for(const chapter of plan.chapters){
     const mdx=await readFile(sourcePath,'utf8');
     const pythonImports=[...mdx.matchAll(/import\s+\w+\s+from\s+['"]([^'"]+\.py)\?raw['"]/g)];
     expect(pythonImports.length,'Every lesson displays its actual executable Python source').toBeGreaterThan(0);
+    const pythonPaths=pythonImports.map(match=>resolve(dirname(sourcePath),match[1]));
+    expect(pythonPaths.some(path=>within(resolve(`code/python/${chapter.part}`),path)),'Each chapter needs its own Part reference').toBe(true);
     for(let i=0;i<pythonImports.length;i++){
-      const pythonPath=resolve(dirname(sourcePath),pythonImports[i][1]);
-      const pythonRoot=resolve(`code/python/${chapter.part}`);
-      const owned=relative(pythonRoot,pythonPath);
-      expect(owned=== '..' || owned.startsWith('..'+sep) || owned.startsWith(sep),'Python source must belong to this Part').toBe(false);
+      const pythonPath=pythonPaths[i];
+      // Composed lessons display actual reused helpers from earlier Book IV Parts.
+      expect(within(resolve('code/python'),pythonPath),'Displayed Python must stay inside Book IV').toBe(true);
       const block=page.locator('details.python-source').nth(i);
       // Helper modules may sit in another disclosure; exact DOM source parity
       // is independent of the separately reviewed disclosure accessibility.

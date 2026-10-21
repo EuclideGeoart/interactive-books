@@ -1,0 +1,149 @@
+---
+chapterId: IV-38
+title: "Subwords and Vocabulary Trade-Offs"
+description: "Compare actual character, byte and greedy subword streams, hand-decode each, and inspect vocabulary size, Unicode fallback and explicit EOS."
+prerequisites: [IV-37]
+---
+
+import IV38Lab from '../IV38Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p09/iv38.py?raw';
+import tokenSource from '../../../../code/python/p09/token_reference.py?raw';
+
+{/* Source-only authoring: all imports, execution, rendering and validation are UNRUN. */}
+
+Sending one ID for every byte works, but a familiar word can occupy many positions. Could we give common pieces their own IDs and use fewer positions? Yes, if encoder and decoder share the same piece vocabulary. We will compare three actual representations of one text, then account for what each gains and requires.
+
+**Learning objective:** Compare character, byte and subword granularity on sample texts.
+
+<IV38Lab client:load />
+
+Reset starts with `lower low`, eight active subword entries and EOS off. The lab computes **all three streams**: 9 character tokens, 9 byte tokens and 3 greedy subword tokens. Reduce the active entry count to 1: the same text now needs 5 subword tokens. Nothing about the text's meaning changed. We changed which byte sequences have a shared short name.
+
+Review <PrerequisiteLink id="IV-37" /> for scalars, strict UTF-8 and the difference between bytes and IDs. <PrerequisiteLink id="IV-16" /> explains the later embedding lookup. Book II's <PrerequisiteLink id="II.9" /> helps connect vocabulary rows to vector lookup; Book III's <PrerequisiteLink id="III-18" /> explains why representation choices matter when comparing data. The vocabularies here are authored teaching rules, with no corpus training, benchmark or model-quality measurement.
+
+## Vocabulary before the comparison
+
+A **vocabulary** specifies the items an ID may name. A **character tokenizer** in this chapter emits one ID per Unicode scalar, not per grapheme cluster. A **byte tokenizer** emits one ID per UTF-8 byte. A **subword** is a reusable text piece that can be shorter than a word, equal to a word, or cross a boundary in other designs. Here a piece is explicitly a fixed byte sequence; the encoder does not split on spaces first.
+
+**Segmentation** means choosing the successive pieces that cover the input. **Greedy** means making the best local choice under a declared rule without exploring all future segmentations. Our rule is: at the current byte offset, choose the matching active entry with the longest byte expansion; break a length tie by the lowest ID. If no entry matches, emit the current byte's ID and advance one byte. This is **byte fallback**: unfamiliar text remains representable instead of being dropped or replaced by an unknown-word symbol.
+
+An **active prefix** of length N means the first N entries in the fixed ordered table below. It does not mean “the N most frequent items in your text.” Entries do not learn or reorder when you type. A longer active prefix may make more matches possible; this is a controlled comparison of this one segmentation algorithm, not an accuracy experiment.
+
+Let S count scalars, B count bytes, and G count greedy tokens before EOS. Let N=vocabLimit be the active entry count, an integer from 0 through 8. The flag e=eos is 0 or 1. Stream lengths are Tchar=S+e, Tbyte=B+e and Tsub=G+e. Each T is a number of sequence positions. An ID is an item name at one position; its decimal digits do not determine how much text it expands to.
+
+## Shapes and the three ID namespaces
+
+The tensors here are named numeric lists: CodePoints `[S]` contains scalars and Bytes `[B]` contains their UTF-8 encoding. CharacterIDs `[Tchar]`, ByteIDs `[Tbyte]` and SubwordIDs `[Tsub]` are separate one-dimensional streams. Each axis counts its named scalars, bytes or stream tokens. For every active entry, Vocab384Bytes through Vocab391Bytes, as applicable, is a separate one-dimensional byte-expansion tensor; entries of different widths are not padded into a fake rectangle. All numeric storage is `int32`, and the original, piece labels and independently decoded texts live beside it in the same result.
+
+The exact stream axis names are CharacterTokens, ByteTokens and SubwordTokens; each active vocabulary expansion uses PieceBytes. Empty source and ID tensors are omitted independently, while active dictionary tensors still exist because the dictionary is a property of N, not of whether the text contains a match. Tensor precision metadata is 0: all values here are exact integers.
+
+The byte IDs are 0..255. The eight possible extra subword IDs are 384..391. Character IDs use the rule **ID=1024+c**, where c is a valid Unicode scalar's decimal number. To reverse a character ID, subtract 1024 and validate the scalar. The character namespace consequently has unused holes for the forbidden surrogate values. Reserved EOS=512 belongs to none of those ordinary namespaces. IDs 256..259 are reserved for the following byte-pair encoding (BPE) lesson and are not valid pieces in this lesson.
+
+There are 0x110000−0x800=1,112,064 possible Unicode scalars: 1,114,112 code-point positions minus 2,048 surrogate positions. The character comparison therefore has 1,112,065 possible items including EOS. The byte vocabulary has 256+1=257; the subword vocabulary has 256+N+1=257+N. These item counts include the one reserved EOS item even when its flag is off. They are **theoretical vocabulary sizes**, not allocated embedding matrices. The lab applies the character ID formula when needed; it never constructs a million-row table or trains its rows.
+
+## The complete fixed piece table
+
+<div class="table-scroll" role="region" aria-label="Ordered subword entries with IDs byte expansions and lengths" tabindex="0">
+
+| Active when N is at least | ID | Piece | Decimal byte expansion | Width |
+| --- | --- | --- | --- | --- |
+| 1 | 384 | low | 108,111,119 | 3 |
+| 2 | 385 | lower | 108,111,119,101,114 | 5 |
+| 3 | 386 | lowest | 108,111,119,101,115,116 | 6 |
+| 4 | 387 | er | 101,114 | 2 |
+| 5 | 388 | est | 101,115,116 | 3 |
+| 6 | 389 | ing | 105,110,103 | 3 |
+| 7 | 390 | a | 97 | 1 |
+| 8 | 391 | ab | 97,98 | 2 |
+
+</div>
+
+An entry can match only if every byte in its expansion equals the input from the current offset. In `lower`, `lowest` fails because its fifth byte would require s=115 where the input has r=114. “Longest” therefore means longest **matching** entry, not the longest word in the table. Case is preserved: uppercase `LOW` does not match lowercase `low`.
+
+## Encode all three default streams by hand
+
+The default has nine ASCII scalars and nine equal-valued UTF-8 bytes. A space is the sixth item at zero-based offset 5; it is not a separator to discard.
+
+<div class="table-scroll" role="region" aria-label="Every default scalar byte and character ID" tabindex="0">
+
+| Offset | Item | Scalar / byte | Character ID = 1024 + scalar |
+| --- | --- | --- | --- |
+| 0 | l | 108 | 1132 |
+| 1 | o | 111 | 1135 |
+| 2 | w | 119 | 1143 |
+| 3 | e | 101 | 1125 |
+| 4 | r | 114 | 1138 |
+| 5 | space | 32 | 1056 |
+| 6 | l | 108 | 1132 |
+| 7 | o | 111 | 1135 |
+| 8 | w | 119 | 1143 |
+
+</div>
+
+The character stream is `[1132,1135,1143,1125,1138,1056,1132,1135,1143]`. The byte stream is `[108,111,119,101,114,32,108,111,119]`. Each has nine tokens, although they use different ID systems.
+
+Now scan the bytes greedily with all eight entries active. At byte offset 0, both low/384 of width 3 and lower/385 of width 5 match. Lowest/386 does not. Choose 385, emit it, and advance from 0 to 5. At offset 5 no active entry starts with space, so emit fallback byte ID 32 and advance to 6. At offset 6, low/384 matches all three remaining bytes; longer entries cannot fit. Emit 384 and advance to 9, the byte count. Stop. The subword stream is `[385,32,384]`, with lengths 5+1+3=9 bytes covered and **3 tokens**.
+
+The trace records the current offset, remaining bytes, matched candidates and selected ID/width for each actual decision. It does not infer the answer from a displayed word label. Selecting a trace step inspects that saved decision; editing input or N recomputes the streams and resets trace position and grades.
+
+## Decode all three, including the space
+
+Character decoding subtracts 1024 from every ordinary ID: 1132−1024=108, 1135−1024=111, 1143−1024=119, 1125−1024=101, 1138−1024=114, 1056−1024=32, then 108,111,119 again. Validate each scalar and construct l,o,w,e,r,space,l,o,w in that order. The output is exactly `lower low`.
+
+Byte decoding expands each byte ID to its equal-valued byte. All nine are ASCII, whose one-byte UTF-8 form begins with `0`. Strict decoding consequently reconstructs the same nine scalars and the same text. This is its own decode path, not a copy of the character decoder's output.
+
+Subword decoding expands ID 385 to `[108,111,119,101,114]`, ID 32 to `[32]`, and ID 384 to `[108,111,119]`. Concatenate the expansions first, obtaining all nine original bytes, then strictly decode that complete byte stream. No extra spaces are inserted and none are deleted. Again the result is `lower low`. The final comparison checks the three actual reconstructed strings against the original; a failure makes the result unavailable rather than manufacturing equality.
+
+With EOS enabled, each stream appends 512. Their counts become 10,10,4; all decoded texts remain unchanged. Each decoder permits the marker only once at the tail, requires it when eos=1, and forbids it when eos=0. Literal `<eos>` remains five ordinary input characters; the flag alone appends the special ID. Inactive subword IDs are invalid even if they exist later in the fixed table. Unknown IDs, illegal EOS positions and malformed UTF-8 are errors, with no replacement string or unknown-token shortcut.
+
+## Shrink the vocabulary and account for every token
+
+Set N=1. Only low/384 is active. At offset 0 it covers `low`, advancing to 3. There is no entry for the following e, so byte ID 101 advances to 4; r gives fallback 114 and advances to 5. Space gives 32 and advances to 6. The last low gives 384 and advances to 9. Thus the actual stream is `[384,101,114,32,384]`, with widths 3+1+1+1+3=9 and **5 tokens**. Expanding those five IDs reconstructs precisely the same nine bytes.
+
+With N=0, no extra entry is active: the greedy algorithm emits all nine byte IDs. There are still 256 ordinary byte items available, plus the reserved EOS item; “zero entries” does not mean “no vocabulary.” At N=8, possible vocabulary items are 265 rather than 258 at N=1. This example exchanges seven additional possible pieces for two fewer sequence positions. It does not measure an embedding's memory footprint: none is allocated here.
+
+For fixed embedding width D, a conventional learned vocabulary table with V rows would have shape `[V,D]` and contain V·D stored numbers, where D is the number of features per row. Fewer sequence positions can also reduce later attention work, which compares positions with one another. These are reasons vocabulary choices matter. They do not establish actual storage, speed or model accuracy for this lab; those would depend on a real model, implementation and evaluation data.
+
+## Unicode fallback and counterexamples
+
+Try `猫`. As derived in IV-37, its one scalar U+732B=29483 encodes as decimal bytes `[231,140,171]`, hex E7,8C,AB. The character ID is 1024+29483=30507: one character token. The byte stream has three IDs. No declared subword matches those bytes, so greedy fallback also emits three IDs, `[231,140,171]`. Neither first byte alone nor an individual continuation byte forms the character. Concatenating the three and strictly decoding gives payload calculation 7·4096+12·64+43=29483 and reconstructs 猫.
+
+Similarly precomposed `é` has one scalar and two bytes, C3,A9. The decomposed sequence `é`, U+0065 then U+0301, has two scalars and three bytes, 65,CC,81 in hex. The raw text is never normalized. In this vocabulary neither form has a complete matching subword, so fallback preserves its distinct bytes. One perceived character need not be one scalar token, and one subword token need not be one whole word. A multi-scalar emoji sequence exposes the same distinction.
+
+A greedy longest match is not a global search for the fewest tokens: it does not try every possible future segmentation. Increasing the active prefix changes available candidates; no general claim about model quality or all languages follows. Token counts on these few strings cannot tell us whether a trained system handles a language well. The fixed list is deliberately tiny and does not model a production tokenizer's normalization, pre-segmentation or vocabulary training.
+
+Empty text has zero tokens in all streams with EOS off, and one EOS token in each with it on. It needs no fabricated first token, padding or tokens-per-character ratio with a zero denominator. NUL has ordinary byte ID 0 and is not an end marker. Whitespace and control characters are preserved and displayed with escaped labels. The shared 32-byte bound rejects oversized input rather than truncating it. N and eos must be supported integers; all raw fields validate before a successful result is shown.
+
+## Follow the maintained wrapper and helper
+
+<PythonSource source={python} />
+<PythonSource source={tokenSource} />
+
+These disclosures load the actual `iv38.py` wrapper and `token_reference.py` helper as raw repository text. The wrapper creates all three streams, records real greedy decisions, decodes the three independently and saves counts and equality flags. The helper supplies strict Unicode conversion, ID validation and shared result construction. NumPy stores the integer arrays; scalar loops and explicit byte expansions specify the algorithm. No numerical module was imported or executed to prepare this packet.
+
+Read `derive_iv38` as the orchestration: `utf8_encode` supplies the shared source bytes; the wrapper adds 1024 to each scalar for character IDs and copies bytes for byte IDs; `greedy_ids` scans active pieces. Each stream gets its own optional `append_eos`. The three inverse calls are `decode_character_ids`, `decode_byte_ids` and `decode_subword_ids`. The latter two expand IDs and call `utf8_decode` on concatenated bytes. Only after those calls does the wrapper calculate the three equality flags and build the ordered tensors/texts. `TokenTrace.result` packages that evidence. Keep the helper beside the wrapper; its loading path is resolved from the wrapper file itself.
+
+Follow the encoder's scalar order, the byte order, then each greedy offset. During decoding, distinguish a token's expansion from a Unicode scalar: byte fallback can split one scalar across several tokens, so UTF-8 decoding happens after concatenation. Read piece labels as metadata from the same result, not as an alternative source of bytes. Invalid state discards the whole successful record, so a previous decoded answer is not evidence for a new invalid input. Runtime parity, hydration, grading and keyboard behavior remain unrun.
+
+The saved order is `setup`, `source_scalar_i`, `char_token_i`, `byte_token_j`, `subword_decision_k`, then `char_inverse_i`, the byte stream's `byte_expand_j` and `byte_decode_i`, the subword stream's `subword_expand_k` and `subword_decode_i`, and finally `roundtrip`. Here i indexes scalars, j byte tokens and k subword tokens. Each optional EOS emission follows its encoder's content; each optional strip follows that decoder's content inverses or expansions and precedes UTF-8 decoding. A greedy record saves `candidateMatches`, each matching candidate's ID and width, then `id`, `byteWidth` and `nextByteOffset`. At reset decision 0 therefore saves candidates 384/3 and 385/5 and advances to 5. Reading these operands explains the choice without re-running matching in the view.
+
+## Five graded questions and how to correct a mistake
+
+These are the actual five questions in the lab, with explanations for the wrong turns. Select the **value and mechanism together** in the live question. Its saved first decision remains the question's target even when **Calculation step** inspects another operation. **Active prefix of the fixed subword dictionary** changes N; **Append explicit end-of-sequence (EOS)** controls the optional marker. Editing either control or the text clears grades and restarts the trace.
+
+1. **`three-streams`: What is being compared?** Choose three actually computed ID sequences for the same exact text, each decoded with its declared vocabulary. They are not three display styles for one sequence, nor three trained models ranked by language accuracy. Counts compare representation rules; they do not establish predictive quality.
+2. **`longest-reset`: Encode the specified reset example.** For `lower low`, all eight entries active and EOS off, choose `[385,32,384]`. Lower beats low at offset 0 because five matching bytes exceed three; the space survives as 32; low covers the last three bytes. `[384,101,114,32,384]` uses a shorter first match and is instead the correct prefix-1 result. `[385,384]` improperly deletes the space. This question explicitly specifies the reset state even if your current editable text differs.
+3. **`live-subword-choice`: Explain the actual first decision.** Read `subword_decision_0`'s matched candidates, chosen ID and byteWidth. At reset it has offset 0, two matches, ID 385 and width 5. The correct option uses longest active matching expansion, lowest ID on an equal length, or one-byte fallback when nothing matches. The ID is not a character count to skip, and unmatched input never automatically becomes EOS. With empty text, the prompt instead asks why no first decision exists: there are zero source bytes to consume, and subwordTokens is 0 with EOS off or 1 with EOS on. That marker requires no greedy content decision. An active dictionary may still be shown; possible items and items emitted for this input are separate quantities.
+4. **`vocabulary-prefix`: Predict shrinking 8 entries to 1.** Keep `lower low` and EOS off. Choose `[384,101,114,32,384]`, five tokens: low remains, while e and r use byte fallback. Inactive lower/385 cannot remain available merely because it matched before the edit. The result stays defined because fallback covers the bytes; complete words need not be present in the dictionary.
+5. **`unicode-fallback`: Transfer the rules to 猫.** With the fixed ASCII dictionary and EOS off, choose counts **1/3/3** for character/byte/subword streams. One scalar uses one character ID, but its UTF-8 bytes are `[231,140,171]` and all three need fallback. Counting one byte per visible item is wrong; deleting unfamiliar text is wrong. Concatenate the fallback bytes before strict decoding to reconstruct the scalar.
+
+## Recap and the planned BPE bridge
+
+- The same text can have different sequence lengths under scalar, byte and subword rules.
+- The default's three streams have counts 9/9/3; only low active gives five greedy tokens.
+- Byte fallback preserves valid unfamiliar Unicode, spaces and combining forms within the stated bounds.
+- Vocabulary item counts include reserved EOS and describe possibilities, not allocated weights or measured quality.
+
+The planned next chapter, <PrerequisiteLink id="IV-39" />, will learn byte-pair merges from a tiny corpus and apply their **merge ranks**. Ranked BPE is a different algorithm from this chapter's longest matching fixed piece. This chapter supplies the representation and reversibility foundation; it does not implement the next chapter's merge training.

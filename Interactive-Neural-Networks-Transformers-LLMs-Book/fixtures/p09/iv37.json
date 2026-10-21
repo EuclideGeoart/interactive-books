@@ -1,0 +1,49 @@
+{
+  "provenance": "Hand-authored literal Unicode/integer expectations from D_MATH_REVIEW.md, never generated or executed. BOM and noncharacters are valid scalars; no normalization.",
+  "defaultState": {"text":"Aé🦊","eos":0},
+  "cases": [
+    {"id":"default","patch":{},"codePoints":[65,233,129418],"utf16Offsets":[0,1,2],"bytes":[65,195,169,240,159,166,138],"ids":[65,195,169,240,159,166,138],"summary":[4,3,7,7]},
+    {"id":"explicit-eos","patch":{"eos":1},"ids":[65,195,169,240,159,166,138,512],"summary":[4,3,7,8]},
+    {"id":"empty","patch":{"text":""},"codePoints":[],"utf16Offsets":[],"bytes":[],"ids":[],"summary":[0,0,0,0]},
+    {"id":"empty-eos","patch":{"text":"","eos":1},"bytes":[],"ids":[512],"summary":[0,0,0,1]},
+    {"id":"nul","patch":{"text":"\u0000"},"bytes":[0],"ids":[0],"summary":[1,1,1,1]},
+    {"id":"literal-eos","patch":{"text":"<eos>"},"bytes":[60,101,111,115,62],"ids":[60,101,111,115,62],"summary":[5,5,5,5]},
+    {"id":"literal-eos-plus-tail","patch":{"text":"<eos>","eos":1},"ids":[60,101,111,115,62,512],"summary":[5,5,5,6]},
+    {"id":"spaces-case-controls","patch":{"text":" A  a\n\t "},"bytes":[32,65,32,32,97,10,9,32],"summary":[8,8,8,8]},
+    {"id":"nfc","patch":{"text":"é"},"codePoints":[233],"bytes":[195,169],"summary":[1,1,2,2]},
+    {"id":"nfd","patch":{"text":"e\u0301"},"codePoints":[101,769],"bytes":[101,204,129],"summary":[2,2,3,3]},
+    {"id":"cat-three-bytes","patch":{"text":"猫"},"codePoints":[29483],"bytes":[231,140,171],"summary":[1,1,3,3]},
+    {"id":"zwj-three-scalars","patch":{"text":"👩‍💻"},"codePoints":[128105,8205,128187],"utf16Offsets":[0,2,3],"bytes":[240,159,145,169,226,128,141,240,159,146,187],"summary":[5,3,11,11]},
+    {"id":"bom-preserved","patch":{"text":"\ufeffA"},"codePoints":[65279,65],"bytes":[239,187,191,65],"summary":[2,2,4,4]},
+    {"id":"noncharacters","patch":{"text":"\uffff\udbff\udfff"},"codePoints":[65535,1114111],"bytes":[239,191,191,244,143,191,191],"summary":[3,2,7,7]},
+    {"id":"width-boundaries","patch":{"text":"\u007f\u0080\u07ff\u0800𐀀"},"codePoints":[127,128,2047,2048,65536],"bytes":[127,194,128,223,191,224,160,128,240,144,128,128],"summary":[6,5,12,12]},
+    {"id":"32-ascii","patch":{"text":"01234567890123456789012345678901"},"summary":[32,32,32,32]},
+    {"id":"32-four-byte","patch":{"text":"🦊🦊🦊🦊🦊🦊🦊🦊","eos":1},"summary":[16,8,32,33]},
+    {"id":"32-zwj","patch":{"text":"👩‍💻👩‍💻0123456789"},"summary":[20,16,32,32]}
+  ],
+  "badPatches": [
+    {"patch":{"text":"\ud800"},"code":"INVALID_INPUT"},
+    {"patch":{"text":"\udfff"},"code":"INVALID_INPUT"},
+    {"patch":{"text":"012345678901234567890123456789012"},"code":"UNSUPPORTED_SIZE"},
+    {"patch":{"text":"🦊🦊🦊🦊🦊🦊🦊🦊🦊"},"code":"UNSUPPORTED_SIZE"},
+    {"patch":{"text":"👩‍💻👩‍💻01234567890"},"code":"UNSUPPORTED_SIZE"},
+    {"patch":{"text":"012345678901234567890123456789012\ud800"},"code":"UNSUPPORTED_SIZE"},
+    {"patch":{"text":7},"code":"INVALID_INPUT"},
+    {"patch":{"eos":-1},"code":"INVALID_INPUT"},
+    {"patch":{"eos":2},"code":"INVALID_INPUT"},
+    {"patch":{"eos":0.5},"code":"INVALID_INPUT"},
+    {"patch":{"eos":true},"code":"NONFINITE"}
+  ],
+  "malformedBytes": [
+    [128],[191],[192,128],[193,191],[224,128,128],[240,128,128,128],
+    [237,160,128],[237,191,191],[244,144,128,128],[245,128,128,128],[255],
+    [195],[226],[226,130],[240],[240,159],[240,159,166],
+    [195,65],[226,65,172],[240,159,65,138],[-1],[256],[1.5],[true],[null]
+  ],
+  "invalidByteIDs": [
+    {"ids":[],"eos":1},{"ids":[512],"eos":0},{"ids":[512,65],"eos":1},
+    {"ids":[65,512,512],"eos":1},{"ids":[256],"eos":0},{"ids":[384],"eos":0},
+    {"ids":[1024],"eos":0},{"ids":[-1],"eos":0},{"ids":[1.5],"eos":0},
+    {"ids":[true],"eos":0},{"ids":[195],"eos":0}
+  ]
+}

@@ -16,11 +16,12 @@ Branch: feature/book-iv-implementation. Baseline: 1e2f2ba48b86a12033e1c16e2cb8bb
 | p06 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Pasteur/Maxwell/Hubble implementation; Volta independent review; fresh Goodall test source |
 | p07 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Two bounded packets; complete FFN and real pre-norm block |
 | p08 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Three positional mechanisms; supplementary independent precision audit |
-| p09–p15 | Not started | DEFERRED | Sequential Parts |
+| p09 | Packet A SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED; whole Part in progress | DEFERRED | IV37/38 integrated; IV39 follows packet A checkpoint |
+| p10–p15 | Not started | DEFERRED | Sequential Parts |
 
-Substantive chapter sources authored and source-reviewed: **36/66** (IV-01–IV-36). Part source checkpoints complete: **8/15**. Planned registrations do not count as lessons.
+Substantive chapter sources authored and source-reviewed: **38/66** (IV-01–IV-38). Part source checkpoints complete: **8/15**. Planned registrations do not count as lessons.
 
-Current checkpoint: all Part VIII source gates complete. Next: Part IX tokenization IV37–39. 180 corrective exercises source-reviewed; 8/15 full Parts complete. All runtime acceptance remains deferred.
+Current checkpoint: Part IX packet A IV37/38 source gate complete. Registered source count38/66,190 corrective exercises and8/15 full Parts. IV39 follows the internal checkpoint; whole PartIX remains incomplete. All runtime acceptance remains deferred.
 
 Validation evidence: none. No tests, oracle programs, fixture generators, typechecks, builds, installations, browsers, scans, benchmarks or training executed. Static source reading is not runtime evidence.
 
@@ -87,3 +88,7 @@ Part VII closure: packet B adds two substantive interactive chapters, ten correc
 Part VII source commit: **56ad6d5f0618d4aee9604d361e135b41b94f3f86**. Part VIII signed dispatch/p08.md begins at this baseline with four fresh bounded roles. Source counts remain33/66,165exercises,7/15Parts until its source gate.
 
 Part VIII closure: three substantive chapters/15corrective exercises, actual two-path unmasked permutation comparison, learned/sinusoidal positions and adjacent Q/K rotations/relative identity/norms, canonical NumPy sources, independent Fraction/Decimal96 authorities,30literalcases, completeunit/V3/V5 and21browser sources. Owner and Nietzsche read all numerical/teaching sources and15actualanswers. Fresh Hooke independently audited the precision DAG and found one sqrt-library premise defect; owner corrected the zero-radius shortcut and authored an explicit extra target acceptance condition for exactdyadicV3. Hooke reread and closed F1. All six contributors closed0nested/0heavy/0Git. Source36/66,180exercises,8/15Parts. No tests/imports/builds/browsers/numerical programs executed; IV08/25 source-protected, not runtime-frozen.
+
+Part VIII source commit: **fc57dc546b1433978e2ce05dd97ba44da300c83e**. Part IX packetA37/38 begins at this baseline; localtext architecture in ARCHITECTURE_DECISIONS and signeddispatchp09a. Sourcecounts36/66,180exercises,8/15Parts untilgate. IV39followsinternalpacketAcheckpoint.
+
+Part IX packet A closure: two substantive text/tokenization chapters, ten corrective exercises, explicit manual UTF8/actual three streams/strict reconstruction, canonical NumPyint32 helpers/wrappers, independent strict-stdlib/integer authorities,47literal valid cases, full ordered numeric/tensor/text/unit/V5 and47 deferred browser scenarios. Owner and Boole completed all-source/ten-answer review; two handwritten fixture mistakes, huge-int boundaries and the71/77 browser trace-count assertion were corrected before any execution. All five bounded contributors closed0nested/0heavy/0Git. Exact37/38 registry complete; source38/66,190exercises,8/15wholeParts. IV39 still required. IV08/25 source-protected, NOT runtime-frozen.
