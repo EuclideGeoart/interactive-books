@@ -1,0 +1,170 @@
+---
+chapterId: IV-30
+title: "Residual Connections and Gradient Paths"
+description: "Add an identical-shaped skip path to a linear token branch, calculate a real scalar probe, and hand-derive the input, weight and bias gradients."
+prerequisites: [IV-29, IV-09]
+---
+
+import IV30Lab from '../IV30Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p07/iv30.py?raw';
+import componentSource from '../../../../code/python/p07/component_reference.py?raw';
+
+Suppose a token already has two useful feature coordinates. A new branch calculates a change to those coordinates, but we would also like a direct path for the original values. A **residual connection**, also called a skip connection, adds the original input to the branch output. This chapter follows that addition forward and then follows both paths backward, including a case where their gradients cancel completely.
+
+**Learning objective:** Calculate residual addition and its gradient contributions.
+
+<PrerequisiteLink id="IV-29" /> supplies the preceding attention output; here we isolate the addition using a small, hand-set linear branch. <PrerequisiteLink id="IV-09" /> reviews reverse accumulation. Book II's <PrerequisiteLink id="III.6" /> explains the chain rule, and Book III's <PrerequisiteLink id="III-41" /> gives the broader neural-network composition context.
+
+## Open the branch and compare the two paths
+
+<IV30Lab client:load />
+
+Start with reset: one sequence, three tokens and two features. Open the initially closed native groups **Input token rows X**, **Branch weights W**, **Branch bias b** and **Upstream derivative g** before editing their entries; small dimension and residual controls remain visible. Inspect batch zero, token zero, output feature zero, then follow its branch, residual and backward records. Turn the residual switch off while keeping every number fixed. The branch F stays fixed, but Y and its input gradient change. Reset before using the arithmetic below.
+
+These are authored teaching inputs, not trained parameters. The upstream array g is editable, so the backward result belongs to the particular scalar calculation defined below. Selecting another table coordinate changes what you inspect; it does not choose which coordinate an exercise grades.
+
+## Name the axes before adding
+
+A **tensor** is an array with named dimensions. B is the number of sequences in a batch, T the number of token positions in each sequence, and D=2 the number of features per token. Indices b,t,d start at zero; e names an output feature. A **parameter** is a reusable weight or bias; every token uses the same W and bias.
+
+<div class="table-scroll" role="region" aria-label="Residual branch tensor shapes and named axes" tabindex="0">
+
+| Record | Shape | Named axes and meaning |
+| --- | --- | --- |
+| X, g | `[B,T,2]` | B,T,D: input rows and fixed upstream derivatives |
+| W | `[2,2]` | InputD,OutputD: input feature d to output feature e |
+| b, db | `[2]` | OutputD: bias and its accumulated gradient |
+| F, Skip, Y | `[B,T,2]` | B,T,D: branch, skip contribution and sum |
+| dXBranch, dXSkip, dX | `[B,T,2]` | B,T,D: input-gradient contributions and total |
+| dW | `[2,2]` | InputD,OutputD: shared weight gradients |
+
+</div>
+
+The symbol b in a subscript is a batch index; b in the expression XW+b is the two-entry bias vector. The source fields `b0` and `b1` identify its features. L is one **scalar**, a single number, rather than another token tensor.
+
+Book II/III's column-vector convention uses a matrix multiplying a column from the left. Here each token is a row and multiplies W from the right. For the same linear map, this row-weight matrix is the transpose of the earlier column-weight matrix. Its entry W[d,e] carries input d to output e. The input width two matches W's first dimension; the output width two permits residual addition.
+
+Addition demands the same dimensions **and named axes**. Equal element counts are insufficient: `[1,2,2]` and `[1,1,4]` both contain four numbers but describe different coordinates. Swapping named token and feature axes also changes meaning. The helper rejects mismatches instead of flattening or broadcasting, which would silently repeat or mispair entries.
+
+## Every forward product and addition
+
+Let a be the residual switch, exactly zero or one. For each token,
+
+$$
+F[b,t,e]=X[b,t,0]W[0,e]+X[b,t,1]W[1,e]+b_e,
+\qquad Skip[b,t,e]=aX[b,t,e],\qquad Y=Skip+F.
+$$
+
+Multiply first, add the two products, then add the bias. The reset rows of X are (1,0), (0,1), (1,1); W has rows (1/2,0), (0,−1/2), and both biases are zero. With a=1, all six calculations are:
+
+<div class="table-scroll" role="region" aria-label="All default branch products and residual additions for batch zero" tabindex="0">
+
+| Token t, output e | Product 0 | Product 1 | Product sum | Plus bias = F | Skip | Skip + F = Y |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0,0 | 1·(1/2)=1/2 | 0·0=0 | 1/2+0=1/2 | 1/2+0=1/2 | 1·1=1 | 1+1/2=3/2 |
+| 0,1 | 1·0=0 | 0·(−1/2)=0 | 0+0=0 | 0+0=0 | 1·0=0 | 0+0=0 |
+| 1,0 | 0·(1/2)=0 | 1·0=0 | 0+0=0 | 0+0=0 | 1·0=0 | 0+0=0 |
+| 1,1 | 0·0=0 | 1·(−1/2)=−1/2 | 0−1/2=−1/2 | −1/2+0=−1/2 | 1·1=1 | 1−1/2=1/2 |
+| 2,0 | 1·(1/2)=1/2 | 1·0=0 | 1/2+0=1/2 | 1/2+0=1/2 | 1·1=1 | 1+1/2=3/2 |
+| 2,1 | 1·0=0 | 1·(−1/2)=−1/2 | 0−1/2=−1/2 | −1/2+0=−1/2 | 1·1=1 | 1−1/2=1/2 |
+
+</div>
+
+Thus F has rows (1/2,0), (0,−1/2), (1/2,−1/2), while Y has (3/2,0), (0,1/2), (3/2,1/2). No operation here reads another token's X. An attention branch can mix tokens internally, but this deliberately linear branch does not.
+
+## A real scalar gives the backward arrows meaning
+
+A **gradient** measures a scalar's local sensitivity to an input or parameter. To specify that scalar, choose a fixed array g with Y's shape and calculate the **linear probe**
+
+$$
+L=\sum_{b,t,d}g[b,t,d]Y[b,t,d].
+$$
+
+“Probe” means a diagnostic scalar calculation. g is neither a target nor a probability; it is exactly the upstream derivative dL/dY. We hold g fixed when differentiating X, W and bias. There is no squared error, averaging, parameter update or training step hidden in L. Signed g and signed L are legal.
+
+At reset every g row is (1,2). The source visits b, then t, then d in ascending order:
+
+<div class="table-scroll" role="region" aria-label="Every default scalar probe product and accumulated sum" tabindex="0">
+
+| b,t,d | g·Y | Previous | Running total |
+| --- | --- | --- | --- |
+| 0,0,0 | 1·(3/2)=3/2 | 0 | 3/2 |
+| 0,0,1 | 2·0=0 | 3/2 | 3/2 |
+| 0,1,0 | 1·0=0 | 3/2 | 3/2 |
+| 0,1,1 | 2·(1/2)=1 | 3/2 | 5/2 |
+| 0,2,0 | 1·(3/2)=3/2 | 5/2 | 4 |
+| 0,2,1 | 2·(1/2)=1 | 4 | 5 |
+
+</div>
+
+With a=0, Y=F instead: products are 1/2,0,0,−1,1/2,−1, and the successive totals are 1/2,1/2,1/2,−1/2,0,−1. Hence L=−1. The skip added six to this particular probe: 1·1+2·0+1·0+2·1+1·1+2·1=6.
+
+## Derive both input-gradient paths
+
+The backward view calls this a **vector–Jacobian product**, abbreviated **VJP**. A Jacobian is the table of output derivatives with respect to inputs. Multiplying by the upstream derivatives g and summing the output contributions gives the input gradient; it is the chain-rule calculation below.
+
+The derivative of addition sends g to each input of the addition. Through the identity skip, changing X[d] changes only the same output coordinate, giving a·g[d]. Through the branch, X[d] influences both outputs via W[d,0] and W[d,1]. Chain-rule contributions add:
+
+$$
+\frac{\partial L}{\partial X[b,t,d]}
+=\underbrace{g[b,t,0]W[d,0]+g[b,t,1]W[d,1]}_{\text{branch}}
++\underbrace{a\,g[b,t,d]}_{\text{skip}}.
+$$
+
+For **each** reset token, feature zero has products 1·(1/2)=1/2 and 2·0=0, branch sum 1/2, skip 1·1=1, total 3/2. Feature one has products 1·0=0 and 2·(−1/2)=−1, branch sum −1, skip 1·2=2, total 1. All three dX rows are therefore (3/2,1). With a=0 the skip gradients vanish and all rows become (1/2,−1). These are derivatives of L, not guesses from the size or sign of Y.
+
+Why do the parameter gradients sum over tokens? A single weight is reused, so changing it changes several paths to L. Differentiating the expanded probe gives
+
+$$
+\frac{\partial L}{\partial W[d,e]}=\sum_{b,t}X[b,t,d]g[b,t,e],\qquad
+\frac{\partial L}{\partial b_e}=\sum_{b,t}g[b,t,e].
+$$
+
+<div class="table-scroll" role="region" aria-label="All default shared weight and bias gradient products and running totals" tabindex="0">
+
+| Parameter | Token 0 contribution | Token 1 contribution | Token 2 contribution | Running totals from zero |
+| --- | --- | --- | --- | --- |
+| W[0,0] | 1·1=1 | 0·1=0 | 1·1=1 | 1,1,2 |
+| W[0,1] | 1·2=2 | 0·2=0 | 1·2=2 | 2,2,4 |
+| W[1,0] | 0·1=0 | 1·1=1 | 1·1=1 | 0,1,2 |
+| W[1,1] | 0·2=0 | 1·2=2 | 1·2=2 | 0,2,4 |
+| b0 | 1 | 1 | 1 | 1,2,3 |
+| b1 | 2 | 2 | 2 | 2,4,6 |
+
+</div>
+
+So dW has rows (2,4),(2,4), and db=(3,6). For B=2, continue through the second sequence in b/t order. This accumulation is shared-parameter reuse, not forward communication between tokens or batches. Toggling only a changes neither dW nor db: the skip uses neither parameter.
+
+## A path is not a stability guarantee
+
+Let I be the two-by-two identity matrix, with diagonal ones and off-diagonal zeros. Set W=−I, meaning diagonal entries −1 and off-diagonal entries zero, with a=1. The branch gradient is −g and the skip gradient is g, so dX=0 exactly in real arithmetic. With zero bias, Y=X−X=0 too. Conversely W=I gives dX=2g. Residual addition provides a direct derivative term; the other term can cancel or amplify it. It does not guarantee stable gradients in a deep network or improve this untrained toy's predictions.
+
+B is bounded to 1–2, T to 1–3, D stays two, and stored X/W/bias/g entries must be finite numbers in [−4,4]. All stored slots, including inactive batch/token entries, remain validated. Invalid input is unavailable rather than silently clipped or coerced. Lab tables expose stored binary64 (64-bit floating-point) values without additional display rounding. The reset fractions above are exactly representable; arbitrary decimal edits can round, and nearly cancelling terms can lose relative accuracy.
+
+## Read the actual wrapper and helper
+
+The chapter wrapper, `iv30.py`:
+
+<PythonSource source={python} />
+
+The shared helper, `component_reference.py`:
+
+<PythonSource source={componentSource} />
+
+`derive_iv30` first calls `component_state` to validate the complete state. `np.empty` allocates actual float64 arrays X, g, W and bias; the following loops fill their active entries before reading them. Each `float(...)` retrieves a scalar operand; `product0`, `product1`, `summed` and `branch` implement the four branch operations above. The helper's `same_shape_add` produces the actual Y after checking both named shapes. Backward loops calculate dX, then accumulate dW and db; `trace.result` collects ordered outputs and detached records. Flattening arrays for tensor storage does not change their declared axis order. `branch_0_0_0` records two products, their sum and the bias addition. `residual_0_0_0` records skip and final value; `probe_0_0_0` records product and running L; `backward_0_0_0` records branch and skip gradients before their sum. Parameter accumulation uses `weight_grad_b_t_d_e` and `bias_grad_b_t_e` records. Read the comments and trace operands alongside the formulas, rather than feeding hand-rounded numbers back into the calculation. These raw imports show the executable sources supplied for later owner validation; no execution or parity result is claimed.
+
+## Five exercises matched to the lab
+
+The lab provides graded questions and corrective feedback. Reset calculations are worked below; for a live arithmetic question use its named saved coordinate even after changing inspector selectors.
+
+1. **`residual-path`: What does the identity path contribute backward?** It adds a·g to the branch input gradient. g is the fixed derivative of the specified linear probe with respect to Y, not a target. With a=0 only the skip contribution disappears.
+2. **`shape-add`: Can `[1,2,2]` and `[1,1,4]` be added?** No: their token and feature dimensions differ despite both containing four values. Addition requires equal dimensions and equal axis names; changing B,T,D to B,D,T also fails. Dense finite float64 storage is required. Neither flattening nor broadcasting repairs a mismatch.
+3. **`live-branch`: Calculate the saved Y[0,0,0].** In `residual_0_0_0`, multiply the saved residual switch by its saved x, then add its saved branch. At reset this is 1·1+1/2=3/2. After edits use that current record, independently of inspector selectors, rather than a memorized reset answer.
+4. **`residual-toggle`: Predict a residual-only edit.** Holding X,W,bias,g fixed while switching a can change Y,L,dX. F,dW,db stay fixed because their formulas contain no a.
+5. **`cancellation`: Does a direct path ensure a nonzero gradient?** W=−I and a=1 give −g+g=0 for dX. A direct path is present even when the total derivative vanishes; counting paths cannot establish stability.
+
+## Recap and bridge
+
+Residual addition pairs identical named coordinates. Backward accumulation adds the branch derivative and identity derivative. Shared weights collect contributions from every token without mixing their forward values. A direct path can cancel another path. Next, <PrerequisiteLink id="IV-31" /> introduces feature normalization, which changes the values within a token before later block operations.

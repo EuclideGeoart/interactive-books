@@ -1,0 +1,167 @@
+---
+chapterId: IV-31
+title: "Layer Normalization and RMS Normalization"
+description: "Hand-calculate feature-only mean, population variance, stabilized denominators and affine outputs, comparing LayerNorm with standard scale-only RMSNorm."
+prerequisites: [IV-30, VIII.3]
+---
+
+import IV31Lab from '../IV31Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p07/iv31.py?raw';
+import componentSource from '../../../../code/python/p07/component_reference.py?raw';
+
+Two token rows can have similar differences between their features but very different common offsets or magnitudes. Normalization calculates a scale from each row before passing values onward. Layer normalization also subtracts the row's mean; RMS normalization keeps that mean information. We will calculate both on the same tiny inputs and see why their outputs can disagree even for a constant row.
+
+**Learning objective:** Compute mean, variance/RMS, epsilon and affine scale parameters.
+
+Follow <PrerequisiteLink id="IV-30" /> for the residual path being composed with these components. Book II's <PrerequisiteLink id="VIII.3" /> explains conditioning: how sensitive a result is to input errors. Book III's <PrerequisiteLink id="III-41" /> supplies neural-network context. This chapter isolates forward normalization; it neither trains a network nor demonstrates a guarantee about training gradients.
+
+## Edit one token; inspect both variants
+
+<IV31Lab client:load />
+
+Reset uses B=1,T=3,D=2 and input rows (3,1),(2,2),(−1,1). Open the initially closed native groups **Input token rows X**, **Feature scales gamma** and **LayerNorm offsets beta** before editing their entries. Dimensions and epsilon remain visible. Select batch zero and token zero; compare its statistics, normalized features and final outputs. Change only beta0 from zero to one: LayerNorm feature zero increases by one while RMSNorm stays fixed. Reset before following the worked example.
+
+The default epsilon is **3**, chosen to make the hand-worked LayerNorm square roots simple. It is a teaching choice, not a recommended production hyperparameter. You can edit it to a smaller positive value. Both variants are always computed; selecting a row changes the view, not which normalization runs. Each exercise identifies its own coordinates independently of those selectors.
+
+## Vocabulary, axes and parameters
+
+B counts sequences, T positions within each sequence, and D=2 features at each position. A **feature** is one coordinate of a token's representation. For one selected row write x=(x0,x1), suppressing its batch and token indices. A **mean** is an arithmetic average; **variance** is an average of squared deviations from that mean. **RMS**, root mean square, is the square root of the average of squared original values.
+
+Gamma, written γ, provides one multiplicative scale per feature. Beta, β, provides one additive offset per feature in LayerNorm. These parameters are shared across tokens and sequences; here they are hand-set editable values. **Affine** means scale followed by offset. We use standard **scale-only RMSNorm**: gamma is applied, but beta is never added. The helper validates beta as part of its complete input boundary even though RMSNorm does not use it.
+
+<div class="table-scroll" role="region" aria-label="All normalization tensors and their named dimensions" tabindex="0">
+
+| Tensor records | Shape | Named axes |
+| --- | --- | --- |
+| X | `[B,T,2]` | B,T,D |
+| gamma, beta | `[2]` | D |
+| mean, variance, lnDenominator | `[B,T,1]` | B,T,Statistic |
+| centered, LNNormalized, LN | `[B,T,2]` | B,T,D |
+| meanSquare, rmsDenominator | `[B,T,1]` | B,T,Statistic |
+| RMSNormalized, RMS | `[B,T,2]` | B,T,D |
+
+</div>
+
+Each statistic has one entry per token, retained with a length-one Statistic axis. Epsilon, ε, is one positive scalar setting, not a fake scalar tensor. Every reduction averages **only the two features of one token**. There is no average across time or batch, so changing one input row cannot alter another row's statistics or outputs. This feature-only operation is not batch normalization.
+
+## LayerNorm: center, divide, then apply the affine map
+
+For a selected row, first form the sum and divide by D=2:
+
+$$
+\mu=(x_0+x_1)/2,\qquad c_0=x_0-\mu,\quad c_1=x_1-\mu.
+$$
+
+Here μ is the row mean and c the **centered** row. Next square each deviation, sum the squares and divide by two:
+
+$$
+v=(c_0^2+c_1^2)/2,\qquad q=v+\epsilon,\qquad s=\sqrt q.
+$$
+
+Because c0=(x0−x1)/2 and c1=−c0, the same two-feature variance can also be written (x0−x1)²/4. This identity provides another way to check the hand arithmetic.
+
+v is the **population**, or biased, variance. We describe the complete feature row; we do not estimate an unknown population from a sample, so there is no D−1 divisor. The denominator s includes epsilon **inside** the square root. Finally for feature d,
+
+$$
+n_d=c_d/s,\qquad scaled_d=\gamma_d n_d,\qquad LN_d=scaled_d+\beta_d.
+$$
+
+Centering removes a common offset. Dividing by s adjusts the magnitude of the remaining deviations. Gamma and beta then allow the next component to receive a chosen feature scale and offset. “Normalized” names an intermediate computation, not a promise that final outputs have zero mean and variance one.
+
+Here is every default statistic, in code order:
+
+<div class="table-scroll" role="region" aria-label="Complete default LayerNorm statistics for each token in batch zero" tabindex="0">
+
+| t, x | Sum → mean μ | Centered c | Squares → squareSum | Divide by 2 → v | Add ε → q | Denominator s |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0, (3,1) | 3+1=4 → 4/2=2 | (3−2,1−2)=(1,−1) | (1·1, (−1)·(−1))=(1,1) → 1+1=2 | 2/2=1 | 1+3=4 | √4=2 |
+| 1, (2,2) | 2+2=4 → 4/2=2 | (2−2,2−2)=(0,0) | (0·0,0·0)=(0,0) → 0+0=0 | 0/2=0 | 0+3=3 | √3 |
+| 2, (−1,1) | −1+1=0 → 0/2=0 | (−1−0,1−0)=(−1,1) | ((−1)·(−1),1·1)=(1,1) → 1+1=2 | 2/2=1 | 1+3=4 | √4=2 |
+
+</div>
+
+At reset gamma=(1,1), beta=(0,0). All six divisions, multiplications and offset additions are:
+
+<div class="table-scroll" role="region" aria-label="Every default LayerNorm feature division and affine operation" tabindex="0">
+
+| t,d | Divide → normalized n | Multiply by gamma → scaled | Add beta → LN |
+| --- | --- | --- | --- |
+| 0,0 | 1/2 | 1·(1/2)=1/2 | 1/2+0=1/2 |
+| 0,1 | −1/2 | 1·(−1/2)=−1/2 | −1/2+0=−1/2 |
+| 1,0 | 0/√3=0 | 1·0=0 | 0+0=0 |
+| 1,1 | 0/√3=0 | 1·0=0 | 0+0=0 |
+| 2,0 | −1/2 | 1·(−1/2)=−1/2 | −1/2+0=−1/2 |
+| 2,1 | 1/2 | 1·(1/2)=1/2 | 1/2+0=1/2 |
+
+</div>
+
+The complete LN rows are (1/2,−1/2),(0,0),(−1/2,1/2). For a constant row, centered features are zero, but epsilon keeps the denominator positive. Its LayerNorm output is exactly beta in real arithmetic, including when the constant is nonzero.
+
+## RMSNorm: square the original row and keep its offset
+
+RMSNorm skips mean subtraction. Let m be the **mean square**, qR the stabilized mean square, and r the denominator:
+
+$$
+m=(x_0^2+x_1^2)/2,\qquad q_R=m+\epsilon,\qquad r=\sqrt{q_R},\qquad
+u_d=x_d/r,\qquad RMS_d=\gamma_d u_d.
+$$
+
+Without epsilon, √m is the row's RMS. With epsilon the actual divisor is √(m+ε), which is larger. u names the RMS-normalized intermediate, distinct from the centered LayerNorm n. There is **no beta addition** in this variant.
+
+<div class="table-scroll" role="region" aria-label="Complete default RMSNorm statistics and scale-only feature operations" tabindex="0">
+
+| t, x | Squares → squareSum | Mean square m | Add ε → qR | Denominator r | Divide original x → u | Multiply gamma → RMS |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0, (3,1) | (3·3,1·1)=(9,1) → 9+1=10 | 10/2=5 | 5+3=8 | √8 | (3/√8,1/√8) | (1·3/√8,1·1/√8) |
+| 1, (2,2) | (2·2,2·2)=(4,4) → 4+4=8 | 8/2=4 | 4+3=7 | √7 | (2/√7,2/√7) | (1·2/√7,1·2/√7) |
+| 2, (−1,1) | ((−1)·(−1),1·1)=(1,1) → 1+1=2 | 2/2=1 | 1+3=4 | 2 | (−1/2,1/2) | (1·(−1/2),1·1/2) |
+
+</div>
+
+These radical expressions describe exact real arithmetic. The implementation stores binary64 (64-bit floating-point) approximations to square roots and divisions; lab tables expose those stored values without additional display rounding. The constant nonzero row (2,2) becomes a positive RMS row, whereas its LN row vanishes at beta=0. The zero row (0,0) has m=0, denominator √ε and RMS=(0,0); its LN output is beta. Positive epsilon makes both divisions defined without inventing a zero-over-zero convention.
+
+## Why “unit variance” and “invariant” need qualifications
+
+Before gamma/beta, LayerNorm's centered normalized row has variance
+
+$$
+(n_0^2+n_1^2)/2=v/(v+\epsilon).
+$$
+
+At reset token zero this is (1/4+1/4)/2=1/4, not one. RMS's normalized mean square is similarly m/(m+ε), here 5/8. Gamma can rescale features differently and beta can shift them, so final outputs need not retain the intermediate statistics.
+
+Try gamma=(2,−1), beta=(1,−1) for token zero. LN's scaled row becomes (2·1/2,(−1)·(−1/2))=(1,1/2); adding beta gives (2,−1/2). RMS becomes (6/√8,−1/√8); beta is unused. These are explicit affine and scale-only operations, not a hidden second normalization.
+
+In exact real arithmetic, adding the same constant k to both features shifts μ by k and leaves c, v and LN unchanged. Within the input bounds, (3,1) and (4,2) both center to (1,−1). RMS instead changes its mean square from 5 to (16+4)/2=10 and gives (4/√13,2/√13), different from (3/√8,1/√8). It is not generally invariant to additive shifts.
+
+Positive rescaling also needs care. Scale reset row (−1,1) to (−2,2) while keeping ε=3. Variance and mean square both rise from one to four. Both normalized rows change from (−1/2,1/2) to (−2/√7,2/√7). For positive scale factor a, the new denominator is √(a²v+ε), not a√(v+ε). Epsilon therefore breaks exact positive rescale invariance; it may be approximately small relative to the statistic. Rounding and input bounds further limit numerical experiments with these identities.
+
+## Read the actual implementation and its boundary
+
+The chapter wrapper, `iv31.py`:
+
+<PythonSource source={python} />
+
+The shared helper, `component_reference.py`:
+
+<PythonSource source={componentSource} />
+
+`derive_iv31` validates all state fields before selecting active rows. `np.empty` allocates actual float64 X and result arrays; loops fill X, while `np.array` constructs the two-entry gamma and beta arrays. The wrapper calls `feature_norm` for all LN rows in b/t order, then all RMS rows. That helper explicitly forms each scalar sum, square, division and square root, saving the statistics before feature divisions and affine operations. Its returned `statistics`, `normalized` and `values` are copied to their named arrays; reshaping to flat storage at serialization preserves the row-major coordinate order. For example, `ln_0_0_statistics` stores mean, both centered values, both squares, their sum, variance, variance-plus-epsilon and denominator. `ln_0_0_feature_0` then stores normalized, scaled and final value. `rms_0_0_statistics` starts from original squares; its feature records have no beta input. The comments map source variables to these saved operands; tables consume the computed records rather than recomputing a different formula in the view.
+
+The lab accepts B=1–2,T=1–3, fixed D=2, finite X/gamma/beta entries in [−4,4], and ε in [10⁻⁸,4]. Epsilon must be positive. Hidden inactive rows remain validated, and invalid input is unavailable rather than silently repaired. The reusable width-two kernel requires finite dense rows but can accept derived values outside this chapter's raw-input bounds for later block composition. Small epsilon can make sensitivity to nearly constant rows substantial; normalization is not a universal conditioning or gradient guarantee. This source lesson makes no runtime parity claim.
+
+## Five exercises matched to the lab
+
+Each question has immediate corrective feedback. Use the named row and saved fields for a live question, regardless of the inspector selection.
+
+1. **`feature-axis`: Which coordinates supply statistics?** Reduce only D within each `[b,t,:]` row. Averaging across T would mix different token positions and change the specified mechanism; B also remains separate.
+2. **`population-variance`: Find the variance of (3,1).** Mean is (3+1)/2=2, centered features are (1,−1), squares are (1,1), and population variance is (1+1)/2=1. Dividing by D−1 would give sample variance two and violate this lesson's rule.
+3. **`live-ln`: Calculate the saved LN[0,0,0].** Read `ln_0_0_feature_0`: divide its saved source by its denominator, multiply by gamma, then add beta. At reset this is 1·(1/2)+0=1/2. After edits use those current saved fields, independently of inspector selectors.
+4. **`beta-edit`: Predict an edit to beta0 only.** Only final LN feature zero changes in each active row. Feature one, all statistics and normalized values stay fixed; every RMS record stays fixed because standard scale-only RMSNorm has no beta addition. The helper still validates beta for both variants.
+5. **`constant-row`: Compare a constant nonzero row.** With x=(2,2), gamma=(1,1), beta=(0,0), ε=3, LN=(0,0) and RMS=(2/√7,2/√7). Centering removes the common value in LN; RMS retains it. A positive denominator alone cannot make the variants equal.
+
+## Recap and bridge
+
+Normalize over each token's features, keeping batch and token rows separate. LayerNorm uses population variance after centering and then gamma plus beta. Standard RMSNorm uses original mean squares and gamma only. Epsilon sits inside the square root, prevents zero division and changes exact scale identities. <PrerequisiteLink id="IV-32" /> next develops the position-wise feed-forward component before these pieces are assembled into a complete block.

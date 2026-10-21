@@ -1,0 +1,16 @@
+{
+  "status": "Hand-authored symbolic literals before A/B inspection; SOURCE ONLY — UNRUN",
+  "defaultState": {
+    "B":1,"T":3,"x000":3,"x001":1,"x010":2,"x011":2,"x020":-1,"x021":1,
+    "x100":1,"x101":-1,"x110":0,"x111":0,"x120":-2,"x121":3,
+    "gamma0":1,"gamma1":1,"beta0":0,"beta1":0,"epsilon":3
+  },
+  "cases": [
+    {"id":"default","patch":{},"mean":[2,2,0],"variance":[1,0,1],"meanSquare":[5,4,1],"centered":[1,-1,0,0,-1,1],"lnRadicands":[4,3,4],"rmsRadicands":[8,7,4],"lnNumerators":[1,-1,0,0,-1,1],"rmsNumerators":[3,1,2,2,-1,1],"LNExact":[0.5,-0.5,0,0,-0.5,0.5]},
+    {"id":"nonsymmetric-affine-two-batches","patch":{"B":2,"T":2,"x000":2,"x001":-2,"x010":-1,"x011":3,"x100":0,"x101":0,"x110":1,"x111":-3,"gamma0":2,"gamma1":-0.5,"beta0":0.25,"beta1":-1,"epsilon":1},"mean":[0,1,0,-1],"variance":[4,4,0,4],"meanSquare":[4,5,0,5],"centered":[2,-2,-2,2,0,0,2,-2],"lnRadicands":[5,5,1,5],"rmsRadicands":[5,6,1,6],"lnNumerators":[4,1,-4,-1,0,0,4,1],"rmsNumerators":[4,1,-2,-1.5,0,0,2,1.5]},
+    {"id":"negative-constant","patch":{"T":1,"x000":-2,"x001":-2,"beta0":1,"beta1":-1},"mean":[-2],"variance":[0],"meanSquare":[4],"centered":[0,0],"lnRadicands":[3],"rmsRadicands":[7],"lnNumerators":[0,0],"rmsNumerators":[-2,-2],"LNExact":[1,-1]},
+    {"id":"zero-with-affine","patch":{"T":1,"x000":0,"x001":0,"gamma0":-2,"gamma1":0.5,"beta0":2,"beta1":-3,"epsilon":0.25},"mean":[0],"variance":[0],"meanSquare":[0],"centered":[0,0],"lnRadicands":[0.25],"rmsRadicands":[0.25],"lnNumerators":[0,0],"rmsNumerators":[0,0],"LNExact":[2,-3]},
+    {"id":"tiny-positive-nonzero","literalApproximation":"ln/rmsRadicands=1 is the rounded binary64 literal approximation; exact real radicand is 1+q^2 for the supplied q near 1e-20. Decimal authority retains q^2; fixture comparison uses the fixed 512eps budget with relative-only nonzero output checks.","patch":{"T":1,"x000":1e-20,"x001":-1e-20,"epsilon":1},"mean":[0],"variance":[1e-40],"meanSquare":[1e-40],"centered":[1e-20,-1e-20],"lnRadicands":[1],"rmsRadicands":[1],"lnNumerators":[1e-20,-1e-20],"rmsNumerators":[1e-20,-1e-20]}
+  ],
+  "badPatches":[{"B":0},{"T":1.5},{"epsilon":0},{"epsilon":-1},{"epsilon":1e-9},{"epsilon":5},{"x121":5},{"gamma1":-5},{"beta0":5}]
+}
