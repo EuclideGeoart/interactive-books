@@ -1,0 +1,158 @@
+---
+chapterId: IV-29
+title: "Head Concatenation and Output Projection"
+description: "Join the actual head messages in head/feature order, follow every output-matrix product and running sum, and distinguish signed outputs from attention probabilities."
+prerequisites: [IV-28, II.10]
+---
+
+import IV29Lab from '../IV29Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p06/iv29.py?raw';
+import headSource from '../../../../code/python/p06/head_reference.py?raw';
+
+We now have a message from each attention head for every query position. Keeping only one head would discard the other path's contribution, while averaging would force a particular combination before we could choose its weights. Instead, we place all the message coordinates beside one another, then calculate an explicit linear transformation. You will see exactly which head supplied every coordinate and which weight turns it into each final output feature.
+
+**Learning objective:** Concatenate real head outputs and apply an explicit output matrix.
+
+Use <PrerequisiteLink id="IV-28" /> for the messages being assembled, and Book II's <PrerequisiteLink id="II.10" /> for matrix composition. <PrerequisiteLink id="I.8" /> reviews indexed sums. Book III's <PrerequisiteLink id="III-41" /> explains composing representations; this small forward calculation uses hand-set parameters and does not establish learning or a useful language model.
+
+## Follow one real token to its output
+
+<IV29Lab client:load />
+
+Reset uses B=1, T=3, H=2, Dk=Dv=1, causal attention, all validity flags one and shift zero. Inspect query one through its two head messages, joined row C and final row Y. The second output feature is negative although the attention probabilities are nonnegative. Output projection is a weighted sum with signed weights, not another probability normalization.
+
+To edit a matrix, first open its initially closed disclosure: **Input token rows X**, **Query projection WQ**, **Key projection WK**, **Value projection WV**, or **Output projection WO**. Dimensions and mask controls remain visible outside these groups. Change only `wo101` from −1 to zero, then inspect Y again. The joined row and every upstream head calculation stay fixed; only products that use that output weight can change. Reset before following the complete default derivation.
+
+## What enters and what leaves the join
+
+A head is a separate query/key/value path; H counts heads, not an earlier hidden layer’s neuron width. “Independent heads” refers to separate parameters and calculations before WO. It implies neither statistical independence nor necessarily different probabilities; default Dk=2 swaps both query/key coordinates, so the head probability maps legitimately coincide. B counts sequences, T token positions, Dk query/key coordinates per head, Dv value coordinates per head, and D=2 the fixed input and final output width. Indices b,t,h,f,d,c mean batch, token/query, head, within-head value feature, final feature and joined feature. All start at zero.
+
+OHeads has shape `[B,H,T,Dv]`. Its values already include score scaling, the selected mask and key-axis softmax, followed by weighted-value sums. C, the **concatenation**, has `[B,T,H*Dv]`: it places head features side by side for the same token. WO is the **output projection** matrix `[H*Dv,2]`. Y, the final output tensor, has `[B,T,2]`.
+
+The word “output” is local to this attention module. Y is not a vocabulary distribution, a predicted token, or a training loss. There is no bias, dropout, residual addition, normalization or output softmax in this chapter. Later block components must be introduced as additional operations with their own inputs and shapes.
+
+## Concatenation copies; it does not average
+
+For fixed b,t, place all Dv features of head zero first, then all Dv features of head one. The rule is
+
+$$
+c=hDv+f,\qquad C[b,t,c]=OHeads[b,h,t,f].
+$$
+
+The right-hand side is one already-computed coordinate. There is no multiplication or addition here. Every token gets H·Dv joined features, and batches never exchange values.
+
+This is the inverse head-layout operation from <PrerequisiteLink id="IV-27" />: first change `B,H,T,Dv` to `B,T,H,Dv`, then combine the adjacent head and feature axes. Reshaping alone preserves a flat list, so it cannot substitute for the permutation. The source offset is `((b*H+h)*T+t)*Dv+f`; the destination offset is `(b*T+t)*(H*Dv)+h*Dv+f`. These are actual positions in the two flattened layouts.
+
+Let $e=\exp(1)$, $r=e/(1+e)$ and $a=2e/(1+2e)$. These letters abbreviate exact real values from the preceding chapter. Default head zero messages are (1,1/2,a), and head one messages are (0,r,a). Here is the complete join:
+
+<div class="table-scroll" role="region" aria-label="Every default head message copied to its joined feature" tabindex="0">
+
+| b,h,t,f | Source offset | Value | Joined b,t,c | Destination offset |
+| --- | --- | --- | --- | --- |
+| 0,0,0,0 | 0 | 1 | 0,0,0 | 0 |
+| 0,0,1,0 | 1 | 1/2 | 0,1,0 | 2 |
+| 0,0,2,0 | 2 | a | 0,2,0 | 4 |
+| 0,1,0,0 | 3 | 0 | 0,0,1 | 1 |
+| 0,1,1,0 | 4 | r | 0,1,1 | 3 |
+| 0,1,2,0 | 5 | a | 0,2,1 | 5 |
+
+</div>
+
+The source list `[1,1/2,a,0,r,a]` becomes destination list `[1,0,1/2,r,a,a]`. C therefore has rows (1,0), (1/2,r), (a,a). All six values survive. For instance source offset four becomes destination offset three: head one's message for query one becomes that token's second joined feature.
+
+## Multiply the joined row by WO
+
+WO has one row per joined input feature and two columns for the final features. Multiplication is legal because C's last width H·Dv matches WO's first width. For each output coordinate:
+
+$$
+Y[b,t,d]=\sum_{c=0}^{HDv-1} C[b,t,c]WO[c,d].
+$$
+
+Keep b,t,d fixed, start a running sum at zero, and walk c in ascending order. Form one product and add it immediately before calculating the next product. Unlike the earlier attention value mixture, these coefficients need not be nonnegative or sum to one.
+
+Parameter names preserve head identity. Field `wo{h}{f}{d}` belongs to head h, its value feature f and final feature d; the active matrix row is c=hDv+f. At reset Dv=1, the two active rows are:
+
+<div class="table-scroll" role="region" aria-label="Default active output projection weights and their parameter identities" tabindex="0">
+
+| Joined row c | Head h, feature f | Weight to d=0 | Weight to d=1 |
+| --- | --- | --- | --- |
+| 0 | 0,0 | wo000 = 1 | wo001 = 1 |
+| 1 | 1,0 | wo100 = 1 | wo101 = −1 |
+
+</div>
+
+Thus $(u,v)WO=(u\cdot1+v\cdot1,u\cdot1+v\cdot(-1))=(u+v,u-v)$. This is a chosen linear transformation, not an implicit head-summing rule. With different WO it could select, scale or cancel other combinations.
+
+## All default products, running sums and outputs
+
+We now apply that same matrix to each joined token row. Every final coordinate and all its products are visible here; r and a retain the definitions above.
+
+<div class="table-scroll" role="region" aria-label="Complete default output projection products and running sums" tabindex="0">
+
+| Token t, output d | Product c=0 | Running after c=0 | Product c=1 | Running after c=1 = Y |
+| --- | --- | --- | --- | --- |
+| 0,0 | $1\cdot1=1$ | $0+1=1$ | $0\cdot1=0$ | $1+0=1$ |
+| 0,1 | $1\cdot1=1$ | $0+1=1$ | $0\cdot(-1)=0$ | $1+0=1$ |
+| 1,0 | $(1/2)\cdot1=1/2$ | $0+1/2=1/2$ | $r\cdot1=r$ | $1/2+r$ |
+| 1,1 | $(1/2)\cdot1=1/2$ | $0+1/2=1/2$ | $r\cdot(-1)=-r$ | $1/2-r$ |
+| 2,0 | $a\cdot1=a$ | $0+a=a$ | $a\cdot1=a$ | $a+a=2a=4e/(1+2e)$ |
+| 2,1 | $a\cdot1=a$ | $0+a=a$ | $a\cdot(-1)=-a$ | $a-a=0$ |
+
+</div>
+
+The complete Y rows are $(1,1)$, $(1/2+e/(1+e),1/2-e/(1+e))$, and $(4e/(1+2e),0)$. Because e>1, $e/(1+e)>1/2$, so query one's second feature is negative. Query zero sums to two across its output features. Neither fact violates a probability rule: Y has no such rule. The earlier P rows are the quantities normalized over keys.
+
+Head zero's query-one message came from products $(1/2)\cdot1,(1/2)\cdot0,0\cdot1$, giving running sums 1/2,1/2,1/2. Head one's came from $(1/(1+e))\cdot0,r\cdot1,0\cdot1$, giving 0,r,r. Those are the actual two coordinates used above. WO consumes their computed results; it does not recompute attention or average their probability maps.
+
+## Widening values makes the feature order matter
+
+Set Dv=2 after reset, leaving Dk=1. V's head-zero token is (x0,x1), and head one's is (x1,x0). The score paths and P do not change, because WV and Dv do not enter Q/K scoring. With causal query zero, both heads can read only token zero, so their messages are respectively (1,0) and (0,1).
+
+The joined row is **(1,0,0,1)** in order `(h0f0,h0f1,h1f0,h1f1)`. It is not the feature-interleaved order `(h0f0,h1f0,h0f1,h1f1)`. Each newly active WO row has its own named weights; expanding Dv does not relabel head one's old parameters:
+
+<div class="table-scroll" role="region" aria-label="Four-feature output projection order when value heads are widened" tabindex="0">
+
+| c | Head/feature | Default WO row |
+| --- | --- | --- |
+| 0 | h0f0 | (1,1) |
+| 1 | h0f1 | (1/2,0) |
+| 2 | h1f0 | (1,−1) |
+| 3 | h1f1 | (0,1/2) |
+
+</div>
+
+For query zero, d=0 has products $1\cdot1=1$, $0\cdot(1/2)=0$, $0\cdot1=0$, $1\cdot0=0$, with running sums 1,1,1,1. Feature d=1 has products $1\cdot1=1$, $0\cdot0=0$, $0\cdot(-1)=0$, $1\cdot(1/2)=1/2$, with running sums 1,1,1,3/2. Thus the widened-value output is (1,3/2), with unchanged input width and unchanged Dk. Both C and WO grew to four joined features; Y still has two.
+
+Changing H similarly selects active head identities rather than reassigning their parameter names. H=1,Dk=Dv=2 reproduces IV-25's single-head attention arrays after removing the head axis, under matched inputs/masks/weights/shift. Its **additional** WO transformation is a separate operation. To extend that equivalence from squeezed OHeads through final Y, set the active head-zero WO rows to identity explicitly: `wo000=1`, `wo001=0`, `wo010=0`, `wo011=1`. The default active matrix at H=1,Dv=2 is instead `[[1,1],[1/2,0]]`, which is nonidentity. Thus reproducing IV-25 through OHeads does not by itself reproduce its O as Y.
+
+## Predict a WO-only edit and its limits
+
+Return to the full reset and change only `wo101` from −1 to zero. Joined C remains (1,0), (1/2,r), (a,a). The first output column is unchanged. The second now uses weights (1,0), so its products and sums are $1\cdot1+0\cdot0=1$, $(1/2)\cdot1+r\cdot0=1/2$, $a\cdot1+a\cdot0=a$. No projection, score, mask, P or OHeads value changes. A zero joined coordinate also shows why editing an active output weight need not change every token's output.
+
+Concatenation by itself loses no head coordinate, but a projection to fewer output coordinates can lose information. For example, a WO of all zeros maps every possible joined row to Y=0, even if the heads strongly disagree. Output equality therefore cannot prove equality of upstream maps. Signed weights also let Y fall outside the interval spanned by head values; the convex-mixture bound for attention messages does not transfer to arbitrary WO.
+
+The lab retains bounds B/H/Dk/Dv=1–2, T=1–3, X and all weights in [−4,4], shift in [−10000,10000] and exact Boolean key flags. All inactive entries remain validated. Default causal mode can be changed to all-keys, padding-only or their intersection. Flags mask keys across every batch/head, leaving queries present. Any fully masked row makes the entire result unavailable before a join can supply a valid Y. Large shifts and tiny softmax terms retain the floating-point caveats from IV-28; cancellation in a signed output is another reason to distinguish exact algebra from rounded display.
+
+## Read the complete actual implementation
+
+<PythonSource source={python} />
+
+<PythonSource source={headSource} />
+
+The chapter wrapper composes `project_heads`, `attend_heads` and `join_heads`. In the helper, `concat_0_1_1_0` copies head one's query-one message to its joined address. `output_0_1_1` records query one's second output coordinate: each `productc`, each `runningc`, and final `value`. Alias `c011` is C[0,1,1], while `y011` is Y[0,1,1]. Follow the saved operands rather than treating a table's rounded number as a new input. These imported files are the actual reference sources supplied for later owner execution; no runtime parity or rendered behavior is claimed here.
+
+## Five exercises matched to the lab
+
+The lab grades five questions with corrective feedback. Each outline below follows its corresponding question. The live question fixes its own coordinates independently of inspector selectors.
+
+1. **`concatenation`: What does joining do?** Copy actual OHeads coordinates into C in order c=h·Dv+f: all head-zero features, then all head-one features. There is no averaging, extra normalization or substitution of another head map.
+2. **`output-shape`: With H=2,Dv=2, what shapes make the output multiplication legal?** C is `[B,T,4]`, WO is `[4,2]`, Y is `[B,T,2]`. The shared width four is contracted. Dk belongs to scoring and does not set the joined-value width.
+3. **`live-output`: Sum every product saved in `output_0_0_0`.** This is batch zero, token zero, output feature zero. Starting from zero, add in joined-feature order and read each `runningc`, then final `value`. Reset products are 1·1=1 and 0·1=0, giving running sums 1 and 1, so Y[0,0,0]=1. With wider values or edits, use all current products rather than only these two.
+4. **`wo-only-edit`: Which quantities can change when only WO changes?** Y may change; projection arrays, scores, probabilities, OHeads and C stay fixed. WO is downstream of them. A zero joined coordinate or inactive parameter can make even Y unchanged.
+5. **`signed-output`: Project C=(1/2,3/4) with WO rows (1,1),(1,−1).** Feature zero has products 1/2·1=1/2 and 3/4·1=3/4, with running sums 1/2 then 5/4. Feature one has products 1/2·1=1/2 and 3/4·(−1)=−3/4, with running sums 1/2 then −1/4. Thus Y=(5/4,−1/4) is valid; these signed output coordinates are not probabilities. The 3/4 is this question’s supplied value, not an approximation to the reset exponential ratio.
+
+## Recap and bridge
+
+Concatenate in order c=hDv+f, preserving each message coordinate while explicitly changing axis placement. Apply WO with one product and immediate running-sum update per joined feature. The final width is two, and the output is a signed feature vector rather than a distribution. This completes the multi-head attention path; <PrerequisiteLink id="IV-30" /> next introduces residual connections as an additional operation with an explicit shape requirement.

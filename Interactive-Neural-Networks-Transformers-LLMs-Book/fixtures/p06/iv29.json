@@ -1,0 +1,12 @@
+{
+  "provenance":"Hand output-polynomial authority. Upstream literal head ratios in iv28.json; final numerator sum_h N_h,d product_(g!=h) Z_g, denominator product_h Z_h. No fixture generation.",
+  "outputDefaults":{"wo000":1,"wo001":1,"wo010":0.5,"wo011":0,"wo100":1,"wo101":-1,"wo110":0,"wo111":0.5},
+  "cases":[
+    {"id":"default signed output","attentionCase":0,"patch":{},"WO":[1,1,1,-1],"firstC":[1,0],"firstY":[1,1],"middleSigns":[1,-1],"lastY1":0},
+    {"id":"full width nonsymmetric output","attentionCase":1,"patch":{},"WO":[1,1,0.5,0,1,-1,0,0.5],"firstC":[1,-1,0,2],"firstY":[0.5,2]},
+    {"id":"WO zero output is not normalized","attentionCase":0,"patch":{"wo000":0,"wo001":0,"wo010":0,"wo011":0,"wo100":0,"wo101":0,"wo110":0,"wo111":0},"WO":[0,0,0,0],"firstC":[1,0],"firstY":[0,0]},
+    {"id":"only second head contributes","attentionCase":0,"patch":{"wo000":0,"wo001":0,"wo100":2,"wo101":-3},"WO":[0,0,2,-3],"firstC":[1,0],"firstY":[0,0],"middleSigns":[1,-1]},
+    {"id":"Dv2 preserves inactive row identity","attentionCase":0,"patch":{"Dv":2,"T":1,"B":2},"WO":[1,1,0.5,0,1,-1,0,0.5],"firstC":[1,0,0,1],"firstY":[1,1.5],"literalC":[1,0,0,1,1,1,1,1],"literalY":[1,1.5,2.5,0.5]}
+  ],
+  "badPatches":[{"wo111":5},{"wo010":-5}]
+}

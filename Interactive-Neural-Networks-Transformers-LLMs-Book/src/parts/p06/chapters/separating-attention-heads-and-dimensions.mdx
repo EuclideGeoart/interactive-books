@@ -1,0 +1,147 @@
+---
+chapterId: IV-27
+title: "Separating Attention Heads and Dimensions"
+description: "Calculate packed query, key and value projections, preserve their values through a reshape, then follow the explicit permutation into named attention-head axes."
+prerequisites: [IV-25]
+---
+
+import IV27Lab from '../IV27Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p06/iv27.py?raw';
+import headSource from '../../../../code/python/p06/head_reference.py?raw';
+
+One token can supply several different sets of query, key and value coordinates. Before calculating attention separately with them, we need to say exactly which coordinate belongs to which set. Otherwise an innocent-looking rearrangement can pair a query from one head with a key from another. This chapter builds the projections and follows their addresses; the next chapter uses them to calculate attention.
+
+**Learning objective:** Reshape concatenated projections into named head-specific axes.
+
+Review <PrerequisiteLink id="IV-25" /> for the complete single-head calculation. Book II's <PrerequisiteLink id="II.10" /> explains matrix composition, and <PrerequisiteLink id="II.11" /> explains changing axis order. Book III's <PrerequisiteLink id="III-41" /> connects compositions to representations. Here the weights are hand-set; editing a weight is an experiment, not a training update.
+
+## Open a matrix, then edit one coordinate
+
+<IV27Lab client:load />
+
+Start with reset. Dimensions remain visible; the matrix controls are inside initially closed disclosures. Open **Input token rows X**, **Query projection WQ**, **Key projection WK** or **Value projection WV** before editing that matrix. Closing a group hides controls, not their validation or their effect on the calculation.
+
+Keep B=1, T=3, H=2 and both head widths one. The projected query rows are (1,0), (0,1), (1,1). Inspect their split and head layouts. Then open WQ and change `wq010` from zero to two: this is input feature zero, head one, within-head feature zero. Head one's query sequence becomes (2,1,3). K and V keep their previous numbers. Reset before following the default arithmetic below.
+
+## A head is a calculation path, not a neuron width
+
+A **head** is one query/key/value projection path with its own attention calculation. Separate per-head parameters and calculations are what “independent heads” means here, before any output projection mixes them. It does not mean statistical independence or guarantee different probabilities: heads receive the same X and may compute equal results. H counts those paths. It does **not** denote the hidden-layer neuron width used in earlier neural-network chapters. Within one head, Dk counts query and key coordinates, while Dv counts value coordinates. These are separate choices: increasing H does not mean increasing Dk.
+
+A **tensor** is an array with named axes. B counts independent sequences in a batch; T counts active token positions in each sequence; D=2 is this lab's fixed input feature count. Each token is represented by two real numbers, not by a word string. Lowercase b, t, h, d and f name a batch, token, head, input feature and within-head feature. Indices start at zero.
+
+A shape lists the number of entries along each axis. `[B,T,2]` means B sequences, T token rows per sequence, two input coordinates per row. Multiplication here uses **row-feature** weights: X is multiplied on the right. Earlier column-vector formulas such as Wx describe the same linear transformation only after the weight orientation is translated explicitly.
+
+<div class="table-scroll" role="region" aria-label="Projection and head tensor shapes" tabindex="0">
+
+| Tensor | Shape | Axes and purpose |
+| --- | --- | --- |
+| X | `[B,T,2]` | Batch, token, input feature |
+| WQ, WK | `[2,H*Dk]` | Input feature, packed query/key feature |
+| WV | `[2,H*Dv]` | Input feature, packed value feature |
+| QConcat, KConcat | `[B,T,H*Dk]` | Batch, token, packed query/key feature |
+| VConcat | `[B,T,H*Dv]` | Batch, token, packed value feature |
+| QSplit, KSplit | `[B,T,H,Dk]` | Batch, token, head, query/key feature |
+| VSplit | `[B,T,H,Dv]` | Batch, token, head, value feature |
+| QHeads, KHeads | `[B,H,T,Dk]` | Batch, head, token, query/key feature |
+| VHeads | `[B,H,T,Dv]` | Batch, head, token, value feature |
+
+</div>
+
+Q means query, K key and V value. The word **packed** means several heads' features occupy consecutive columns in one matrix. For a generic within-head width F, column c is `h*F+f`: all features of head zero come first, followed by all features of head one. Use F=Dk for Q/K and F=Dv for V. The two input rows always remain present, even when F=1.
+
+## Calculate the projections before rearranging anything
+
+For any role R, its packed coordinate is the same two-product sum:
+
+$$
+J_R[b,t,hF+f]
+=X[b,t,0]W_R[0,hF+f]+X[b,t,1]W_R[1,hF+f].
+$$
+
+J is a name for the packed projection, not an additional model input. Each output column has two weights because each input token has two features. The matching input-feature axis is summed away. Batch and token stay fixed; no other token participates in a projection.
+
+At reset each role has active weights `[[1,0],[0,1]]`. Head zero reads input feature zero; head one reads input feature one. For Q, K **and** V, every active projection product is:
+
+<div class="table-scroll" role="region" aria-label="All default projection products for each of Q K and V" tabindex="0">
+
+| Token t | Head h, feature f | Input-feature-zero product | Input-feature-one product | Sum |
+| --- | --- | --- | --- | --- |
+| 0 | 0, 0 | $1\cdot1=1$ | $0\cdot0=0$ | $1+0=1$ |
+| 0 | 1, 0 | $1\cdot0=0$ | $0\cdot1=0$ | $0+0=0$ |
+| 1 | 0, 0 | $0\cdot1=0$ | $1\cdot0=0$ | $0+0=0$ |
+| 1 | 1, 0 | $0\cdot0=0$ | $1\cdot1=1$ | $0+1=1$ |
+| 2 | 0, 0 | $1\cdot1=1$ | $1\cdot0=0$ | $1+0=1$ |
+| 2 | 1, 0 | $1\cdot0=0$ | $1\cdot1=1$ | $0+1=1$ |
+
+</div>
+
+Each role therefore has packed rows (1,0), (0,1), (1,1). Their equality is a consequence of the initial weights, not a rule that Q, K and V must agree. The WQ edit above changes head one's sums to $1\cdot2+0\cdot1=2$, $0\cdot2+1\cdot1=1$, $1\cdot2+1\cdot1=3$. The other head and the other roles have no changed weight.
+
+## Reshape preserves the flat sequence
+
+**Flattening** lists entries by walking the last axis fastest. For the reset packed Q tensor, `[1,3,2]`, that list is `[1,0,0,1,1,1]`. Reshaping it to `[1,3,2,1]` replaces the packed-feature address c with the pair (h,f), where c=hF+f. It does not change the list or compute new numbers:
+
+$$
+QSplit[b,t,h,f]=QConcat[b,t,hF+f].
+$$
+
+This works because the packed width is **exactly** H times F. The entry count remains BTHF. Equality of total entry counts alone is insufficient if a proposed split gives the wrong named head width: a projection width of three cannot be split into two heads of width two. The lab rejects a mismatched layout rather than discarding a column or guessing another head count.
+
+## Permuting the axes changes placement
+
+The attention calculation wants to keep a head's token sequence together. We therefore explicitly **permute** axes from `B,T,H,F` to `B,H,T,F`, in the order `0,2,1,3`:
+
+$$
+QHeads[b,h,t,f]=QSplit[b,t,h,f].
+$$
+
+The value at the corresponding address is copied unchanged, but its position in a flattened list generally moves. Here is the complete reset mapping, including every entry. Offsets are zero-based positions in their respective flat lists.
+
+<div class="table-scroll" role="region" aria-label="Complete default query head permutation index map" tabindex="0">
+
+| b,t,h,f | Packed feature hF+f | Source offset | Destination b,h,t,f | Destination offset | Value |
+| --- | --- | --- | --- | --- | --- |
+| 0,0,0,0 | 0 | 0 | 0,0,0,0 | 0 | 1 |
+| 0,0,1,0 | 1 | 1 | 0,1,0,0 | 3 | 0 |
+| 0,1,0,0 | 0 | 2 | 0,0,1,0 | 1 | 0 |
+| 0,1,1,0 | 1 | 3 | 0,1,1,0 | 4 | 1 |
+| 0,2,0,0 | 0 | 4 | 0,0,2,0 | 2 | 1 |
+| 0,2,1,0 | 1 | 5 | 0,1,2,0 | 5 | 1 |
+
+</div>
+
+For example, token one, head one is source offset $(0\cdot3+1)\cdot2+1=3$. Its head-first destination is $(0\cdot2+1)\cdot3+1=4$. Thus the head-first flat sequence becomes `[1,0,1,0,1,1]`: head zero's (1,0,1), then head one's (0,1,1). Calling both operations “just a reshape” would conceal this change of placement.
+
+For arbitrary active dimensions, source offset is `((b*T+t)*(H*F)+h*F+f)`; destination offset is `((b*H+h)*T+t)*F+f`. The trace's `permute_Q_b_h_t_f` records those addresses and the copied value. K and V use the identical rule with their own widths. `reshape_Q` records the shape boundary separately from these copies.
+
+## More features preserve parameter identity
+
+Set Dk=2. The packed Q/K weight rows become (1,0,0,1) and (0,1,1,0). For token (a,b), its packed projection is $(a\cdot1+b\cdot0,a\cdot0+b\cdot1,a\cdot0+b\cdot1,a\cdot1+b\cdot0)=(a,b,b,a)$. Head zero gets (a,b), head one gets (b,a). H stays two: wider heads are not extra heads. Dv changes V's width separately.
+
+With H=1 and Dk=Dv=2, head zero uses both input coordinates and its default matrices are identity. Removing the singleton head axis recovers IV-25's projected arrays for matched inputs. Conversely, H=2 with width one has the same packed width two but a different partition and, in the next chapter, different score calculations. Equal storage size does not imply equal attention.
+
+## Actual Python and the record to follow
+
+<PythonSource source={python} />
+
+<PythonSource source={headSource} />
+
+`head_state` validates the complete stored parameter set; `project_heads` packs weights and computes the products. `split_heads` performs the checked reshape and declared permutation used by those projections. Read `project_Q_0_0_1_0` for the edited coordinate's two products, then `permute_Q_0_1_0_0` for its destination. `q0100` names QHeads[0,1,0,0]; the digits follow the tensor axes, not the packed column order.
+
+The lab allows B=1–2, T=1–3, H=1–2 and Dk/Dv=1–2, with inputs and projection weights in [−4,4]. Inactive entries remain stored and validated; hiding a second batch or feature does not erase it. No mask, softmax or head output is computed in this chapter. All displayed tensors and trace records come from the projection result. Display rounding does not change model storage; nonfinite or invalid inputs make the result unavailable rather than being silently clipped.
+
+## Five exercises matched to the lab
+
+The graded questions appear in the lab above. Each outline follows the same question and explains how to correct a mistaken answer. The live question uses its named coordinates independently of the view selectors.
+
+1. **`head-axis`: What does H count?** Independent attention heads, each with its own projected coordinates and attention path. T counts positions; Dk and Dv count within-head features. H is not an earlier hidden-layer neuron width.
+2. **`split-shape`: Split a query projection `[1,3,4]` with H=2 and Dk=2.** The reshape is `[1,3,2,2]` with axes B,T,H,Dk. The separate permutation produces `[1,2,3,2]` with axes B,H,T,Dk. Four packed features become two heads times two features; reshaping does not move values.
+3. **`live-projection`: Add the two actual products in `project_Q_0_0_0_0`.** This fixes batch zero, token zero, head zero, feature zero. Its `value` is `product0+product1`; at reset this is 1·1+0·0=1. After edits read the saved products and use their sum, rather than assuming the reset answer. Even Dk=1 still uses both input features.
+4. **`head-edit`: Change only `wq010`.** This names input feature zero, head one, query feature zero. It may change active head-one Q, while head-zero Q, every K and every V stay fixed. With H=1, head one is inactive and the edit changes no active projection, although its field is still validated. A zero input may also hide an otherwise active edit.
+5. **`layout-counterexample`: Does moving T and H preserve the flat list?** A reshape preserves it; the explicit axis permutation generally changes placement. Reset packed `[1,0,0,1,1,1]` becomes head-first `[1,0,1,0,1,1]`. A packed feature count unequal to H·Dk is rejected, never truncated or repaired by relabeling a head.
+
+## Recap and bridge
+
+A head has its own named projection coordinates. Packed column hF+f keeps head features together; reshape preserves flat values, and the following permutation changes their placement. Projection still uses both input features and does not mix tokens or batches. In <PrerequisiteLink id="IV-28" />, these actual QHeads, KHeads and VHeads will produce a separate probability matrix and weighted output for each head.

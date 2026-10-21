@@ -1,0 +1,34 @@
+{
+  "provenance":"Literal exponential polynomials: r=exp(1/sqrt(Dk)), powers relative to one row anchor; null means forbidden. Head-major rows. No execution or generated numbers.",
+  "cases":[
+    {"id":"causal default","patch":{},"raw":[1,0,1,0,0,0,1,0,1,0,0,0,0,1,1,0,1,1],"VHeads":[1,0,1,0,1,1],"rows":[
+      {"powers":[0,null,null],"denominator":{"0":1},"numerators":[{"0":1}]},
+      {"powers":[0,0,null],"denominator":{"0":2},"numerators":[{"0":1}]},
+      {"powers":[1,0,1],"denominator":{"0":1,"1":2},"numerators":[{"1":2}]},
+      {"powers":[0,null,null],"denominator":{"0":1},"numerators":[{}]},
+      {"powers":[0,1,null],"denominator":{"0":1,"1":1},"numerators":[{"1":1}]},
+      {"powers":[0,1,1],"denominator":{"0":1,"1":2},"numerators":[{"1":2}]}]},
+    {"id":"nonsymmetric independent maps","projectionCase":1,"patch":{},"raw":[2,1,3,1,0,1,3,1,4,1,-2,-1,2,-2,0,3,-4,-1],"VHeads":[1,-1,2,0,3,-1,0,2,-1,1,-1,3],"rows":[
+      {"powers":[0,null,null],"denominator":{"0":1},"numerators":[{"0":1},{"0":-1}]},
+      {"powers":[1,0,null],"denominator":{"0":1,"1":1},"numerators":[{"0":2,"1":1},{"1":-1}]},
+      {"powers":[2,0,3],"denominator":{"0":1,"2":1,"3":1},"numerators":[{"0":2,"2":1,"3":3},{"2":-1,"3":-1}]},
+      {"powers":[0,null,null],"denominator":{"0":1},"numerators":[{},{"0":2}]},
+      {"powers":[4,0,null],"denominator":{"0":1,"4":1},"numerators":[{"0":-1},{"0":1,"4":2}]},
+      {"powers":[7,0,3],"denominator":{"0":1,"3":1,"7":1},"numerators":[{"0":-1,"3":-1},{"0":1,"3":3,"7":2}]}]},
+    {"id":"padding retains queries shared across heads","patch":{"mode":2,"valid1":0},"raw":[1,0,1,0,0,0,1,0,1,0,0,0,0,1,1,0,1,1],"VHeads":[1,0,1,0,1,1],"rows":[
+      {"powers":[0,null,0],"denominator":{"0":2},"numerators":[{"0":2}]},
+      {"powers":[0,null,0],"denominator":{"0":2},"numerators":[{"0":2}]},
+      {"powers":[0,null,0],"denominator":{"0":2},"numerators":[{"0":2}]},
+      {"powers":[0,null,0],"denominator":{"0":2},"numerators":[{"0":1}]},
+      {"powers":[0,null,1],"denominator":{"0":1,"1":1},"numerators":[{"1":1}]},
+      {"powers":[0,null,1],"denominator":{"0":1,"1":1},"numerators":[{"1":1}]}]},
+    {"id":"representable tiny tails","patch":{"H":1,"T":2,"mode":0,"x000":4,"x001":4,"x010":4,"x011":0,"wq100":1,"wk100":1,"wv100":-1},"raw":[64,32,32,16],"VHeads":[0,4],"rows":[
+      {"powers":[32,0],"denominator":{"0":1,"32":1},"numerators":[{"0":4}]},
+      {"powers":[16,0],"denominator":{"0":1,"16":1},"numerators":[{"0":4}]}]},
+    {"id":"allowed underflow distinct from mask","patch":{"H":1,"T":2,"mode":0,"x000":4,"x001":4,"x010":-4,"x011":-4,"wq000":4,"wq100":4,"wk000":4,"wk100":4},"raw":[1024,-1024,-1024,1024],"VHeads":[4,-4],"underflow":true,"binaryP":[1,0,0,1],"binaryO":[4,-4],"rows":[
+      {"powers":[2048,0],"denominator":{"0":1,"2048":1},"numerators":[{"0":-4,"2048":4}]},
+      {"powers":[0,2048],"denominator":{"0":1,"2048":1},"numerators":[{"0":4,"2048":-4}]}]}
+  ],
+  "fullyMasked":[{"mode":2,"valid0":0,"valid1":0,"valid2":0},{"mode":3,"valid0":0},{"T":1,"mode":2,"valid0":0}],
+  "badPatches":[{"mode":4},{"valid2":0.5},{"shift":10001}]
+}

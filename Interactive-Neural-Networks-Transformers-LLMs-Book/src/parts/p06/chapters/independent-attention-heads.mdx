@@ -1,0 +1,157 @@
+---
+chapterId: IV-28
+title: "Independent Attention Heads"
+description: "Follow each head's own dot products, allowed-key softmax and weighted values, including complete causal hand calculations and changed-mask counterexamples."
+prerequisites: [IV-27]
+---
+
+import IV28Lab from '../IV28Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p06/iv28.py?raw';
+import headSource from '../../../../code/python/p06/head_reference.py?raw';
+
+Two people can summarize the same list using different scoring rules. That is a useful analogy for multiple attention heads, with one important boundary: our heads are numerical paths, not people interpreting meaning. Each path compares its own queries and keys, normalizes its own scores, and uses the resulting probabilities to combine its own values. We will calculate both paths completely so that different-looking maps cannot hide an unchanged or fabricated output.
+
+**Learning objective:** Execute separate head-specific score, mask, softmax and value paths.
+
+Begin with <PrerequisiteLink id="IV-27" /> for head addresses and <PrerequisiteLink id="IV-26" /> for mask semantics. Book II's <PrerequisiteLink id="II.4" /> reviews the dot product; <PrerequisiteLink id="VII.7" /> explains stable softmax. Book III's <PrerequisiteLink id="III-41" /> distinguishes computing representations from learning them. All parameters below are hand-set, with no training claim.
+
+## Compare the real paths
+
+<IV28Lab client:load />
+
+Reset uses **causal** attention, B=1, T=3, H=2, Dk=Dv=1, all validity flags one and shift zero. Compare head zero and head one at query one: their probability rows and weighted outputs differ. At query two, the probability rows still differ but the outputs happen to agree. That agreement is a useful counterexample, not a display error.
+
+Open **Input token rows X**, **Query projection WQ**, **Key projection WK** or **Value projection WV** before editing a matrix. These native disclosures start closed. Dimensions, mask mode, validity flags and shift remain outside the matrix groups. The selected head/batch/query/feature changes what you inspect; an input edit recomputes the underlying complete numerical result.
+
+## Name every axis before multiplying
+
+B counts independent sequences, T positions, H attention heads, Dk query/key coordinates per head and Dv value coordinates per head. D=2 is the fixed input feature width. H is a number of paths, not the neuron width of an earlier hidden layer. Indices b, h, i, j and f mean batch, head, query position, key position and within-head feature, beginning at zero.
+
+QHeads and KHeads have shape `[B,H,T,Dk]`; VHeads has `[B,H,T,Dv]`. The previous chapter computed them by projecting X `[B,T,2]`, reshaping packed columns hF+f without changing flat values, then explicitly permuting `B,T,H,F` to `B,H,T,F`. Different heads have separate weight entries; the same head’s weights are reused across tokens and batches. “Independent” means separate per-head parameters and calculations before WO, not statistical independence or a promise of different P. The heads share input X and mask policy, so equal results are entirely legitimate.
+
+Raw dot products, scaled scores, allowed flags, logits and probabilities P each have shape `[B,H,T,T]`, with axes `B,H,Query,Key`. “Row” below means one fixed b,h,i and all key positions j. OHeads has `[B,H,T,Dv]`: one Dv-coordinate message per query per head. Normalization removes no axis; the later value sum removes the key axis.
+
+## Build scores from each head's own projections
+
+At reset, Q=K=V **within each head**. Their sequences follow from the full projection arithmetic:
+
+<div class="table-scroll" role="region" aria-label="Default projections used by both attention heads" tabindex="0">
+
+| Head | Token 0 projection | Token 1 projection | Token 2 projection | Sequence for each role |
+| --- | --- | --- | --- | --- |
+| 0 | $1\cdot1+0\cdot0=1$ | $0\cdot1+1\cdot0=0$ | $1\cdot1+1\cdot0=1$ | (1,0,1) |
+| 1 | $1\cdot0+0\cdot1=0$ | $0\cdot0+1\cdot1=1$ | $1\cdot0+1\cdot1=1$ | (0,1,1) |
+
+</div>
+
+The role-specific maps need not stay equal after edits. For a fixed head, multiply matching query/key features and sum:
+
+$$
+R[b,h,i,j]=\sum_{f=0}^{Dk-1}QHeads[b,h,i,f]KHeads[b,h,j,f],
+\qquad S[b,h,i,j]=R[b,h,i,j]/\sqrt{Dk}.
+$$
+
+R denotes the raw score and S the scaled score. The square-root divisor uses **Dk**, not H or Dv. Width one gives divisor one and one product per score; width two gives two products summed in feature order, then division by $\sqrt2$. A larger width can increase a dot product's scale, motivating this scaling; it does not guarantee well-behaved scores for arbitrary parameters.
+
+Here are every reset score's products. The rows inside each cell are key order 0,1,2; nothing is shared between heads' score calculations.
+
+<div class="table-scroll" role="region" aria-label="All default head dot products before masking" tabindex="0">
+
+| Head, query | All three dot products | Raw and scaled row, since Dk=1 |
+| --- | --- | --- |
+| 0, 0 | $1\cdot1,\ 1\cdot0,\ 1\cdot1$ | (1,0,1) |
+| 0, 1 | $0\cdot1,\ 0\cdot0,\ 0\cdot1$ | (0,0,0) |
+| 0, 2 | $1\cdot1,\ 1\cdot0,\ 1\cdot1$ | (1,0,1) |
+| 1, 0 | $0\cdot0,\ 0\cdot1,\ 0\cdot1$ | (0,0,0) |
+| 1, 1 | $1\cdot0,\ 1\cdot1,\ 1\cdot1$ | (0,1,1) |
+| 1, 2 | $1\cdot0,\ 1\cdot1,\ 1\cdot1$ | (0,1,1) |
+
+</div>
+
+## Normalize only the permitted keys of this head
+
+A **mask** is a Boolean permission rule. Mode 0 permits all active keys; mode 1 permits j≤i; mode 2 permits keys with `validj=1`; mode 3 requires both causal and validity conditions. Validity flags are intentionally shared across B **and H**, and apply to keys only. Every query remains present. A zero vector is not automatically padding.
+
+A **logit** here is the finite score plus the common `shift`. For this row's allowed set A, compute the maximum m over allowed logits only. For an allowed key form $u_j=\exp(\ell_j-m)$; for a forbidden key set $u_j=0$ exactly. Add terms from zero in ascending key order for denominator d, then divide $P_j=u_j/d$. There is a separate maximum, denominator and probability row for every b,h,i; there is no normalization across heads.
+
+For the complete causal default put $e=\exp(1)$ and $g=1+2e$. These are exact real expressions, not measured or rounded decimals. In the following table, a dash means no subtraction is performed for that forbidden key, not that its shifted logit is zero.
+
+<div class="table-scroll" role="region" aria-label="All default per-head stable softmax calculations" tabindex="0">
+
+| Head, query | Allowed flags | m; allowed subtractions in key order | All terms; denominator | Probability row |
+| --- | --- | --- | --- | --- |
+| 0, 0 | 100 | $1;\ 1-1=0,\text{—},\text{—}$ | $(1,0,0);\ ((0+1)+0)+0=1$ | (1,0,0) |
+| 0, 1 | 110 | $0;\ 0-0=0,0-0=0,\text{—}$ | $(1,1,0);\ ((0+1)+1)+0=2$ | (1/2,1/2,0) |
+| 0, 2 | 111 | $1;\ 1-1=0,0-1=-1,1-1=0$ | $(1,1/e,1);\ ((0+1)+1/e)+1=g/e$ | $(e,1,e)/g$ |
+| 1, 0 | 100 | $0;\ 0-0=0,\text{—},\text{—}$ | $(1,0,0);\ ((0+1)+0)+0=1$ | (1,0,0) |
+| 1, 1 | 110 | $1;\ 0-1=-1,1-1=0,\text{—}$ | $(1/e,1,0);\ ((0+1/e)+1)+0=(1+e)/e$ | $(1,e,0)/(1+e)$ |
+| 1, 2 | 111 | $1;\ 0-1=-1,1-1=0,1-1=0$ | $(1/e,1,1);\ ((0+1/e)+1)+1=g/e$ | $(1,e,e)/g$ |
+
+</div>
+
+For example, head one's middle key probability is $1/((1+e)/e)=e/(1+e)$. Subtracting the maximum cancels the same exponential factor from numerator and denominator, so this equals the direct real softmax ratio. Forbidden keys enter neither maximum nor normalization, even when their displayed scores are large.
+
+## These probabilities actually drive the messages
+
+For fixed b,h,i,f, calculate
+
+$$
+OHeads[b,h,i,f]=\sum_{j=0}^{T-1}P[b,h,i,j]VHeads[b,h,j,f].
+$$
+
+Multiply by the value from the **same head** and key. Starting at zero, add each product immediately before advancing j. The probability row is reused for all Dv features of this head; it is not reused for another head. Here is every default message coordinate, including masked-zero products:
+
+<div class="table-scroll" role="region" aria-label="All default head output products and running sums" tabindex="0">
+
+| Head, query, feature 0 | Products for keys 0,1,2 | Running sums after keys 0,1,2 |
+| --- | --- | --- |
+| 0,0 | $1\cdot1=1,\ 0\cdot0=0,\ 0\cdot1=0$ | $0+1=1;\ 1+0=1;\ 1+0=1$ |
+| 0,1 | $(1/2)\cdot1=1/2,\ (1/2)\cdot0=0,\ 0\cdot1=0$ | $0+1/2=1/2;\ 1/2+0=1/2;\ 1/2+0=1/2$ |
+| 0,2 | $(e/g)\cdot1=e/g,\ (1/g)\cdot0=0,\ (e/g)\cdot1=e/g$ | $0+e/g=e/g;\ e/g+0=e/g;\ e/g+e/g=2e/g$ |
+| 1,0 | $1\cdot0=0,\ 0\cdot1=0,\ 0\cdot1=0$ | $0+0=0;\ 0+0=0;\ 0+0=0$ |
+| 1,1 | $(1/(1+e))\cdot0=0,\ (e/(1+e))\cdot1=e/(1+e),\ 0\cdot1=0$ | $0+0=0;\ 0+e/(1+e)=e/(1+e);\ e/(1+e)+0=e/(1+e)$ |
+| 1,2 | $(1/g)\cdot0=0,\ (e/g)\cdot1=e/g,\ (e/g)\cdot1=e/g$ | $0+0=0;\ 0+e/g=e/g;\ e/g+e/g=2e/g$ |
+
+</div>
+
+Head zero's sequence is $(1,1/2,2e/g)$ and head one's is $(0,e/(1+e),2e/g)$. Query two has different P rows but equal scalar messages: head zero weights its two value-one positions by e/g each; head one does the same at two different positions. A different probability map need not produce a different output. Identical values would provide an even simpler counterexample.
+
+## Change one head or one access rule
+
+Reset, then open WQ and change `wq110` from one to two. Only head one's query coordinate becomes $0\cdot0+1\cdot2=2$ at token one and $1\cdot0+1\cdot2=2$ at token two. Its keys and values stay (0,1,1). Its middle score row is now (0,2,2), so the causal row is $(1,e^2,0)/(1+e^2)$ and the message is $e^2/(1+e^2)$. Its last message becomes $2e^2/(1+2e^2)$. Head zero keeps its entire previous calculation. Independence means these separate dependencies; it does not promise that heads learn different linguistic jobs.
+
+Restore reset and use causal + padding with `valid2=0`. Query two now permits only keys zero and one. Head zero has terms (1,1/e,0), denominator $(1+e)/e$, P=$(e,1,0)/(1+e)$ and message $(e/(1+e))\cdot1+(1/(1+e))\cdot0+0\cdot1=e/(1+e)$. Head one has terms (1/e,1,0), P=$(1,e,0)/(1+e)$ and message $(1/(1+e))\cdot0+(e/(1+e))\cdot1+0\cdot1=e/(1+e)$. Query two still exists, even though key two is forbidden.
+
+With combined mode, `valid0=0` makes query zero fully masked. There is no maximum or denominator for that row. The **whole result** becomes unavailable with `FULLY_MASKED_ROW` and batch/head/query identity; it does not invent zero messages or skip a head. In causal mode alone, flags do not affect permission, although their stored values remain validated.
+
+## Equality, numerical limits and actual source
+
+Set Dk=2 with default weights: queries and keys become (x0,x1) in head zero and (x1,x0) in head one. Swapping both vectors' coordinates preserves their dot product, so the two heads now have equal score and probability matrices under the shared mask. Different projection labels do not guarantee different attention.
+
+With H=1 and Dk=Dv=2, head zero has identity Q/K/V projections at default weights. For matched X, projection weights, mask and shift, removing the singleton head axis reproduces IV-25 arrays through OHeads: Q, K, V, raw scores, scaled scores, allowed flags, logits, probabilities and value outputs. This equivalence stops before the extra output projection in IV-29. Its final Y matches the old O under this correspondence when the active WO is explicitly identity: wo000=1, wo001=0, wo010=0, wo011=1. Default WO is nonidentity. Dv controls the messages separately; it never replaces Dk in the divisor.
+
+B=2 supplies independent input sequences with shared weights and validity flags; no score or message crosses batches. T=1 yields the sole value if allowed. Signed values can yield signed messages; probabilities normalize over keys, not output features. Bounds are B/H/Dk/Dv=1–2, T=1–3, X and weights in [−4,4], shift in [−10000,10000], flags exactly zero or one. All stored fields, including inactive ones, are validated.
+
+A common shift preserves real softmax ratios but can round score differences in binary64. Very small allowed terms may underflow; count permissions from Boolean flags rather than printed nonzero probabilities. Finite storage, finite intermediates and display rounding are distinct concerns. These manual identities do not establish numerical or browser validation.
+
+<PythonSource source={python} />
+
+<PythonSource source={headSource} />
+
+`project_heads` supplies Q/K/V; `attend_heads` scores, masks, normalizes and mixes them. In `score_0_1_1_0`, read head one's middle query against key zero. `row_0_1_1` saves that row's own denominator and probabilities. `head_mix_0_1_1_0` consumes those probabilities and VHeads values, recording every product and running sum. Alias `p0111` is P[0,1,1,1]; `oh0110` is OHeads[0,1,1,0]. The wrapper composes the stages; the helper is the actual local implementation, not a parallel illustrative algorithm.
+
+## Five exercises matched to the lab
+
+Attempt the five graded questions above before reading these corrective outlines. The live question fixes its own coordinates independently of selectors.
+
+1. **`independent-path`: Which probabilities drive one head message?** Each batch/head/query has its own probability row over keys, and that exact row multiplies the values from the same head and batch. Probabilities are not normalized across heads or borrowed from another head.
+2. **`head-output-shape`: What is OHeads for B=1,H=2,T=3,Dv=2?** `[1,2,3,2]`, in B,H,Query,Dv order. Dk was summed in each score; the later key sum removes the key axis while leaving two value coordinates. H counts paths, not message features.
+3. **`live-head-mix`: Sum the saved products in `head_mix_0_0_0_0`.** Start at zero and add each `productj` in key order; compare the corresponding `runningj` and final `value`. Reset head zero, query zero, feature zero gives products (1,0,0), running sums (1,1,1) and output 1. After edits use the actual saved operands; this question does not follow the head selector.
+4. **`value-head-edit`: Change only `wv010`.** This is head one, value feature zero, input feature zero. Active head-one V and its OHeads messages may change; every Q, K and P, and head-zero OHeads, remain fixed. WV never enters score calculation. If head one is inactive or a relevant operand is zero, the output may stay unchanged.
+5. **`equal-or-masked`: Must independent heads disagree, and can an empty row become uniform?** Neither claim holds. Default Dk=2 swaps both query/key coordinates, preserving dot products and allowing equal maps. Conversely, fully masking even one batch/head/query leaves no denominator and makes the whole result unavailable. Uniform or zero output would invent a result.
+
+## Recap and bridge
+
+Each b,h,i gets an independent key-normalized probability row. Those actual probabilities multiply that head's actual values, including recorded zero products for forbidden keys. Heads can disagree, agree, or produce equal messages from different maps; none of these proves a linguistic interpretation. <PrerequisiteLink id="IV-29" /> keeps every head message, joins features in a declared order and applies an explicit output matrix.

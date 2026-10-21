@@ -13,11 +13,12 @@ Branch: feature/book-iv-implementation. Baseline: 1e2f2ba48b86a12033e1c16e2cb8bb
 | p03 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Ptolemy implementation; Socrates independent assurance |
 | p04 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Noether + Huygens/Beauvoir implementation; Halley independent assurance; incident recorded |
 | p05 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Two bounded packets; IV25 source-protected, no runtime freeze |
-| p06–p15 | Not started | DEFERRED | Sequential Parts |
+| p06 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Pasteur/Maxwell/Hubble implementation; Volta independent review; fresh Goodall test source |
+| p07–p15 | Not started | DEFERRED | Sequential Parts |
 
-Substantive chapter sources authored and source-reviewed: **26/66** (IV-01–IV-26). Part source checkpoints complete: **5/15**. Planned registrations do not count as lessons.
+Substantive chapter sources authored and source-reviewed: **29/66** (IV-01–IV-29). Part source checkpoints complete: **6/15**. Planned registrations do not count as lessons.
 
-Current checkpoint: Part V Self-Attention source gate complete,5/5chapters. Next: Part VI Multi-Head Attention27–29. 130 corrective exercises source-reviewed;5/15 full Parts complete. All runtime acceptance remains deferred.
+Current checkpoint: Part VI Multi-Head Attention source gate complete, 3/3 chapters. Next: Part VII Transformer Blocks, IV-30–IV-33. 145 corrective exercises source-reviewed; 6/15 full Parts complete. All runtime acceptance remains deferred.
 
 Validation evidence: none. No tests, oracle programs, fixture generators, typechecks, builds, installations, browsers, scans, benchmarks or training executed. Static source reading is not runtime evidence.
 
@@ -68,3 +69,7 @@ p05a closure: three substantive chapters/15gradedexercises, actualprojection/sco
 p05a source commit: **52a2e53c4a64237c257b13b1637a0ce5b7400ea1**. Fourfreshboundedassignments nowbeginIV25/26; allprioragentsclosed. Source24/66; noprotectedreferencefreezeorvalidationclaim.
 
 Part V closure: fiveactualsubstantivechapters,25correctiveexercises,canonicalPythonand55literalcases acrossindependentprojection/score/ratio/valueauthorities. IV25 preservescompleteQKV→dot/scale→mask→stableP→allweightedproducts/running/Otrace; sourceprotectedfootprintcreated, runtimefreezeDEFERRED. Teslaindependentlyreviewedallnewmath/teaching/10answers/parentV3V5; ownerreadallsources, includingfinaltinyweighted-outputcase requiringnonzero relativecomparison. Ownerwithdrawnstale-snapshotassemblyfindingdocumentedwithcommittedsourceevidence; correctcodeunchanged. Allagentsclosed0nested/0heavy. Source26/66,5/15Parts,130exercises; allruntimeacceptanceunrun.
+
+Part V source commit: **d3f54c3098b401d63878fc35f668f26be7a68e3d**. Part VI27–29 begins at this baseline. Owner optionalmatrixcontrolgrouping preservescompletevalidation andoldungroupedmarkup; protectedreference renderingregression deferred. SoftmaxV3 Jacobian source usesmanualthird-derivativebound, unexecuted.
+
+Part VI closure: three substantive interactive chapters and fifteen corrective exercises cover actual head projection/layout, independent attention paths, concatenation and signed output projection. Canonical NumPy sources, three independent authorities, sixteen literal cases plus distinct sentinels, unit suites, 23 browser-test cases and owner V3/V5/group regressions are authored. Owner and Volta completed source review; invalid-stage handling was corrected. All five bounded contributors are closed with zero nested delegation and zero heavy execution. Source:29/66 chapters,6/15 Parts,145 exercises. IV08/25 remain source-protected, not runtime-frozen.
