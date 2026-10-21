@@ -1,0 +1,153 @@
+---
+chapterId: IV-35
+title: "Learned and Sinusoidal Position Embeddings"
+description: "Calculate all coordinates of learned and two-frequency sinusoidal position vectors, add them to token features, and expose out-of-range limits."
+prerequisites: [IV-34]
+---
+
+import IV35Lab from '../IV35Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p08/iv35.py?raw';
+import positionSource from '../../../../code/python/p08/position_reference.py?raw';
+
+A token's content and its location answer different questions. A word feature vector describes the item; a position vector supplies information about where that item occurs. One simple design adds these vectors coordinate by coordinate. We will calculate the position vector in two ways, keeping every intermediate visible rather than treating “positional encoding” as a mysterious extra layer.
+
+**Learning objective:** Compute additive position vectors and compare parameterized and fixed schemes.
+
+Begin with <PrerequisiteLink id="IV-34" /> for why slot information changes attention. Review <PrerequisiteLink id="IV-16" /> for vector lookup and Book II's <PrerequisiteLink id="I.3" /> for vector components. Book III's <PrerequisiteLink id="III-05" /> distinguishes parameters from hyperparameters, and <PrerequisiteLink id="III-04" /> distinguishes fitting examples from generalization. Neither scheme is trained by this lab.
+
+## Compare the two actual calculations
+
+<IV35Lab client:load />
+
+Reset chooses sinusoidal positions 0,1,2, base 10000 and the token rows used below. Inspect the saved frequency, angle, sine and cosine before looking at Y, the sum. Switch to the learned scheme to gather rows from the editable four-row table. Change a table coordinate and compare PE with Y at the affected position. A table edit has no effect on sinusoidal PE, although all stored inputs still need to be valid.
+
+Try position 4 under the sinusoidal scheme, then under the learned scheme. The first has a defined formula within this lab's range. The second is unavailable because no table row 4 exists. Reset before following the worked default. The distinction is a real boundary, not an instruction to silently wrap to row zero. Open **Token feature rows X** and **Learned position table (also validated in sinusoidal mode)** for numeric edits. The token/feature inspection selectors change the displayed coordinate only; **Calculation step** exposes a saved operation, including its actual operands.
+
+## Vocabulary, axes and the addition
+
+An **embedding** is a vector assigned to an index. A learned position embedding looks up a row whose numbers are model parameters. “Learned” describes how such a table can be fitted during training; here its entries are hand-set controls. A **sinusoidal** embedding instead uses the sine and cosine functions of position-dependent angles. These functions oscillate: sine starts at zero, cosine at one, and both repeat after an angle of 2π radians. Radians are angle units; a full turn is 2π, not 360 in these formulas.
+
+A **tensor** is an array with named axes. Here T=3 counts token slots and D=4 counts features per slot. X, PE and Y each have shape `[3,4]`, axes T,D. X contains token features, PE the position features and Y their sum. Positions has shape `[3]`, integer axis T; p_t is the position number assigned to token slot t. These numbers are editable independently: two slots can share the same position number even though they remain different rows. Lowercase t and d name zero-based slot and feature indices.
+
+LearnedTable has shape `[4,4]`, axes Position,D: four table rows, each containing four features. The number of rows is a capacity, not the feature width's definition; both happen to be four here. Row lookup returns a four-component vector, making the sum legal:
+
+$$
+Y_{t,d}=X_{t,d}+PE_{t,d},\qquad t=0,1,2,\quad d=0,1,2,3.
+$$
+
+There is no feature multiplication, normalization or token-ID addition in this operation. A token ID is an integer used to select token content elsewhere; it is not the feature vector X used here. Addition preserves `[3,4]`, so the result can feed a subsequent attention projection. This chapter calculates only that input preparation, not a new attention output or a next-token probability.
+
+## Two frequencies, six pairs, twelve position coordinates
+
+A **frequency** ω specifies the angle increase per unit of position. A **pair** r groups adjacent features (2r,2r+1), so D=4 contains pairs r=0 and r=1. Let b denote the positive base control. The formula is
+
+$$
+e_r=-\frac{2r}{D},\qquad \omega_r=b^{e_r},\qquad
+\theta_{t,r}=p_t\omega_r,
+$$
+$$
+PE_{t,2r}=\sin(\theta_{t,r}),\qquad
+PE_{t,2r+1}=\cos(\theta_{t,r}).
+$$
+
+The exponent e_r is calculated before the power, the power before the angle multiplication, and the angle before sine/cosine. Feature zero is a sine coordinate; feature one is its cosine partner. Features two and three use a different frequency, rather than different functions at the same default angle.
+
+At b=10000, pair zero has exponent −2·0/4=0 and frequency 10000⁰=1. Pair one has exponent −2·1/4=−1/2 and frequency 10000⁻¹ᐟ²=1/√10000=1/100. We write angles such as 1/100 symbolically; the machine representation of 0.01 is rounded binary64, not the exact rational 1/100.
+
+<div class="table-scroll" role="region" aria-label="Every default sinusoidal position pair with exponent frequency angle sine and cosine" tabindex="0">
+
+| Slot t, position p | Pair r, coordinates | Exponent | Frequency | Angle p·ω | Sine coordinate | Cosine coordinate |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0,0 | 0, (0,1) | 0 | 1 | 0·1=0 | sin 0=0 | cos 0=1 |
+| 0,0 | 1, (2,3) | −1/2 | 1/100 | 0·(1/100)=0 | sin 0=0 | cos 0=1 |
+| 1,1 | 0, (0,1) | 0 | 1 | 1·1=1 | sin 1 | cos 1 |
+| 1,1 | 1, (2,3) | −1/2 | 1/100 | 1·(1/100)=1/100 | sin(1/100) | cos(1/100) |
+| 2,2 | 0, (0,1) | 0 | 1 | 2·1=2 | sin 2 | cos 2 |
+| 2,2 | 1, (2,3) | −1/2 | 1/100 | 2·(1/100)=1/50 | sin(1/50) | cos(1/50) |
+
+</div>
+
+These are exact real expressions for all twelve PE entries. They are not copied measurements from a run. The default token rows are X₀=(1,0,0,0), X₁=(0,1,0,0) and X₂=(0,0,1,0). Here are all twelve additions, including the zeros:
+
+<div class="table-scroll" role="region" aria-label="All default sinusoidal token plus position additions" tabindex="0">
+
+| Slot | Feature 0 | Feature 1 | Feature 2 | Feature 3 |
+| --- | --- | --- | --- | --- |
+| 0 | 1+0=1 | 0+1=1 | 0+0=0 | 0+1=1 |
+| 1 | 0+sin 1=sin 1 | 1+cos 1 | 0+sin(1/100)=sin(1/100) | 0+cos(1/100)=cos(1/100) |
+| 2 | 0+sin 2=sin 2 | 0+cos 2=cos 2 | 1+sin(1/50) | 0+cos(1/50)=cos(1/50) |
+
+</div>
+
+Thus position zero does **not** mean an all-zero sinusoidal vector: both cosine coordinates are one. It changes the first token row from (1,0,0,0) to (1,1,0,1). Keeping the cosine partners is essential to this convention.
+
+## The same inputs with a learned table
+
+Switching schemes changes the source of PE, not the addition rule. At reset the four table rows are
+
+$$
+L_0=(0,0,0,0),\quad L_1=(1,0,0,0),\quad
+L_2=(0,1,0,0),\quad L_3=(0,0,1,0).
+$$
+
+For every feature d, the rule is PE[t,d]=L[p_t,d]. Dense row-major storage puts this entry at flat offset 4p_t+d. At positions 0,1,2, the twelve offsets are (0,1,2,3), (4,5,6,7) and (8,9,10,11); they select L₀,L₁,L₂. Row 3 remains stored and editable, even when no current token selects it.
+
+<div class="table-scroll" role="region" aria-label="Every default learned position gather and token addition" tabindex="0">
+
+| Slot, selected table row | PE from four gathered entries | Four explicit additions → Y |
+| --- | --- | --- |
+| 0, row 0 | (0,0,0,0) | (1+0,0+0,0+0,0+0)=(1,0,0,0) |
+| 1, row 1 | (1,0,0,0) | (0+1,1+0,0+0,0+0)=(1,1,0,0) |
+| 2, row 2 | (0,1,0,0) | (0+0,0+1,1+0,0+0)=(0,1,1,0) |
+
+</div>
+
+For an edit example, change l10, row 1 feature 0, from 1 to 2. With default positions, PE[1,0] changes from 1 to 2 and Y[1,0] from 0+1 to 0+2. Other features and other selected rows stay as they were. If two tokens both select position 1, both use that edited parameter. Reusing a table row does not merge token rows or their content features.
+
+If p₁=4, the attempted offsets would start at 16, beyond a sixteen-entry table. The supported learned indices are exactly 0..3; the whole result becomes `UNSUPPORTED_SIZE` with no PE/Y or partial trace accepted as a successful calculation. The implementation does not clamp 4 to 3, wrap it to 0, invent a row or extrapolate learned parameters. A finite integer can therefore pass the general position-input check yet be unsupported for the selected scheme.
+
+## Why pair sine with cosine, and what this does not prove
+
+For a single frequency, angle θ=pω and an offset Δ give
+
+$$
+\sin(\theta+\Delta\omega)=\sin\theta\cos(\Delta\omega)+\cos\theta\sin(\Delta\omega),
+$$
+$$
+\cos(\theta+\Delta\omega)=\cos\theta\cos(\Delta\omega)-\sin\theta\sin(\Delta\omega).
+$$
+
+So shifting position transforms the pair through a linear combination whose coefficients depend on Δ, not on the starting position p. Sine alone would omit the partner needed by these two identities. This is a mathematical reason for paired features; it is not a claim that adding them forces a trained network to extract any particular relation.
+
+A second frequency supplies variation on another angular scale. At base 1, both frequencies equal 1: PE becomes (sin p,cos p,sin p,cos p). This is valid input with repeated information, not a numerical error. Multiple frequencies do not constitute a universal proof that every possible position has a unique encoding; trigonometric functions are periodic, and finite-precision storage adds its own limits. This bounded lab does not perform a collision study.
+
+The sinusoidal formula is defined for position 4 even though this learned table stops at 3. That statement concerns the formula's domain, not a model's performance beyond training length. A subsequent model may use unfamiliar signals poorly. “Can calculate PE” and “generalizes correctly” are different claims. Learned rows can be fitted flexibly, but this hand-set table has not learned anything. Consult Book III's generalization prerequisite before interpreting either demonstration as evidence of accuracy.
+
+## Read the actual maintained implementation
+
+<PythonSource source={python} />
+<PythonSource source={positionSource} />
+
+The `iv35.py` wrapper requests validation of the entire 33-field state, stores setup, computes the selected PE, then performs the additions. `position_reference.py` owns validation, trace and tensor boundaries, and the protected-source loader. NumPy supplies shaped arrays; scalar operation order determines saved values. In sinusoidal mode there are six `sinusoid_t_r` records before twelve `add_t_d` records, for 19 records including setup. Each pair saves frequency, angle, sine and cosine. In learned mode twelve `lookup_t_d` records save the table source/offset before the same twelve additions, for 25 records. `add_0_0` always means token zero, feature zero; its operands distinguish a token value from a position value even though both are scalars.
+
+All five tensors remain explicit: X, LearnedTable, Positions, PE and Y. Positions uses int32 storage; the other arrays use float64, also called binary64. Precision eight is tensor metadata; the full saved-value tables use `String(value)` without display rounding, and addition consumes the saved numbers. The displayed real expressions are separate from the saved approximations of powers, angles, sine/cosine and sums. These source listings have not been executed during the resource hold.
+
+The base must be finite in [1,10000]; positions are integers 0..8; token and table coordinates are finite in [−4,4]. Scheme kind is an integer choice, 0 learned or 1 sinusoidal. Every stored field validates before scheme-specific checks, including an unused table in sinusoidal mode and the base in learned mode. Missing/extra fields and nonfinite inputs do not quietly produce partial outputs. Repeated or nonascending positions are allowed: the lab calculates the explicit positions you supplied.
+
+## Five graded questions
+
+For the live question, choose the **value and operation together**. Two options can contain the same number in a special state while proposing different calculations; the saved operation determines the correct method.
+
+These are the lab's actual five questions, in order. Its feedback gives the reasoning, while the live addition uses the current saved result.
+
+1. **`additive-position`: Identify the operation and shape.** PE supplies one position coordinate per token feature. X[3,4]+PE[3,4] gives Y[3,4]. Concatenating would instead change the width, and adding position IDs is not the defined vector addition.
+2. **`sinusoidal-frequency`: Calculate pair one's frequency.** For D=4 and base=10000, exponent −2·1/4=−1/2 gives 1/√10000=1/100. It is neither 1/10000 nor 100. Multiply by the position index next; the frequency itself is the angle only at position one.
+3. **`live-addition`: Add the current saved coordinates.** `add_0_0` always asks for Y[0,0]. Its token operand plus its position-vector operand gives the saved value. At reset sinusoidal PE[0,0]=sin 0=0, so the real answer is 1+0=1. After an edit, use that record's actual operands. Its field named position is already a PE feature, not p0. Changing the inspected token or feature does not relocate this question.
+4. **`shared-table-row`: Edit one shared parameter.** Choose learned mode with p0=p2=1, then edit only l10. Tokens 0 and 2 both gather table row 1 feature 0, so Y[0,0] and Y[2,0] can change. Y[1,0] also can change if p1=1. Other features and other table rows do not depend on l10. Sharing a row does not mean it can be used only once.
+5. **`learned-boundary`: Set p0=4.** With every other field valid, learned mode is unavailable because it has only rows 0..3. Sinusoidal mode is defined at this supported index, with no promise of model generalization. Neither mode silently wraps to learned row zero or invents a parameter row.
+
+## Recap and bridge
+
+Both schemes supply four features per token and add them to X. Learned PE gathers an existing parameter row; sinusoidal PE calculates two sine/cosine pairs at frequencies 1 and 1/100 at reset. Sinusoidal position zero contains cosine ones. A missing learned row is unavailable, and a defined sinusoidal vector proves no extrapolation accuracy. <PrerequisiteLink id="IV-36" /> next places position into query/key pair rotations and derives exactly why their dot product can depend on relative position.

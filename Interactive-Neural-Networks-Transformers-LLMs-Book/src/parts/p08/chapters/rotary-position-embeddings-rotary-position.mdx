@@ -1,0 +1,203 @@
+---
+chapterId: IV-36
+title: "Rotary Position Embeddings (RoPE)"
+description: "Hand-calculate query/key pair rotations, prove norm preservation and the n-minus-m relative-position identity, and inspect actual saved residuals."
+prerequisites: [IV-35, IV-25]
+---
+
+import IV36Lab from '../IV36Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p08/iv36.py?raw';
+import positionSource from '../../../../code/python/p08/position_reference.py?raw';
+
+Two words can occur near each other or far apart. Attention's query/key comparison is a place to introduce that positional relationship. Instead of adding a position vector to the token input, rotary position embeddings turn pairs of query/key features through position-dependent angles. We will calculate the turns, then prove which relationship survives when both positions shift together.
+
+**Learning objective:** Rotate paired query/key feature coordinates by positional angles.
+
+Review <PrerequisiteLink id="IV-35" /> for paired frequencies and <PrerequisiteLink id="IV-25" /> for scaled query/key dot products. Book II's <PrerequisiteLink id="II.4" /> explains the dot product, <PrerequisiteLink id="II.11" /> explains orthogonality, and <PrerequisiteLink id="VIII.4" /> explains cancellation. Book III's <PrerequisiteLink id="III-39" /> helps distinguish a mathematical identity from numerical verification. The vectors here are hand-set, not fitted to text.
+
+## Inspect three rotation routes
+
+<IV36Lab client:load />
+
+Reset supplies four query features, four key features, query position m=1 and key position n=3. Inspect Q rotated at m, K rotated at n, and a separate K rotation at the **relative** position n−m. The lab computes the dot product using the first two routes and independently computes the query's dot product with the third. Compare the saved operands, not just a rounded equality label.
+
+Try m=n, then reset. Next shift both positions by the same amount while keeping them within 0..8. The real relative dot should retain its value; saved binary64 residuals need not be zero. Edit an individual q or k coordinate to see real recomputation. D=2 activates only the first pair; D=4 activates both pairs. Reset before following all the products below. Open **Original query Q** and **Original key K** to edit feature coordinates. **Adjacent pair to inspect** changes the view only. **Calculation step** exposes a saved rotation, dot, norm or summary record and marks its full-table row; it does not rerun a new approximation.
+
+## Vocabulary and shapes before the rotation
+
+A **query** q and **key** k are feature vectors whose dot product supplies an attention score before softmax. A dot product multiplies matching coordinates and adds the products. D counts their feature width. In this isolated lab, Q and K each have shape `[D]`, axis Feature, for one query/key comparison. There is no batch, token or head axis in these stored vectors; m and n supply the two position indices. In a full attention head this operation is applied separately to its query/key rows.
+
+A **pair** r consists of adjacent features (2r,2r+1). For D=4, r=0 uses coordinates 0,1 and r=1 uses 2,3. This adjacent-pair convention is fixed for the lesson. A **rotation** changes the pair's direction in a two-coordinate plane. Its **norm**, or length, is √(x²+y²); squared norm is x²+y². Norm preservation does not mean that individual coordinates remain unchanged.
+
+RoPE abbreviates **rotary position embeddings**. Here it rotates Q and K, not the value vector V subsequently mixed by attention. It introduces neither an additive PE tensor nor a softmax probability distribution in this lab. RotatedQ, RotatedK and RelativeK all have shape `[D]`, axis Feature. Frequencies has shape `[D/2]`, axis Pair. Angles has shape `[3,D/2]`, axes Route,Pair; route order is Q, K, relative K. These seven tensors contain the actual saved vectors and angles.
+
+Let b be the base. For pair r, first calculate
+
+$$
+e_r=-2r/D,\qquad \omega_r=b^{e_r},\qquad \theta=p\omega_r.
+$$
+
+Here p is the position used by the route, ω is the angle change per position, and θ is the resulting angle in **radians**. Sine and cosine receive radians, not degrees. Write c=cos θ and s=sin θ. The rotation is
+
+$$
+R_\theta(x,y)=(x c-y s,\;x s+y c).
+$$
+
+The minus sign belongs to the first coordinate and the plus sign to the second. As a matrix acting on a two-entry column it is
+
+$$
+R_\theta=\begin{pmatrix}\cos\theta&-\sin\theta\\\sin\theta&\cos\theta\end{pmatrix}.
+$$
+
+Our stored vector is a list of features; this column notation specifies exactly the same two scalar formulas and does not silently reverse the signs. Each saved rotation computes four products x·c, y·s, x·s, y·c in that order, then subtracts the first two and adds the last two. Rotating coordinates separately by unrelated angles would not be this operation.
+
+## The complete default rotations
+
+Defaults are D=4, b=10000, q=(1,2,0,1), k=(3,−1,2,0), m=1, n=3. Pair zero has exponent 0, frequency 1; pair one has exponent −1/2, frequency 1/100. Denote Cₐ=cos(a) and Sₐ=sin(a). Decimal subscripts .01, .02 and .03 below stand for the **real angles** 1/100, 2/100 and 3/100. They are symbolic expressions, not observed serialized results.
+
+The three angle rows are (1,1/100), (3,3/100), (2,2/100). The last uses n−m=3−1=2. All Q pairs are computed first, then all K pairs, then all relative K pairs. This table gives every product and coordinate in that order:
+
+<div class="table-scroll" role="region" aria-label="All six default RoPE pair rotations with four products and both final coordinates" tabindex="0">
+
+| Record, pair input, angle | product0 x·c | product1 y·s | product2 x·s | product3 y·c | value0=p0−p1 | value1=p2+p3 |
+| --- | --- | --- | --- | --- | --- | --- |
+| q_rotate_0, (1,2), 1 | 1C₁=C₁ | 2S₁ | 1S₁=S₁ | 2C₁ | C₁−2S₁ | S₁+2C₁ |
+| q_rotate_1, (0,1), .01 | 0C_.01=0 | 1S_.01=S_.01 | 0S_.01=0 | 1C_.01=C_.01 | −S_.01 | C_.01 |
+| k_rotate_0, (3,−1), 3 | 3C₃ | −S₃ | 3S₃ | −C₃ | 3C₃+S₃ | 3S₃−C₃ |
+| k_rotate_1, (2,0), .03 | 2C_.03 | 0S_.03=0 | 2S_.03 | 0C_.03=0 | 2C_.03 | 2S_.03 |
+| relative_rotate_0, (3,−1), 2 | 3C₂ | −S₂ | 3S₂ | −C₂ | 3C₂+S₂ | 3S₂−C₂ |
+| relative_rotate_1, (2,0), .02 | 2C_.02 | 0S_.02=0 | 2S_.02 | 0C_.02=0 | 2C_.02 | 2S_.02 |
+
+</div>
+
+In the table's last two headings p0..p3 abbreviate the four **products**, not position indices. For example k_rotate_0 first subtracts product1=−S₃, so value0 is 3C₃−(−S₃)=3C₃+S₃. This is an easy place to lose a sign.
+
+## Both dot products, pair by pair
+
+The direct route multiplies the saved rotated Q and K coordinates. Within a pair, it adds product0+product1 to form pairDot; it then adds that pairDot to the previous running total, initially zero. It does not flatten the two pairs into a differently grouped reduction.
+
+<div class="table-scroll" role="region" aria-label="Direct and relative default dot product products pair sums and running totals" tabindex="0">
+
+| Record | product0 | product1 | pairDot | Running total |
+| --- | --- | --- | --- | --- |
+| dot_0 | (C₁−2S₁)(3C₃+S₃) | (S₁+2C₁)(3S₃−C₃) | A = product0+product1 | 0+A=A |
+| dot_1 | (−S_.01)(2C_.03) | C_.01(2S_.03) | B = product0+product1 | A+B |
+| relative_dot_0 | 1(3C₂+S₂) | 2(3S₂−C₂) | (3C₂+S₂)+(6S₂−2C₂)=C₂+7S₂ | 0+(C₂+7S₂) |
+| relative_dot_1 | 0(2C_.02)=0 | 1(2S_.02)=2S_.02 | 0+2S_.02 | (C₂+7S₂)+2S_.02 |
+
+</div>
+
+To see why direct A simplifies to the same first-pair result, expand its two products before collecting terms:
+
+$$
+A=3C_1C_3+C_1S_3-6S_1C_3-2S_1S_3
+  +3S_1S_3-S_1C_3+6C_1S_3-2C_1C_3.
+$$
+
+The C₁C₃ coefficient is 3−2=1; S₁S₃ is −2+3=1; C₁S₃ is 1+6=7; S₁C₃ is −6−1=−7. Therefore
+
+$$
+A=(C_1C_3+S_1S_3)+7(C_1S_3-S_1C_3)
+ =\cos(3-1)+7\sin(3-1)=C_2+7S_2.
+$$
+
+Likewise B=−2S_.01C_.03+2C_.01S_.03=2sin(.03−.01)=2S_.02. The complete **real** default dot product and scaled score are
+
+$$
+\mathrm{dot}=\cos2+7\sin2+2\sin(1/50),\qquad
+\mathrm{score}=\mathrm{dot}/\sqrt4=\mathrm{dot}/2.
+$$
+
+The relative path reaches that expression by different operations. Floating-point `dot` and `relativeDot` are stored separately; `difference` subtracts the latter from the former. The code does not insert this symbolic expression as their answer and does not force their difference to zero. `relativeScore` divides the actual relativeDot by the same √D.
+
+## Prove the n-minus-m identity, including the sign
+
+For one pair, write q=(a,b), k=(c,d), and α=mω, β=nω. In this proof paragraph b is a query coordinate; the base control does not appear in the expanded products. Applying the rotation formula twice and expanding the dot gives
+
+$$
+(ac+bd)(\cos\alpha\cos\beta+\sin\alpha\sin\beta)
+ +(bc-ad)(\cos\alpha\sin\beta-\sin\alpha\cos\beta).
+$$
+
+The angle-difference identities turn the two parentheses into cos(β−α) and sin(β−α). With δ=(n−m)ω the result is
+
+$$
+(ac+bd)\cos\delta+(bc-ad)\sin\delta.
+$$
+
+Now rotate only k by δ and take its dot with the original q:
+
+$$
+q\cdot R_\delta k
+ =a(c\cos\delta-d\sin\delta)+b(c\sin\delta+d\cos\delta)
+ =(ac+bd)\cos\delta+(bc-ad)\sin\delta.
+$$
+
+Thus dot(R_m q,R_n k)=dot(q,R_(n−m)k), with each route using its pair frequency. The notation R_m means the block of pair rotations at position m, not a single common angle for all features. Summing the proven identity over all pairs proves the full vector identity.
+
+A matrix check reaches the same conclusion: R_αᵀ=R_−α and R_−αR_β=R_(β−α). The transpose reverses the query rotation, which is why the relative sign is **n−m**. Using m−n while keeping q on the left and rotating k would flip the sine term and generally change the result. The default first pair has ac+bd=1·3+2·(−1)=3−2=1 and bc−ad=2·3−1·(−1)=6+1=7. The second has ac+bd=0·2+1·0=0 and bc−ad=1·2−0·0=2. These coefficients independently explain the default formula.
+
+If m=n, δ=0, so cos δ=1 and sin δ=0: the dot becomes the original q·k. At reset vectors this is (1·3+2·(−1))+(0·2+1·0)=1+0=1, hence real score 1/2 for D=4. If both positions shift by h, (n+h)−(m+h)=n−m, so the real dot is unchanged. The two absolute rotation routes still use different angles and can accumulate different floating-point errors.
+
+Raw positions must be nonnegative supported integers, but the **derived** relative position may be negative. For m=3,n=1 it is −2, a valid reverse turn; reapplying the raw 0..8 input rule to n−m would incorrectly reject it. This identity holds for fixed q,k. It does not claim that a whole contextual model's q,k stay unchanged when its input moves.
+
+## Prove norm preservation and inspect its evidence
+
+For one pair, square both output coordinates and add:
+
+$$
+(xc-ys)^2+(xs+yc)^2
+=x^2c^2-2xycs+y^2s^2+x^2s^2+2xysc+y^2c^2.
+$$
+
+The mixed terms cancel. Grouping the rest gives x²(c²+s²)+y²(s²+c²)=x²+y² because c²+s²=1. Adding across pairs preserves the whole squared norm. The proof preserves length, not dot products between vectors rotated by **different** angles.
+
+Every default norm has explicit before/after evidence:
+
+<div class="table-scroll" role="region" aria-label="All default pair squared norms before and after rotation as real expressions" tabindex="0">
+
+| Vector, pair | Before: two squares and sum | After: two squares and sum | Real simplification |
+| --- | --- | --- | --- |
+| Q,0 | 1·1+2·2=1+4=5 | (C₁−2S₁)²+(S₁+2C₁)² | 5(C₁²+S₁²)=5 |
+| Q,1 | 0·0+1·1=0+1=1 | (−S_.01)²+C_.01² | S_.01²+C_.01²=1 |
+| K,0 | 3·3+(−1)(−1)=9+1=10 | (3C₃+S₃)²+(3S₃−C₃)² | 10(C₃²+S₃²)=10 |
+| K,1 | 2·2+0·0=4+0=4 | (2C_.03)²+(2S_.03)² | 4(C_.03²+S_.03²)=4 |
+
+</div>
+
+The norm loop calculates two actual squares then their sum for each pair and vector, saving `norm_0` and `norm_1`. It accumulates totals in pair order: Q has real total (0+5)+1=6; K has (0+10)+4=14. The summary saves normQError=actual Q-after total minus Q-before total, and analogously normKError. These residuals are evidence to inspect, not values overwritten by the proof. Finite precision can leave a small difference even with a correct formula. Near cancellation, a tiny absolute residual alone does not establish a strong relative-accuracy claim.
+
+## Widths, boundaries and counterexamples
+
+For **both** supported widths D=2 and D=4, pair zero has exponent −2·0/D=0 and frequency b⁰=1. At matched first-pair inputs and positions its rotations use the same operations. D=4 adds pair one and divides the full score by 2; D=2 divides by √2. Matching first-pair rotations therefore does not imply matching full scores. Higher-pair frequencies generally depend on D, but the first pair does not change here.
+
+D must be even so every active feature has a partner. The raw integer D=3 is inside the numeric interval 2..4 yet causes `SHAPE_MISMATCH`; it is not silently padded or truncated. Both positions are integers 0..8, the base is finite in [1,10000], and every q/k coordinate is finite in [−4,4]. Coordinates q2,q3,k2,k3 still validate when D=2 makes them inactive. Known invalid input returns an unavailable whole result with no successful partial vectors or trace.
+
+At base 1 both active frequencies equal 1. That is a supported repetition of angular scales. A zero pair remains zero after rotation; a nonzero pair can change both coordinates while preserving its norm. Norm preservation is not a guarantee that attention scores grow with distance. For example a single q=k=(1,0) pair contributes cos(n−m), which decreases from separation zero to one radian and oscillates as separation grows. There is no general monotonic proximity rule built into this identity. Nor does norm preservation by itself prove model accuracy or long-context generalization.
+
+## Follow the maintained Python in arithmetic order
+
+<PythonSource source={python} />
+<PythonSource source={positionSource} />
+
+`iv36.py` owns the rotations, both dot loops, norm loop and final summary. `position_reference.py` owns raw validation, trace/tensor boundaries and supporting source loading. NumPy supplies shaped storage; explicit scalar products determine the arithmetic. No numerical module was imported or executed for this chapter's preparation.
+
+After setup, follow all `q_rotate_r`, all `k_rotate_r`, all `relative_rotate_r`, all `dot_r`, all `relative_dot_r`, all `norm_r`, then summary. The result has 14 records for D=4 and 8 for D=2. Each dot record retains `previous`, the two products, pairDot and running; summary retains the totals used for the differences and score divisions. The equations, tensors and exercise answers consume those saved values. Float64 means binary64 finite-precision arithmetic. Precision 8 is tensor metadata; full saved tables use `String(value)` without display rounding. Real algebraic identities above are not assertions of bitwise equality between differently ordered computations. Parity, numerical tolerances and runtime behavior await owner validation.
+
+## Five graded questions
+
+For the live question, choose the **value and operation together**. Two options can contain the same number in a special state while proposing different calculations; the saved operation determines the correct method.
+
+The lab's five questions follow the actual mechanisms and saved operands below. Use its corrective feedback to find a missing sign or premise before trying again.
+
+1. **`rotary-pairs`: Name the rotated objects.** RoPE here rotates adjacent pairs of query/key features by position-dependent angles. It does not add a position index to V, rotate each scalar without a partner, or preserve each individual coordinate. The standard Q/K mechanism shown leaves V unrotated.
+2. **`relative-sign`: Calculate n−m.** At m=1,n=3, the signed relative position is 3−1=2. Pair zero therefore has relative angle 2 radians; at reset pair one has 2/100 radians. Moving the query rotation through the dot product takes its transpose, giving n−m rather than m−n or m+n.
+3. **`live-rotation`: Subtract the current saved products.** `q_rotate_0` always asks for RotatedQ[0], pair zero's first coordinate. Compute product0−product1, where the two saved products are x·cos(angle) and y·sin(angle). At reset the real expression is C₁−2S₁. Use actual saved operands after edits; the second coordinate instead adds product2+product3. Selecting pair one in the view does not change this fixed question.
+4. **`common-position-shift`: Shift both positions together.** Hold Q,K,D,base fixed and add the same integer h to m,n, keeping both inside 0..8. The difference (n+h)−(m+h)=n−m is unchanged, so the real dot stays the same. Individual rotated coordinates can change, and their saved rounding residuals may differ. Larger absolute position numbers do not force a larger dot.
+5. **`width-counterexample`: Change D=2 to D=4.** With first-pair inputs, base and positions matched, pair zero's frequency is 1 and its rotations agree in both widths. D=4 adds the second pair and divides the full dot by 2 instead of √2, so the full scores need not agree. Higher-pair frequencies generally depend on width; the first pair does not change here. D=3 remains unsupported, and inactive coordinates still validate at D=2.
+
+## Recap and bridge
+
+RoPE rotates adjacent Q/K pairs through position times frequency, with first-coordinate subtraction and second-coordinate addition. A shared angle preserves norms; two different positional angles give a dot expressible through relative position n−m. Pair zero agrees between D=2 and D=4, while the extra pair and score divisor can change the full score. Saved floating-point residuals remain computed quantities. Next, Part IX begins with <PrerequisiteLink id="IV-37" />: how actual Unicode text becomes the token IDs whose feature vectors eventually enter these operations.

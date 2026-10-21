@@ -15,11 +15,12 @@ Branch: feature/book-iv-implementation. Baseline: 1e2f2ba48b86a12033e1c16e2cb8bb
 | p05 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Two bounded packets; IV25 source-protected, no runtime freeze |
 | p06 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Pasteur/Maxwell/Hubble implementation; Volta independent review; fresh Goodall test source |
 | p07 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Two bounded packets; complete FFN and real pre-norm block |
-| p08–p15 | Not started | DEFERRED | Sequential Parts |
+| p08 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Three positional mechanisms; supplementary independent precision audit |
+| p09–p15 | Not started | DEFERRED | Sequential Parts |
 
-Substantive chapter sources authored and source-reviewed: **33/66** (IV-01–IV-33). Part source checkpoints complete: **7/15**. Planned registrations do not count as lessons.
+Substantive chapter sources authored and source-reviewed: **36/66** (IV-01–IV-36). Part source checkpoints complete: **8/15**. Planned registrations do not count as lessons.
 
-Current checkpoint: all Part VII source gates complete. Next: Part VIII positional information IV34–36. 165 corrective exercises source-reviewed; 7/15 full Parts complete. All runtime acceptance remains deferred.
+Current checkpoint: all Part VIII source gates complete. Next: Part IX tokenization IV37–39. 180 corrective exercises source-reviewed; 8/15 full Parts complete. All runtime acceptance remains deferred.
 
 Validation evidence: none. No tests, oracle programs, fixture generators, typechecks, builds, installations, browsers, scans, benchmarks or training executed. Static source reading is not runtime evidence.
 
@@ -82,3 +83,7 @@ Part VII packet A closure: two substantive chapters/ten corrective exercises, ac
 Part VII packet A source commit: **2d3ae8e6bd18a1cd1a0145a2b5dfc457790de1f5**. Packet B IV32/33 now starts at this baseline, using the reviewed component kernels and actual p06 attention; all earlier sources read-only. Source counts remain31/66,155exercises,6/15wholeParts until sourcegate.
 
 Part VII closure: packet B adds two substantive interactive chapters, ten corrective exercises, actual shared FFN and full LN1→MHA→R1→LN2→FFN→Y computation, canonical NumPy helpers/wrappers, independent Fraction/Decimal authorities, ten literal cases plus the complete symbolic default, unit/V3/V5 sources and14 browser scenarios. Owner read all implementation, teaching, assurance and browser-test sources; Confucius independently reviewed all numerical/teaching sources and owner V3/V5. Source findings closed before any execution. All five packet-B contributors closed with0nested/0heavy/0Git mutations. Whole Part VII: four chapters,20exercises,21literal cases,25browser scenarios; source33/66,165exercises,7/15Parts. IV08/25 source-protected, not runtime-frozen.
+
+Part VII source commit: **56ad6d5f0618d4aee9604d361e135b41b94f3f86**. Part VIII signed dispatch/p08.md begins at this baseline with four fresh bounded roles. Source counts remain33/66,165exercises,7/15Parts until its source gate.
+
+Part VIII closure: three substantive chapters/15corrective exercises, actual two-path unmasked permutation comparison, learned/sinusoidal positions and adjacent Q/K rotations/relative identity/norms, canonical NumPy sources, independent Fraction/Decimal96 authorities,30literalcases, completeunit/V3/V5 and21browser sources. Owner and Nietzsche read all numerical/teaching sources and15actualanswers. Fresh Hooke independently audited the precision DAG and found one sqrt-library premise defect; owner corrected the zero-radius shortcut and authored an explicit extra target acceptance condition for exactdyadicV3. Hooke reread and closed F1. All six contributors closed0nested/0heavy/0Git. Source36/66,180exercises,8/15Parts. No tests/imports/builds/browsers/numerical programs executed; IV08/25 source-protected, not runtime-frozen.

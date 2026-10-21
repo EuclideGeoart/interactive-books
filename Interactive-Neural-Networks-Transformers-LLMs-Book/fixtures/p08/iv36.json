@@ -1,0 +1,23 @@
+{
+  "provenance":"Hand-authored complex-bilinear and coordinate-partial authorities; no observed values.",
+  "defaultState":{"D":4,"base":10000,"m":1,"n":3,"q0":1,"q1":2,"q2":0,"q3":1,"k0":3,"k1":-1,"k2":2,"k3":0},
+  "hand":{"dot":"cos(2)+7*sin(2)+2*sin(1/50)","score":"dot/2","partialsQ":["3cos2+sin2","-cos2+3sin2","2cos(.02)","2sin(.02)"],"partialsK":["cos2+2sin2","2cos2-sin2","sin(.02)","cos(.02)"]},
+  "manualV3":{"patch":{"m":0,"n":0},"score":0.5,"qPartials":[1.5,-0.5,1,0],"kPartials":[0.5,1,0,0.5],"positionsFixed":true,"realCentralTruncation":0},
+  "cases":[
+    {"id":"default","patch":{}},
+    {"id":"D2","patch":{"D":2}},
+    {"id":"zero-angle-literals","patch":{"m":0,"n":0},"RotatedQ":[1,2,0,1],"RotatedK":[3,-1,2,0],"RelativeK":[3,-1,2,0],"dot":1,"score":0.5},
+    {"id":"equal-nonzero-position","patch":{"m":4,"n":4},"relativeDot":1},
+    {"id":"common-shift","patch":{"m":3,"n":5}},
+    {"id":"negative-relative-angle","patch":{"m":7,"n":2}},
+    {"id":"base1","patch":{"base":1,"m":0,"n":8}},
+    {"id":"D2-base1","patch":{"D":2,"base":1,"m":8,"n":0}},
+    {"id":"zero-q","patch":{"q0":0,"q1":0,"q2":0,"q3":0},"RotatedQ":[0,0,0,0],"dot":0,"score":0},
+    {"id":"zero-k","patch":{"k0":0,"k1":0,"k2":0,"k3":0},"RotatedK":[0,0,0,0],"RelativeK":[0,0,0,0],"dot":0,"score":0},
+    {"id":"tiny-qk","patch":{"q0":9.094947017729282e-13,"q1":-9.094947017729282e-13,"q2":0,"q3":9.094947017729282e-13,"k0":9.094947017729282e-13,"k1":0,"k2":0,"k3":9.094947017729282e-13},"tinyTensors":["RotatedQ","RotatedK","RelativeK"]},
+    {"id":"exact-cancellation","patch":{"m":0,"n":0,"q0":1,"q1":1,"q2":1,"q3":1,"k0":1,"k1":-1,"k2":1,"k3":-1},"dot":0,"score":0},
+    {"id":"angular-cancellation","patch":{"base":1,"q0":1,"q1":2,"q2":-1,"q3":-2,"k0":3,"k1":-1,"k2":3,"k3":-1}}
+  ],
+  "shapePatches":[{"D":3}],
+  "badPatches":[{"D":1},{"D":5},{"D":2.5},{"m":-1},{"n":9},{"m":1.5},{"base":0},{"base":10001},{"q3":4.001},{"k2":-4.001}]
+}

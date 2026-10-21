@@ -1,0 +1,191 @@
+---
+chapterId: IV-34
+title: "Why Position Matters to Attention"
+description: "Reorder three token rows, prove unmasked attention's permutation equivariance, and calculate a fixed-slot positional counterexample."
+prerequisites: [IV-25, IV-33]
+---
+
+import IV34Lab from '../IV34Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p08/iv34.py?raw';
+import positionSource from '../../../../code/python/p08/position_reference.py?raw';
+import attentionWrapper from '../../../../code/python/p05/iv25.py?raw';
+import attentionSource from '../../../../code/python/p05/attention_reference.py?raw';
+import valueSource from '../../../../code/python/p05/value_reference.py?raw';
+
+“Dog bites person” and “Person bites dog” contain the same words but describe different events. An operation that receives only word features needs some way to distinguish their positions. Attention compares feature vectors; the array's row number does not automatically become an input feature. We will separate moving a token's output with that token from producing the same output at an unchanged row number.
+
+**Learning objective:** Demonstrate that attention without positional signals is permutation equivariant.
+
+Review <PrerequisiteLink id="IV-25" /> for the full attention calculation and <PrerequisiteLink id="IV-33" /> for its place in a block. Book II's <PrerequisiteLink id="II.10" /> and <PrerequisiteLink id="II.11" /> explain composition and transpose; Book III's <PrerequisiteLink id="III-41" /> explains composed representations. Here parameters are hand-set and editable. No learning update occurs.
+
+## Move the rows and compare corresponding outputs
+
+<IV34Lab client:load />
+
+Reset selects permutation 4 and disables slot signals. Compare the right result against **Expected**, the corresponding reordered left output. Then enable slot signals while keeping the same tokens, weights and permutation. This changes inputs and recomputes both complete attention calculations. Reset returns to the no-signal example below. Numeric edits, rather than a picture of moving arrows, determine the new results. Open the native groups **Original token rows X**, **WQ projection weights**, **WK projection weights** and **WV projection weights** to edit their entries. The **Token / new slot to inspect** and **Feature coordinate to inspect** selectors change the view only. **Calculation step** exposes the selected saved operation and marks its row in the full tables.
+
+A **permutation** rearranges rows without deleting or duplicating any. Our list π maps a **new slot to its old row**. Permutation 4 is π=(2,0,1): right slot 0 takes old token 2, slot 1 takes old token 0, and slot 2 takes old token 1. The six choices are (0,1,2), (0,2,1), (1,0,2), (1,2,0), (2,0,1), (2,1,0), in that order. Read the index mapping before interpreting a difference.
+
+A token is a sequence item; its feature row is a short list of numbers. A **tensor** is an array whose axes have named meanings. RawX has shape `[1,3,2]`, axes Batch B, Token T, Feature D: one sequence, three positions, two features. SlotSignals has the same shape. Permutation has shape `[3]`, axis NewSlot, and integer entries. Indices start at zero. For readability the hand calculation suppresses the fixed batch axis and writes X as a 3×2 matrix.
+
+Each weight matrix WQ, WK and WV is 2×2. Multiplying a feature row by one of these matrices produces a query Q, key K or value V row. Queries and keys set scores; values provide the numbers mixed by attention. For example Q[i,0]=X[i,0]·WQ[0,0]+X[i,1]·WQ[1,0]. The two input features match the two weight rows, so this multiplication is legal. Q,K,V have shape `[1,3,2]`. Raw scores, scaled scores and attention probabilities have shape `[1,3,3]`, axes B,Query,Key. Outputs have shape `[1,3,2]`.
+
+This chapter deliberately uses **unmasked** attention: all three keys are allowed for every query, with no logit shift. A logit is a score supplied to softmax. **Softmax** subtracts the row maximum, exponentiates the results, and divides each term by the sum to form probabilities. We reuse IV-25's calculation with its unmasked setting; we do not change its protected causal default.
+
+## Work every row of the no-signal example
+
+Reset X has rows (1,0),(0,1),(1,1), and all three weight matrices are the identity I₂. Each role Q,K,V therefore has the same rows. For each of the three roles, the six projection sums are:
+
+$$
+(1\cdot1+0\cdot0,\;1\cdot0+0\cdot1)=(1,0),
+$$
+$$
+(0\cdot1+1\cdot0,\;0\cdot0+1\cdot1)=(0,1),
+$$
+$$
+(1\cdot1+1\cdot0,\;1\cdot0+1\cdot1)=(1,1).
+$$
+
+Let a=1/√2 and r=exp(a). These are **symbolic real numbers**, not decimals observed from the lab. Each raw score multiplies corresponding query/key features and adds them; division by √2 gives the scaled score:
+
+<div class="table-scroll" role="region" aria-label="All default query key dot products and scaled score rows" tabindex="0">
+
+| Query | Key 0 product sum | Key 1 product sum | Key 2 product sum | Scaled row |
+| --- | --- | --- | --- | --- |
+| 0 | 1·1+0·0=1 | 1·0+0·1=0 | 1·1+0·1=1 | (a,0,a) |
+| 1 | 0·1+1·0=0 | 0·0+1·1=1 | 0·1+1·1=1 | (0,a,a) |
+| 2 | 1·1+1·0=1 | 1·0+1·1=1 | 1·1+1·1=2 | (a,a,2a) |
+
+</div>
+
+For rows 0 and 1 the maximum is a; for row 2 it is 2a. The code computes shifted exponentials, accumulates the denominator in ascending key order, then divides:
+
+<div class="table-scroll" role="region" aria-label="Stable softmax subtractions terms sums and simplified probabilities" tabindex="0">
+
+| Query | Subtract maximum | Exponential terms | Denominator, starting at zero | Probabilities after exact simplification |
+| --- | --- | --- | --- | --- |
+| 0 | (0,−a,0) | (1,1/r,1) | ((0+1)+1/r)+1 | (r,1,r)/(2r+1) |
+| 1 | (−a,0,0) | (1/r,1,1) | ((0+1/r)+1)+1 | (1,r,r)/(2r+1) |
+| 2 | (−a,−a,0) | (1/r,1/r,1) | ((0+1/r)+1/r)+1 | (1,1,r)/(2+r) |
+
+</div>
+
+The simplified quotients multiply both numerator and denominator by r. They explain the result but do not replace the saved floating-point operation order. Multiply these probabilities by value features and accumulate keys 0,1,2, starting from zero. With Z=2r+1 and H=2+r, all six final sums are:
+
+$$
+O_{0,0}=((0+(r/Z)1)+(1/Z)0)+(r/Z)1=2r/Z,
+$$
+$$
+O_{0,1}=((0+(r/Z)0)+(1/Z)1)+(r/Z)1=(1+r)/Z,
+$$
+$$
+O_{1,0}=((0+(1/Z)1)+(r/Z)0)+(r/Z)1=(1+r)/Z,
+$$
+$$
+O_{1,1}=((0+(1/Z)0)+(r/Z)1)+(r/Z)1=2r/Z,
+$$
+$$
+O_{2,0}=((0+(1/H)1)+(1/H)0)+(r/H)1=(1+r)/H,
+$$
+$$
+O_{2,1}=((0+(1/H)0)+(1/H)1)+(r/H)1=(1+r)/H.
+$$
+
+Permutation 4 makes the right input rows (1,1),(1,0),(0,1). The right raw-score matrix has rows (2,1,1),(1,1,0),(1,0,1). Its stable probability rows simplify to (r,1,1)/H, (r,r,1)/Z and (r,1,r)/Z, respectively. The right value columns are (1,1,0) and (1,0,1). Their weighted sums are (r/H+1/H+0,r/H+0+1/H), (r/Z+r/Z+0,r/Z+0+1/Z), and (r/Z+1/Z+0,r/Z+0+r/Z). Thus the right output rows are exactly O₂,O₀,O₁ in real arithmetic. Comparing right row 0 to *left row 0* would ask the wrong question.
+
+## Why reordering commutes with this attention operation
+
+Call the full unmasked attention function F. **Equivariance** means F(ΠX)=ΠF(X): the output moves along with the input. It does not mean invariance, F(ΠX)=F(X), which would leave row positions unchanged. Π is the 3×3 permutation matrix whose row t selects old row π[t]; its transpose Πᵀ reverses the rearrangement, so ΠᵀΠ=I.
+
+Shared projection weights give Q′=ΠXWQ=ΠQ, and likewise K′=ΠK and V′=ΠV. With S=QKᵀ/√2, transpose reverses multiplication order:
+
+$$
+S'=(\Pi Q)(\Pi K)^T/\sqrt2=\Pi S\Pi^T.
+$$
+
+Both query rows and key columns move. In a row, permuting scores permutes their exponentials and leaves the **real** denominator sum unchanged. Calling the probability matrix A, rowwise softmax therefore gives A′=ΠAΠᵀ. Finally,
+
+$$
+F(\Pi X)=A'V'=(\Pi A\Pi^T)(\Pi V)=\Pi AV=\Pi F(X).
+$$
+
+This proof works for nonidentity shared projections too. It requires no fixed slot information and an unchanged all-allowed key relation. An arbitrary permutation with a fixed **causal** mask generally breaks its premise: “earlier than this slot” changes when tokens move. To extend the proof to a general mask, the mask must move on both query and key axes too. The causal mask itself supplies order-dependent permissions, so this unmasked theorem must not be claimed for every decoder unchanged.
+
+## Fixed slot signals: calculate an actual counterexample
+
+Enable signals P with rows (0,0),(1,0),(0,1). The left input is X+P; the right input is ΠX+P. P stays attached to slots, whereas Π(X+P) would move the signals with tokens. All six additions on each side give:
+
+$$
+L=((1+0,0+0),(0+1,1+0),(1+0,1+1))=((1,0),(1,1),(1,2)),
+$$
+$$
+R=((1+0,1+0),(1+1,0+0),(0+0,1+1))=((1,1),(2,0),(0,2)).
+$$
+
+These are inputs to fresh attention computations, not signals added to an already calculated output. Identity projections preserve each displayed row. Their dot-product matrices are
+
+$$
+LL^T=\begin{pmatrix}1&1&1\\1&2&3\\1&3&5\end{pmatrix},\qquad
+RR^T=\begin{pmatrix}2&2&2\\2&4&0\\2&0&4\end{pmatrix}.
+$$
+
+For instance left query 2 against keys 0,1,2 gives 1·1+2·0=1, 1·1+2·1=3, 1·1+2·2=5. Right query 0 gives 1·1+1·1=2, 1·2+1·0=2, 1·0+1·2=2. Dividing by √2 and softmaxing gives the complete symbolic outputs below. Each numerator lists the weighted-value contributions in key order; its denominator is the unshifted exponential sum, algebraically equivalent to stable softmax.
+
+<div class="table-scroll" role="region" aria-label="Full fixed signal left and right exponential quotient outputs" tabindex="0">
+
+| Side, query | Denominator | Output feature 0 | Output feature 1 |
+| --- | --- | --- | --- |
+| Left 0 | r+r+r | (r·1+r·1+r·1)/(3r)=1 | (r·0+r·1+r·2)/(3r)=1 |
+| Left 1 | r+r²+r³ | (r·1+r²·1+r³·1)/(r+r²+r³)=1 | (r·0+r²·1+r³·2)/(r+r²+r³) |
+| Left 2 | r+r³+r⁵ | (r·1+r³·1+r⁵·1)/(r+r³+r⁵)=1 | (r·0+r³·1+r⁵·2)/(r+r³+r⁵) |
+| Right 0 | r²+r²+r² | (r²·1+r²·2+r²·0)/(3r²)=1 | (r²·1+r²·0+r²·2)/(3r²)=1 |
+| Right 1 | r²+r⁴+1 | (r²·1+r⁴·2+1·0)/(r²+r⁴+1) | (r²·1+r⁴·0+1·2)/(r²+r⁴+1) |
+| Right 2 | r²+1+r⁴ | (r²·1+1·2+r⁴·0)/(r²+1+r⁴) | (r²·1+1·0+r⁴·2)/(r²+1+r⁴) |
+
+</div>
+
+For the crucial left row 2, stable softmax actually uses maximum 5a, shifted logits (−4a,−2a,0), terms (r⁻⁴,r⁻²,1), and denominator ((0+r⁻⁴)+r⁻²)+1. Right row 0 uses maximum 2a, three zero shifted logits, three unit terms, and denominator 3. Its output is (1,1). The expected corresponding left row is **left query 2**, whose output is (1,L), where
+
+$$
+L=\frac{r^3+2r^5}{r+r^3+r^5},\qquad
+L-1=\frac{r^5-r}{r+r^3+r^5}>0
+$$
+
+because a>0 implies r>1. Thus `compare_0_1` computes right-minus-expected, 1−L, which is strictly negative in real arithmetic. That is the position-sensitive counterexample. No invented decimal or forced zero is needed.
+
+Signals do not guarantee a difference for every state. The identity permutation compares identical inputs. With WQ=WK=0, every score is zero; both sides uniformly average the same total token features plus the same total signals, and the outputs can still agree. “Generally breaks equivariance” is therefore the precise claim.
+
+## Follow the maintained Python and the saved records
+
+The wrapper below and its helper are the actual maintained files. NumPy supplies shaped float64 arrays. Float64, also called binary64, rounds arithmetic to finite precision. Reordering a sum can change its last bits even when the real-valued theorem holds. Read Book II's <PrerequisiteLink id="VIII.2" /> for that distinction. The lab computes differences from saved results rather than overwriting them with mathematical zero.
+
+<PythonSource source={python} />
+<PythonSource source={positionSource} />
+
+The attention wrapper and both numerical helpers reused from Part V are displayed as well; no second attention algorithm is hidden in the chapter.
+
+<PythonSource source={attentionWrapper} />
+<PythonSource source={attentionSource} />
+<PythonSource source={valueSource} />
+
+Follow setup, all left-input additions, all right-input additions, all left child attention records including its setup, then all right child records including its setup, then six comparisons. The complete trace has 93 records. Prefixes `left_` and `right_` distinguish calculations; `compare_t_d` saves the actual right and expected operands. Expected gathers LeftO at π[t], not at t. RawX, SlotSignals, Permutation, both sets of 13 child tensors, Expected and Difference give 31 stored tensors. Precision eight is tensor metadata; full saved-value tables use `String(value)` without display rounding, and the computation retains its actual saved numbers.
+
+Raw features and weights must be finite within [−2,2]; permutation and signal selectors must be supported integers. Every stored field validates, including settings whose contribution happens to be zero. Unsupported or malformed input makes the result unavailable, with no partial successful output. Input addition can reach magnitude 3 here, within the reused attention editor's bounds. This is an inspectable three-token example, not evidence that a trained language model understands grammar.
+
+## Five graded questions
+
+For the live question, choose the **value and operation together**. Two options can contain the same number in a special state while proposing different calculations; the saved operation determines the correct method.
+
+The lab grades these five questions in order and explains the mechanism after each answer. The fixed reasoning below matches the actual questions; current numeric operands always come from the saved result.
+
+1. **`equivariance-meaning`: What follows a permutation?** The output rows follow the input rearrangement: F(ΠX)=ΠF(X). They do not stay at their old row labels, and this does not force every token to have the same output. Real equivariance also does not require a computed binary64 residual to be exactly zero.
+2. **`permutation-gather`: Read π=[2,0,1].** Expected at new slot 0 gathers left row 2, keeping features 0 and 1 together. π maps new slots to old rows; reversing that meaning or keeping row 0 would compare different tokens.
+3. **`live-difference`: Subtract the current saved operands.** `compare_0_1` always asks for Difference[0,0,1], batch zero, new slot zero, feature one. Compute its saved right−expected. At reset this is zero in real arithmetic; with the default slot-signal edit it is 1−L, where L=(r³+2r⁵)/(r+r³+r⁵)>1. Use the actual saved operands after any edit, including a possible rounding residual. View selectors do not move this question to another coordinate.
+4. **`slot-signal-edit`: Turn fixed signals on.** Both attention paths recompute from their changed inputs. Since ΠX+P can differ from ΠX+ΠP, their corresponding-output comparison can change. It need not change for every state: an identity permutation or suitable uniform attention can still agree. No rule adds one to each final output.
+5. **`causal-mask-premise`: Keep a causal mask fixed?** The arbitrary-permutation proof requires the permission matrix to move on both query/key axes too. A fixed triangular mask generally changes which token pairs are allowed after reordering, so it does not satisfy that proof's premise. Comparing unchanged output row numbers does not repair it.
+
+## Recap and bridge
+
+Unmasked attention with shared projections moves its outputs with permuted input rows. Its probabilities move on both query and key axes. Fixed slot signals change the inputs differently on the two sides, and a fixed causal mask also changes the theorem's premises. Exact real equalities and stored binary64 residuals are different claims. <PrerequisiteLink id="IV-35" /> next builds additive signals from a learned table or two explicit sine/cosine frequencies.

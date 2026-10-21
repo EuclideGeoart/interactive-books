@@ -1,0 +1,17 @@
+{
+  "provenance":"Hand-authored literal states and exact symbolic identities; no execution or generated decimals.",
+  "defaultState":{"permutation":4,"signal":0,"x000":1,"x001":0,"x010":0,"x011":1,"x020":1,"x021":1,"wq00":1,"wq01":0,"wq10":0,"wq11":1,"wk00":1,"wk01":0,"wk10":0,"wk11":1,"wv00":1,"wv01":0,"wv10":0,"wv11":1},
+  "hand":{"r":"exp(1/sqrt(2))","LeftO":["2r/(2r+1)","(r+1)/(2r+1)","(r+1)/(2r+1)","2r/(2r+1)","(1+r)/(2+r)","(1+r)/(2+r)"],"permutation":[2,0,1]},
+  "cases":[
+    {"id":"default","patch":{}},
+    {"id":"slot-signals","patch":{"signal":1},"LeftX":[1,0,1,1,1,2],"RightX":[1,1,2,0,0,2],"signalDifference01":"(1-r^4)/(1+r^2+r^4); difference00=0"},
+    {"id":"nonsymmetric-projections","patch":{"permutation":3,"wq00":1,"wq01":-0.5,"wq10":2,"wq11":0.25,"wk00":0.5,"wk01":1,"wk10":-1,"wk11":2,"wv00":2,"wv01":-1,"wv10":0.5,"wv11":1.5}},
+    {"id":"nonsymmetric-with-signals","patch":{"permutation":1,"signal":1,"wq00":-1,"wq01":2,"wq10":0.5,"wk01":-0.5,"wk10":1,"wv00":0.5,"wv11":-1}},
+    {"id":"uniform-cancellation","patch":{"wq00":0,"wq11":0,"x000":1,"x001":-1,"x010":-1,"x011":1,"x020":0,"x021":0},"LeftO":[0,0,0,0,0,0]},
+    {"id":"zero-values","patch":{"signal":1,"wv00":0,"wv01":0,"wv10":0,"wv11":0},"LeftO":[0,0,0,0,0,0],"RightO":[0,0,0,0,0,0]},
+    {"id":"tiny-values","patch":{"wv00":9.094947017729282e-13,"wv01":0,"wv10":0,"wv11":9.094947017729282e-13},"tinyTensors":["LeftO","RightO","Expected"]},
+    {"id":"tiny-unmasked-probabilities","patch":{"signal":1,"x000":2,"x001":2,"x010":-2,"x011":-2,"x020":2,"x021":-2,"wq00":2,"wq01":2,"wq10":2,"wq11":2,"wk00":2,"wk01":2,"wk10":2,"wk11":2}},
+    {"id":"identity-with-signals","patch":{"permutation":0,"signal":1}}
+  ],
+  "badPatches":[{"permutation":6},{"permutation":-1},{"permutation":0.5},{"signal":2},{"signal":0.5},{"x000":2.001},{"wv11":-2.001}]
+}
