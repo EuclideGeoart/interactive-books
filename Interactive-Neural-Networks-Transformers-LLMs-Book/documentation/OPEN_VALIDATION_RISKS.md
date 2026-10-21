@@ -17,3 +17,5 @@
 - Part I reordered the shared workbench to show primary outcomes before controls and selected operations before expanded diagrams. IV-08 arithmetic/source is unchanged, but its rendering/keyboard order must be included in later V6 regression. Prose prerequisites now use the same configurable resolver as chapter prerequisites; runtime MDX/route checks remain deferred.
 
 - Source inspection found that PYTHONOPTIMIZE could strip oracle assertions from the runner. The runner now requests Python -E; a deferred regression source requires an intentionally failing oracle to remain a failure under PYTHONOPTIMIZE=2. This correction and regression are unexecuted.
+
+- Part III introduces coupled pointer-coordinate input patches through the existing workbench validator. Actual pointer capture/cancel, SVG coordinate transforms/letterboxing, numeric-keyboard equivalence, trace/exercise reset and all prior workbench consumers remain deferred browser checks.

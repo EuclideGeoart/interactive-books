@@ -1,0 +1,15 @@
+{
+  "provenance":"Literal real-vector identities, hand arithmetic; authored, not executed.",
+  "defaultState":{"a0":1,"a1":0,"b0":1,"b1":1},
+  "cases":[
+    {"id":"default","patch":{},"exact":{"dot":"1","normASquared":"1","normBSquared":"2","distanceSquared":"1","cosineAvailable":"1"},"cosineSquared":"0.5","cosineSign":1},
+    {"id":"aligned scaled","patch":{"b0":2,"b1":0},"exact":{"dot":"2","normASquared":"1","normBSquared":"4","distanceSquared":"1","cosineAvailable":"1"},"cosineSquared":"1","cosineSign":1},
+    {"id":"orthogonal","patch":{"b0":0,"b1":1},"exact":{"dot":"0","normASquared":"1","normBSquared":"1","distanceSquared":"2","cosineAvailable":"1"},"cosineSquared":"0","cosineSign":0},
+    {"id":"opposite","patch":{"b0":-1,"b1":0},"exact":{"dot":"-1","normASquared":"1","normBSquared":"1","distanceSquared":"4","cosineAvailable":"1"},"cosineSquared":"1","cosineSign":-1},
+    {"id":"both negative scaled","patch":{"a0":-1,"a1":-1,"b0":-2,"b1":-2},"exact":{"dot":"4","normASquared":"2","normBSquared":"8","distanceSquared":"2","cosineAvailable":"1"},"cosineSquared":"1","cosineSign":1},
+    {"id":"zero A","patch":{"a0":0,"a1":0},"exact":{"dot":"0","normASquared":"0","normBSquared":"2","distanceSquared":"2","cosineAvailable":"0"}},
+    {"id":"zero B","patch":{"b0":0,"b1":0},"exact":{"dot":"0","normASquared":"1","normBSquared":"0","distanceSquared":"1","cosineAvailable":"0"}},
+    {"id":"both zero","patch":{"a0":0,"a1":0,"b0":0,"b1":0},"exact":{"dot":"0","normASquared":"0","normBSquared":"0","distanceSquared":"0","cosineAvailable":"0"}}
+  ],
+  "badPatches":[{"a0":-4.001},{"a1":4.001},{"b0":-4.001},{"b1":4.001}]
+}

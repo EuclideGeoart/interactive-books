@@ -10,11 +10,12 @@ Branch: feature/book-iv-implementation. Baseline: 1e2f2ba48b86a12033e1c16e2cb8bb
 | M1 / IV-08 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Owner platform; Avicenna (Sol High) reference; Plato independent oracle/tests |
 | p01 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Avicenna implementation; Plato independent assurance; owner integration |
 | p02 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Four packets + IV-08 M1; commit recorded in next checkpoint |
-| p03–p15 | Not started | DEFERRED | Sequential packets |
+| p03 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Ptolemy implementation; Socrates independent assurance |
+| p04–p15 | Not started | DEFERRED | Sequential packets |
 
-Substantive chapter sources authored and source-reviewed: **15/66** (IV-01–IV-15). Part source checkpoints complete: **2/15**. Planned registrations do not count as lessons.
+Substantive chapter sources authored and source-reviewed: **18/66** (IV-01–IV-18). Part source checkpoints complete: **3/15**. Planned registrations do not count as lessons.
 
-Current checkpoint: Part II source gate complete, 10/10 chapters. Next: Part III Embeddings (IV-16–IV-18), after the local Part II checkpoint. All prior numerical sources remain protected; no runtime acceptance or reference freeze.
+Current checkpoint: Part III Embeddings source gate complete,3/3 chapters. Next: Part IV Sequence Models (IV-19–IV-21), after the local Part III checkpoint. Ninety corrective exercises source-reviewed. All runtime acceptance remains deferred.
 
 Validation evidence: none. No tests, oracle programs, fixture generators, typechecks, builds, installations, browsers, scans, benchmarks or training executed. Static source reading is not runtime evidence.
 
@@ -40,3 +41,10 @@ p02c source commit: **dc0f7a1c3c7f624f1efea0e9757caf23537e3285**. Final Part II 
 
 
 p02d / Part II closure: Turing authored unchanged-manual-core plus optional input-bound framework-report comparison, real distinct-weight depth paths/L2/first adaptive updates, two substantive chapters, ten corrective exercises and actual manual/optional Python sources. Sartre independently derived excluded-product and exponential path authorities, authored literal fixtures/parser/unit/E2E source and reviewed all implementation plus owner parity/optional-framework suites. Owner closed comparison-budget, stale-import, norm-underflow and exercise/CLI wording findings. All ten Part II chapters are now source-reviewed; 15 total chapters and 75 exercises. Zero runtime campaigns. Optional framework remains NOT RUN; synthetic report data is never execution evidence.
+
+Part II source commit: **d384b3f88a4d0940932869943b0daee1182c3f15**. This is the sequential baseline for Part III.
+
+Part III dispatched with disjoint paths in dispatch/p03.md. Parent adds only the required multi-coordinate input callback while authors implement lookup/geometry/learning. No new chapter is counted yet.
+
+
+Part III closure: Ptolemy authored real shape-aware gather, drag-editable geometry and sparse repeated-index classifier learning, three substantial beginner lessons/fifteen corrective exercises and actual NumPy/helpers. Socrates independently derived one-hot/Fraction selection, Decimal vector identities and scalar-objective indicator partials, authored literal fixtures/unit/E2E source and reviewed all implementation/exercises plus owner shared callback/V3/V5. Owner closed subnormal cosine normalization, old update operands, table wrappers, pointer identity, ID-renumbering and balanced-conflict teaching, and oracle/test setup findings. All source gates closed; no runtime campaign executed.

@@ -8,7 +8,7 @@ interface Props {
   id: string; title: string; initial: Record<string, number>; controls: NumericControl[];
   derive: (state: Record<string, number>) => NumericalResult;
   exercises: (result: NumericalResult, state: Record<string, number>) => Exercise[];
-  projection?: (result: Extract<NumericalResult,{status:'defined'}>, step: StepRecord | undefined, state: Record<string,number>) => ComponentChildren;
+  projection?: (result: Extract<NumericalResult,{status:'defined'}>, step: StepRecord | undefined, state: Record<string,number>, patchInputs: (values: Record<string,number>) => void) => ComponentChildren;
   children?: ComponentChildren;
 }
 const draftsFrom = (state: Record<string, number>) => Object.fromEntries(Object.entries(state).map(([k,v]) => [k,String(v)]));
@@ -23,8 +23,8 @@ export function LessonLab({id,title,initial,controls,derive,exercises,projection
   const frame = defined?.steps[Math.min(cursor,defined.steps.length-1)];
   const showsUpdatedState = !!frame?.state && Object.entries(state).some(([key,value]) => frame.state![key] !== value);
   const questions = useMemo(() => defined ? exercises(defined,state) : [],[defined,state,exercises]);
-  function edit(key: string, raw: string) {
-    const next = {...drafts,[key]:raw}; setDrafts(next); setAnswers({});
+  function editMany(patch: Record<string,string>) {
+    const next = {...drafts,...patch}; setDrafts(next); setAnswers({});
     const values: Record<string,number> = {};
     for (const control of controls) {
       const text = next[control.key]?.trim(); const value = text ? Number(text) : NaN;
@@ -34,6 +34,16 @@ export function LessonLab({id,title,initial,controls,derive,exercises,projection
       values[control.key] = value;
     }
     setInvalid(''); setState(snapshot({...state,...frame?.state,...values})); setCursor(0);
+  }
+  function edit(key: string, raw: string) { editMany({[key]:raw}); }
+  function patchInputs(values: Record<string,number>) {
+    for (const [key,value] of Object.entries(values)) {
+      if (!controls.some(control => control.key === key) || typeof value !== 'number' || !Number.isFinite(value)) {
+        setInvalid('Interactive edits must name editable inputs and provide finite numbers.'); setAnswers({}); return;
+      }
+    }
+    // A pointer gesture changes both coordinates in one validated state transition.
+    editMany(Object.fromEntries(Object.entries(values).map(([key,value]) => [key,String(value)])));
   }
   function seek(index: number) {
     if (!defined) return;
@@ -58,7 +68,7 @@ export function LessonLab({id,title,initial,controls,derive,exercises,projection
         <h3>{frame.label}</h3><p class="equation" aria-label={`Equation: ${frame.equation}`}>{frame.equation}</p><p>{frame.explanation}</p>
         <div class="operation-flow"><div><h4>Inputs</h4><dl>{Object.entries(frame.inputs).map(([key,value]) => <div key={key}><dt>{key}</dt><dd>{String(value)}</dd></div>)}</dl></div><span aria-hidden="true">→</span><div><h4>Outputs</h4><dl>{Object.entries(frame.outputs).map(([key,value]) => <div key={key}><dt>{key}</dt><dd>{String(value)}</dd></div>)}</dl></div></div>
       </div>}
-      {projection?.(defined,frame,state)}
+      {projection?.(defined,frame,state,patchInputs)}
       <details class="tensor-inspector"><summary>Inspect tensor shapes and full precision</summary><h3>All computed outputs</h3><dl>{Object.entries(defined.outputs).map(([key,value]) => <div key={key}><dt>{key}</dt><dd>{String(value)}</dd></div>)}</dl><p>Values below are stored binary64 numbers, shown without display rounding. Axes specify what each dimension counts; flattened storage is in row-major order.</p>{defined.tensors.map(t => <div key={t.id} class="tensor"><h3>{t.id}</h3><p>{t.axes.map((axis,i) => `${axis}=${t.shape[i]}`).join(' × ')} · {t.dtype} · display precision {t.precision} · {t.provenance}</p><div class="table-scroll" tabIndex={0} role="region" aria-label={`${t.id} numerical values`}><table><thead><tr><th>Storage index</th><th>Value</th></tr></thead><tbody>{t.values.map((v,i) => <tr key={i}><th scope="row">{i}</th><td>{String(v)}</td></tr>)}</tbody></table></div></div>)}</details>
     </>}
     {children}

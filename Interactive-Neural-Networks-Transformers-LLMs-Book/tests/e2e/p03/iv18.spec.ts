@@ -1,0 +1,37 @@
+import { test, expect } from '@playwright/test';
+import { allFiveExercises, clearedGrades, metric, number, openLab, output, selectStep, tensorValues, traceSpeech, uniqueOutputSelectors } from './support';
+
+test('IV-18 true scatter sum, simultaneous fresh history, cancellation, eta zero, reset and all five exercises — unexecuted', async ({ page }) => {
+  const lab = await openLab(page, 'IV-18', 'how-embeddings-learn-from-gradients');
+  const startingLoss = await number(lab, 'initialLoss'); expect(startingLoss).toBeCloseTo(Math.LN2, 13); await expect(output(lab, 'steps')).toHaveText('1'); await expect(output(lab, 'updatedRows')).toHaveText('2');
+  const E = await tensorValues(lab, 'finalE');
+  E.forEach((value, i) => expect(value).toBeCloseTo([23 / 24, 0, 0, 1, 13 / 12, 1][i], 13));
+  const z = await tensorValues(lab, 'step1_logits'); expect(z[0]).toBeCloseTo(73 / 288, 13); expect(z[1]).toBeCloseTo(23 / 576, 13); expect(z[2]).toBeCloseTo(73 / 288, 13);
+  await allFiveExercises(lab, [0, 1, 2, 0, 1], [/discrete routing/, /complete initial scatter sum/, /13[/]12/, /No path touches row 1/, /contributions cancel/]);
+  await selectStep(lab, 'Update 1: scatter-ADD position 2');
+  await expect(traceSpeech(lab)).toHaveCount(1); await expect(traceSpeech(lab)).toContainText('runningE20 -0.3333333333333333');
+  await lab.getByLabel('Number of simultaneous SGD steps', { exact: true }).selectOption('3');
+  await expect(lab.getByLabel('Calculation step', { exact: true })).toHaveValue('0'); await clearedGrades(lab);
+  const history = await tensorValues(lab, 'EHistory'), losses = await tensorValues(lab, 'lossHistory');
+  expect(history).toHaveLength(24); expect(losses).toHaveLength(4);
+  for (let k = 0; k <= 3; k++) expect(history.slice(k * 6 + 2, k * 6 + 4)).toEqual([0, 1]);
+  expect(history.slice(6, 12)).not.toEqual(history.slice(18, 24));
+  expect(losses[0]).toBe(startingLoss); expect(losses[3]).toBe(await number(lab, 'finalLoss'));
+  const lossTable = lab.getByRole('table', { name: 'Fresh loss at every actual parameter snapshot', exact: true });
+  expect((await lossTable.locator('tbody td').allTextContents()).map(Number)).toEqual(losses);
+  await selectStep(lab, 'Update 3: simultaneous SGD');
+  await expect(output(lab, 'initialLoss')).toHaveText(String(startingLoss)); await expect(await metric(lab, 'dE20')).toHaveText(String(-1 / 3));
+  await lab.getByLabel('Learning rate eta', { exact: true }).fill('0');
+  expect(await tensorValues(lab, 'finalE')).toEqual([1, 0, 0, 1, 1, 1]); expect(await tensorValues(lab, 'finalU')).toEqual([1, 0]);
+  expect(await tensorValues(lab, 'lossHistory')).toEqual(Array(4).fill(startingLoss)); await expect(output(lab, 'updatedRows')).toHaveText('0');
+  await lab.getByRole('button', { name: 'Reset example', exact: true }).click();
+  await lab.getByLabel('Active position count T', { exact: true }).selectOption('2');
+  await lab.getByLabel('Position 1 ID (validated even if inactive)', { exact: true }).selectOption('2');
+  expect(await tensorValues(lab, 'step1_dE')).toEqual([0, 0, 0, 0, 0, 0]); expect(await tensorValues(lab, 'step1_dU')).toEqual([0, 0]);
+  await expect(await metric(lab, 'dB')).toHaveText('0'); await expect(output(lab, 'updatedRows')).toHaveText('0');
+  expect(await tensorValues(lab, 'finalE')).toEqual([1, 0, 0, 1, 1, 1]);
+  await lab.getByLabel('Starting classifier u0', { exact: true }).fill('4.1'); await expect(lab.getByRole('alert')).toContainText('finite number'); await expect(output(lab, 'initialLoss')).toHaveCount(0);
+  await lab.getByRole('button', { name: 'Reset example', exact: true }).click();
+  await expect(lab.locator('#IV-18-T')).toHaveValue('3'); await expect(lab.locator('#IV-18-i1')).toHaveValue('0'); await expect(lab.locator('#IV-18-eta')).toHaveValue('0.25'); await expect(lab.locator('#IV-18-steps')).toHaveValue('1');
+  await clearedGrades(lab); await uniqueOutputSelectors(lab);
+});

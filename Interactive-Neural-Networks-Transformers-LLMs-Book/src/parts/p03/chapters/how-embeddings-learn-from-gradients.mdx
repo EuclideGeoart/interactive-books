@@ -1,0 +1,180 @@
+---
+chapterId: IV-18
+title: "How Embeddings Learn From Gradients"
+description: "Derive actual repeated-index embedding gradients, simultaneous classifier updates and fresh losses in a tiny binary task."
+prerequisites: [IV-16, IV-08]
+---
+
+import IV18Lab from '../IV18Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p03/iv18.py?raw';
+import helpers from '../../../../code/python/p03/embedding_reference.py?raw';
+
+An embedding lookup retrieves numbers, but retrieval alone cannot teach the table anything. To learn, we need a task, a score for mistakes and a rule for changing parameters. This lesson supplies the smallest useful example: retrieve one row per position, use it to predict a binary target, then update the actual table coordinates and classifier together.
+
+Review row selection in <PrerequisiteLink id="IV-16" /> and the hand-derived reverse pass in <PrerequisiteLink id="IV-08" />. The new issue is parameter sharing. When a row appears twice, its gradient must collect both uses. A second occurrence neither creates a second parameter nor overwrites the first occurrence's contribution.
+
+## Inspect a real update
+
+<IV18Lab client:load />
+
+Reset supplies IDs `[2,0,2]` and targets `[1,0,1]`. The initial-gradient column describes exactly those starting parameters. The final columns describe parameters after the selected number of steps. Follow `step1_scatter_0`, `step1_scatter_1`, `step1_scatter_2`, then `step1_update` to see contributions accumulate before any parameter changes. The loss table contains a fresh forward calculation after every full update, rather than an invented descending curve.
+
+The controls always describe the starting state. Trace navigation explains saved operations within its history; it does not resume from the selected intermediate parameters. Changing a control begins a new calculation and clears exercise grading. Try learning rate eta=0, then reset and select three steps. Zero learning rate preserves all parameters, whereas multiple steps use each newly updated snapshot for the next forward and backward pass.
+
+## Define the task and its shapes
+
+The vocabulary is still `oak,river,sun`, IDs 0,1,2. The embedding matrix $E$ has shape `[Vocab=3,D=2]`, initially rows `[1,0]`, `[0,1]`, `[1,1]`. At active position t, the integer $i_t$ chooses features $h_t=E_{i_t,:}$. The colon means both feature columns. The gathered tensor X has shape `[B=1,T,D=2]`; T is the active position count, between 1 and 3.
+
+The **classifier** converts each retrieved vector into a prediction for target $y_t$, which is exactly 0 or 1. It has output row $u=[u_0,u_1]$, shape `[Output=1,D=2]`, and scalar bias b. Since $h_t$ is stored as a row, its scalar **logit**, the real score before converting to a probability, is
+
+$$
+z_t=h_tu^T+b=u_0h_{t0}+u_1h_{t1}+b.
+$$
+
+Superscript T means transpose. Equivalently, earlier column-feature notation would write $u h_t^T+b$. Both arrangements produce one number and use the same coordinate products. Logits, probabilities and targets each have shape `[B=1,T]`; no feature axis remains after the readout.
+
+The **sigmoid** maps a logit to a probability $p_t=1/(1+e^{-z_t})$, where e is the natural exponential base. The implementation uses a sign-dependent stable expression to avoid an unnecessarily large exponential. A positive target asks for high probability; a zero target asks for low probability. These targets are hand-set binary labels, not next-token vocabulary distributions. This classifier is not a language model.
+
+## Make the loss stable before differentiating
+
+**Binary cross-entropy**, abbreviated BCE, penalizes wrong binary predictions. For logit z and target y its real expression can be written
+
+$$
+\ell(z,y)=\max(z,0)-zy+\log(1+e^{-|z|}).
+$$
+
+The absolute value $|z|$ is z's nonnegative magnitude. The implementation evaluates the final logarithm as `log1p(exp(-abs(z)))`; `log1p(q)` computes $\log(1+q)$ accurately for small q. It never takes `log(p)` or `log(1-p)` from a stored probability that might already have rounded to zero or one.
+
+The scalar objective L is the mean over active positions:
+
+$$
+L=\frac1T\sum_{t=0}^{T-1}\ell(z_t,y_t).
+$$
+
+There is one factor $1/T$, and no averaging over the two feature coordinates. In real arithmetic the equivalent expression $\log(1+e^z)-yz$ has derivative $p-y$: the logarithm contributes $e^z/(1+e^z)=p$, while $-yz$ contributes $-y$. Averaging supplies
+
+$$
+g_t=\frac{\partial L}{\partial z_t}=\frac{p_t-y_t}{T}.
+$$
+
+The trace calls this derivative `dZ`. A gradient is a loss sensitivity evaluated at current parameters. It has not yet changed those parameters.
+
+## Finish the default forward pass by hand
+
+Initially $u=[1,0]$ and $b=-1$. Sun retrieves `[1,1]`, and oak retrieves `[1,0]`. Both give logit $(1)(1)+(0)(\text{second feature})-1=0$. Therefore all three probabilities are $1/2$, all three losses are $\log2$, and their mean is also $\log2$.
+
+Subtract the targets and divide by T=3:
+
+$$
+(g_0,g_1,g_2)=((-1/2)/3,(1/2)/3,(-1/2)/3)
+=(-1/6,1/6,-1/6).
+$$
+
+The sign says how increasing a logit affects loss. At a positive target, a larger logit locally decreases loss, hence a negative derivative. At the zero target it locally increases loss, hence a positive derivative.
+
+## Scatter-ADD follows every shared path
+
+For one position, differentiating $z_t=u_0h_{t0}+u_1h_{t1}+b$ with respect to a feature gives $\partial z_t/\partial h_{td}=u_d$. Multiply by upstream derivative $g_t$. Lookup routes that contribution to its selected parameter row:
+
+$$
+\frac{\partial L}{\partial E_{r,d}}
+=\sum_{t:i_t=r}g_tu_d.
+$$
+
+The row index r ranges over 0,1,2 and feature d over 0,1. **Scatter-ADD** names this operation: distribute position contributions to their addressed rows and add whenever addresses repeat. Initialize every gradient cell to zero. Add each contribution, then finish the sum before updating.
+
+At position 0, sun receives $(-1/6)[1,0]=[-1/6,0]$. At position 1, oak receives $(1/6)[1,0]=[1/6,0]$. At position 2, sun receives another `[-1/6,0]`, changing its running sum to `[-1/3,0]`. River is never selected. The complete result is
+
+$$
+dE=\begin{bmatrix}1/6&0\\0&0\\-1/3&0\end{bmatrix}.
+$$
+
+Do not divide sun's result by two because it occurred twice. The mean objective already divided each contribution by T. An additional occurrence-count divisor would change the derivative. Overwriting instead of adding would also be wrong: it would lose the first sun path.
+
+The classifier receives contributions too:
+
+$$
+du_d=\sum_t g_t h_{td},\qquad db=\sum_tg_t.
+$$
+
+Using the same old retrieved features gives
+
+$$
+du_0=(-1/6)(1)+(1/6)(1)+(-1/6)(1)=-1/6,
+$$
+
+$$
+du_1=(-1/6)(1)+(1/6)(0)+(-1/6)(1)=-1/3,
+\qquad db=-1/6+1/6-1/6=-1/6.
+$$
+
+Even though old $u_1=0$ makes the second embedding-coordinate gradients zero, $du_1$ is nonzero. Its local derivative is the old second feature, not the old readout weight. Differentiating each operand of a product supplies the other operand; confusing these factors would freeze a trainable classifier coordinate incorrectly.
+
+## Update every parameter from the same old snapshot
+
+**Stochastic gradient descent**, SGD here, subtracts learning rate eta times the gradient. All positions in this tiny supplied sequence contribute to the stated mean; there is no random sampling in this demonstration. For eta=$1/4$,
+
+$$
+E'=E-\tfrac14dE
+=\begin{bmatrix}23/24&0\\0&1\\13/12&1\end{bmatrix},
+$$
+
+$$
+u'=u-\tfrac14du=[25/24,1/12],\qquad b'=-23/24.
+$$
+
+The prime marks new parameters. Oak feature 0 decreases by $1/24$. Sun feature 0 increases by $1/12$. River stays exactly `[0,1]`. This is a **simultaneous** update: every gradient used old E, old u and old b. Updating u first and using it to form dE would differentiate a different snapshot. The selected update trace includes the full old parameters and completed gradients as operands.
+
+Now gather again from $E'$ and recompute with $u',b'$. For each sun occurrence,
+
+$$
+z'_{sun}=(25/24)(13/12)+(1/12)(1)-23/24
+=325/288+24/288-276/288=73/288.
+$$
+
+For oak,
+
+$$
+z'_{oak}=(25/24)(23/24)+(1/12)(0)-23/24
+=575/576-552/576=23/576.
+$$
+
+Thus fresh logits are `[73/288,23/576,73/288]`. The new real mean loss is
+
+$$
+L'=\frac{2\log(1+e^{-73/288})+23/576+\log(1+e^{-23/576})}{3}.
+$$
+
+Those fractions and symbolic expressions are hand derivations, not measured decimal results. The live record evaluates the stable expression in binary64, displaying its actual stored values. It does not reuse the initial logits or claim a loss without recalculating it.
+
+## Reinforcement, cancellation and unseen rows
+
+The two sun targets agree at the default, so their embedding contributions reinforce. Repetition alone does not guarantee reinforcement. Set T=2, both IDs to 2, targets to 0 and 1, and use the reset parameters. Both logits are zero, giving $g=[1/4,-1/4]$. Their shared-row gradient is $(1/4)u+(-1/4)u=[0,0]$. Because both retrieved features are identical, the classifier contributions cancel too, and the bias sum is zero.
+
+The model cannot give two different probabilities to the same row with this same position-independent readout. For these balanced opposite targets, their shared prediction p gives mean loss $L=-\tfrac12\log(p)-\tfrac12\log(1-p)=-\tfrac12\log(p(1-p))$. The product $p(1-p)=1/4-(p-1/2)^2$ is largest at p=1/2, so the smallest possible mean loss is $\log2$, not zero. At p=1/2, each target still has loss $\log2$, while their summed parameter gradients are zero. This is conflicting data for this context-free model, not a scatter-ADD bug.
+
+There is no position feature, context or recurrent state here. Reordering paired IDs and targets changes their order in the record but not the real mean objective; the next Part introduces sequence context, allowing a representation to depend on more than the current ID alone.
+
+An unseen row has no data-loss path, so every contribution to its gradient is zero. In this model it remains unchanged on every step, even though the readout changes. This statement depends on the specified objective: adding parameter regularization or another loss could update unseen rows, but neither is present here. IDs remain discrete routing data; no derivative with respect to an integer ID is claimed.
+
+## Numerical and interaction limits
+
+All eighteen fields are required, including inactive ID and target slots. E coordinates, readout weights and bias begin in `[−4,4]`; eta is in `[0,1]`; T and steps are integer 1 through 3. IDs must be integers 0 through 2, and targets exactly 0 or 1. An invalid index or target 0.5 is rejected, never rounded into a different problem.
+
+Each new forward pass and gradient is finite-checked. Updated weights may leave the editor's starting range; the actual finite values remain in history without clipping. Three steps are three genuine applications of this rule, not a claim to have trained a useful system. A large learning rate need not improve loss; the complete loss table lets the actual computation speak.
+
+Binary64 also separates the ideal derivative from its stored evaluation. The gradient operation is the declared `(p-y)/T`. For a large positive logit, stored sigmoid may round to 1, or subtracting 1 may lose relative accuracy, while the stable positive-target logit loss still has a nonzero tail. The implementation preserves those actual operations rather than claiming an exact real derivative at saturation. Stable loss evaluation prevents one avoidable failure; it does not eliminate all rounding or underflow.
+
+## Read the sources and consolidate
+
+The Python program mirrors the scalar forward arithmetic, explicit per-position scatter sums and full simultaneous update. NumPy arrays hold parameters and gradients; new arrays are constructed only after all derivatives are complete. The helper copies numerical records so a later step cannot rewrite an earlier snapshot.
+
+<PythonSource source={python} />
+
+<PythonSource source={helpers} />
+
+Keep the files together. The CLI accepts no argument for defaults, a complete JSON replacement, or `-` for stdin. No program, test or numerical reference has been executed during the resource hold. All source behavior awaits owner validation.
+
+Use the five graded exercises to connect routing, a current gradient, the exact sun update, unseen rows and cancellation. The essential chain is gather, predict, evaluate mean loss, add every shared-row contribution, update simultaneously and recompute. Embeddings learn here because their real parameter rows change under a stated loss. The next Part adds ordered state so a representation can depend on more than the current ID alone.

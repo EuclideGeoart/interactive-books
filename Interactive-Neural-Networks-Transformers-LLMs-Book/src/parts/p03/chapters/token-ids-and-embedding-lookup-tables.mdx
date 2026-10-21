@@ -1,0 +1,127 @@
+---
+chapterId: IV-16
+title: "Token IDs and Embedding Lookup Tables"
+description: "Follow discrete vocabulary IDs into actual editable embedding rows, with named batch, position and feature axes."
+prerequisites: [IV-04, I.8]
+---
+
+import IV16Lab from '../IV16Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p03/iv16.py?raw';
+import helpers from '../../../../code/python/p03/embedding_reference.py?raw';
+
+A neural network needs numerical features, but a vocabulary entry is initially a label. Giving “sun” the number 2 identifies an entry; it does not explain what sunlight is, or make the word twice as large as another word. An embedding lookup solves a smaller, precise problem: use an integer address to retrieve a vector of adjustable numbers.
+
+A **vector** is an ordered collection of coordinates. An **embedding table** is a matrix containing one such vector per vocabulary entry. For the shape language used below, revisit <PrerequisiteLink id="IV-04" />. For how a matrix organizes rows and columns, see <PrerequisiteLink id="I.8" />. You only need to follow which row is selected and which numbers are copied.
+
+## Start by changing one shared row
+
+The fixed illustrative vocabulary is `['oak','river','sun']`, with integer IDs 0, 1 and 2 respectively. A **token ID** here means one of those discrete addresses. This is a deliberately supplied mapping, not a tokenizer: the page does not split arbitrary text, call a service or claim these entries represent an actual model's vocabulary.
+
+<IV16Lab client:load />
+
+Reset gives the sequence `[sun,oak,sun]`. Find row 2, feature 0 and change its value from 1 to 2. Both sun positions now retrieve `[2,1]`; the oak position still retrieves `[1,0]`. Follow the trace to a gather step for each sun position. There are two uses of one parameter row, rather than two independent sun parameters.
+
+Next set batch size B to 2. A second sequence becomes active without changing the vocabulary. Change its middle ID and watch just that position select a different row. These edits reveal the two separate kinds of choice: an ID chooses **where to read**, while an embedding coordinate chooses **what value lives there**. Reset restores every coordinate, shape choice and ID, and clears exercise answers.
+
+## Give every dimension a job
+
+The letter $E$ names the embedding matrix. Its default value is
+
+$$
+E=\begin{bmatrix}1&0\\0&1\\1&1\end{bmatrix}.
+$$
+
+Here $V=3$ is the **vocabulary size**, the number of rows. $D=2$ is the **feature dimension**, the number of coordinates in a row. Thus $E$ has shape `[Vocab=3,D=2]`. Feature 0 and feature 1 are column labels. They are not names such as “brightness” or “tree-ness”; these hand-set numbers have no learned semantic interpretation.
+
+A **tensor** is an array with a declared shape and axis meanings. The input IDs form a tensor with shape `[B,T]`: B counts batch members, and T counts positions in each sequence. A **batch** is a group of examples processed together. A position identifies an entry within one example. These examples all have the same selected T; this lesson has no padding or variable-length masking.
+
+The result is called $X$ and has shape `[B,T,D]`. At each batch member and position, it stores a complete D-coordinate vector. “Feature-last” means D is the final axis. It does not mean the last feature alone is returned. With B=1 and T=3, there are three selected rows and six output coordinates.
+
+Subscripts in $X_{b,t,d}$ name one batch index b, position t and feature index d. All indices start at zero. The default ID tensor is $I=[[2,0,2]]$, where I denotes integer IDs, not the first book. The lookup rule is
+
+$$
+X_{b,t,d}=E_{I_{b,t},d}.
+$$
+
+First read the integer $I_{b,t}$; use it as E's row index; keep the feature index d. This is indexing, so there is no multiplication by the ID. The ID tensor has dtype `int32`, meaning integer storage; E and X have dtype `float64`, meaning binary64 numerical coordinates. Declaring types helps prevent treating an address as a continuous feature.
+
+## Work through every default output
+
+At batch 0, position 0, the ID is 2. The two reads are
+
+$$
+X_{0,0,0}=E_{2,0}=1,\qquad X_{0,0,1}=E_{2,1}=1.
+$$
+
+At position 1, the ID is 0, giving
+
+$$
+X_{0,1,0}=E_{0,0}=1,\qquad X_{0,1,1}=E_{0,1}=0.
+$$
+
+At position 2, ID 2 selects the same parameter row again:
+
+$$
+X_{0,2,0}=E_{2,0}=1,\qquad X_{0,2,1}=E_{2,1}=1.
+$$
+
+Putting the six values into their named dimensions produces
+
+$$
+X=[[[1,1],[1,0],[1,1]]].
+$$
+
+The outer brackets contain the one batch member. Inside it are three position rows; inside each position row are two features. The summary's lookup count is $B T=3$, the number of rows retrieved, not the number of scalar coordinates. The scalar count is $B T D=6$. Inspect the tensors to distinguish those quantities.
+
+Storage is **row-major**: the last index changes fastest. The flattened X buffer is `[1,1,1,0,1,1]`, in the order position 0 feature 0, position 0 feature 1, then position 1, and so on. In general the flattened address is $(bT+t)D+d$. This address describes result storage; it does not replace the vocabulary address $I_{b,t}$ used to read E.
+
+## Why indexing has the same result as selection
+
+One way to describe lookup algebraically is with a **one-hot row**: a row containing one 1 and otherwise zeros. ID 2 corresponds to $q=[0,0,1]$, shape `[1,3]`. Multiplying by the embedding matrix gives
+
+$$
+qE=[0,0,1]\begin{bmatrix}1&0\\0&1\\1&1\end{bmatrix}
+=[0(1)+0(0)+1(1),\;0(0)+0(1)+1(1)]=[1,1].
+$$
+
+The multiplication is legal because q's three columns match E's three rows. Only the selected row survives. An actual gather can retrieve that row directly, without allocating a large one-hot vector. This explanation establishes the selection rule; the live model uses the direct reads shown in its trace.
+
+Earlier neuron calculations often wrote one feature vector as a column $x:[D,1]$. Here a token's features occupy a row $h:[1,D]$. The same coordinates can be viewed as the column $h^T$, where superscript T means transpose. A later output row $u:[1,D]$ can produce a scalar using $u h^T$, or equivalently $h u^T$. Always check orientation before multiplying; changing storage convention does not change a feature's meaning or values.
+
+## Shared parameters, detached output copies
+
+Suppose the two sun positions both appear in one sequence. They refer to row 2 in the **parameter table**, the collection of adjustable numbers. The result tensor nevertheless stores independent copies of the selected values. Changing a saved output buffer must not secretly rewrite E or another saved trace snapshot.
+
+These statements are compatible: parameters are shared by identity, while forward output storage is detached. On a fresh computation, a row edit is read by every matching position. Later, during learning, contributions from all uses must be added back to that same parameter row. A copy is a record of a read, not a new trainable vocabulary entry.
+
+Lookup alone performs no learning. Changing an ID in this interface changes the supplied input data. Editing E changes supplied parameter values. Neither edit is a gradient update inferred from examples. The next learning chapter will introduce a loss and show what actually changes E automatically through a specified update rule.
+
+## What can go wrong at this boundary?
+
+There are only three legal IDs: integer 0, 1 and 2. ID 3 is not a fourth row; ID −1 is not an instruction to count backward; ID 1.5 is not halfway between two entries. Each is invalid. Rounding, wrapping or silently clipping would substitute different data for the data the learner entered.
+
+All fourteen fields are required: six embedding coordinates, B, T and six ID slots. Coordinates must be finite numbers in `[−4,4]`; B is integer 1 or 2; T is integer 1, 2 or 3. Every ID slot is validated even when its batch or position is inactive. This prevents hiding invalid data until a shape change exposes it. Extra, missing, inherited-only and nonnumeric fields are rejected rather than guessed.
+
+A valid entry can be a zero row, a negative row or identical to another row. Two different IDs may retrieve equal vectors. Equality of values does not merge their parameter identities: editing one row still affects only positions selecting that row. Renaming labels alone changes no coordinates. To renumber IDs while preserving each entry’s vector, permute both the mapping and E’s rows consistently. Changing the mapping alone can select a different vector.
+
+Finally, integer IDs have no derivative in this model. Small real-valued changes to an ID are not a supported input operation. The learnable coordinates of E are different: they are continuous parameters, and later we can differentiate a loss with respect to them.
+
+## Read the actual Python and its helper
+
+The program below validates the full state before gathering any active position. Its nested loops follow b, t and d in the same order as the worked example. `embedding_rows` creates NumPy float64 storage; `float(E[...])` reads a coordinate into detached result storage. Tensor records then name the dimensions explicitly, rather than relying on an ambiguous nested list alone.
+
+<PythonSource source={python} />
+
+The imported helper supplies the actual state checks, tensor serialization and command-line interface. It is shown in full because the short chapter program depends on it.
+
+<PythonSource source={helpers} />
+
+Keep both files together. With no state argument the CLI uses defaults; a complete JSON object replaces the entire state; `-` requests that complete object from standard input. No numerical program has been executed during the source-only hold. These are executable sources authored for later owner validation, not evidence of a successful run.
+
+## Carry the mechanism forward
+
+An ID addresses a vocabulary row. A lookup copies that row into a feature-last tensor with separate batch and position axes. Repeated IDs read the same parameters, and different output positions retain separate stored values. None of those facts alone gives the coordinates linguistic meaning.
+
+Use the five graded questions in the lab to check row selection, shape, a current coordinate, shared-row edits and invalid indices. Next, <PrerequisiteLink id="IV-17" /> asks how to compare two retrieved vectors geometrically before <PrerequisiteLink id="IV-18" /> gives the table an actual learning rule.

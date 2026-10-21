@@ -1,0 +1,33 @@
+import { test, expect } from '@playwright/test';
+import { allFiveExercises, clearedGrades, metric, openLab, output, selectStep, tensorValues, traceSpeech, uniqueOutputSelectors } from './support';
+
+test('IV-16 actual row sharing, tensor shape, complete trace, controls, reset and five corrective exercises — unexecuted', async ({ page }) => {
+  const lab = await openLab(page, 'IV-16', 'token-ids-and-embedding-lookup-tables');
+  await expect(output(lab, 'B')).toHaveText('1'); await expect(output(lab, 'T')).toHaveText('3'); await expect(output(lab, 'D')).toHaveText('2'); await expect(output(lab, 'lookupCount')).toHaveText('3');
+  const selected = lab.getByRole('table', { name: /Selected sequence:/ });
+  await expect(selected.locator('tbody tr')).toHaveCount(3);
+  expect(await tensorValues(lab, 'ids')).toEqual([2, 0, 2]); expect(await tensorValues(lab, 'X')).toEqual([1, 1, 1, 0, 1, 1]);
+  await allFiveExercises(lab, [1, 0, 2, 1, 0], [/discrete addresses/, /two features/, /copies that cell/, /same row 2 twice/, /Legal addresses are integers/]);
+  await selectStep(lab, 'Gather batch 0, position 2, feature 0');
+  await expect(traceSpeech(lab)).toHaveCount(1); await expect(traceSpeech(lab)).toContainText('x020 1');
+  await lab.getByLabel('E row 2 (sun), feature 0', { exact: true }).fill('2');
+  await expect(lab.getByLabel('Calculation step', { exact: true })).toHaveValue('0'); await clearedGrades(lab);
+  expect(await tensorValues(lab, 'X')).toEqual([2, 1, 1, 0, 2, 1]);
+  await expect(selected.locator('tbody tr').nth(0).locator('td').nth(2)).toHaveText('2');
+  await expect(selected.locator('tbody tr').nth(2).locator('td').nth(2)).toHaveText('2');
+  await expect(selected.locator('tbody tr').nth(1).locator('td').nth(2)).toHaveText('1');
+  await lab.getByLabel('Batch size B', { exact: true }).selectOption('2');
+  await expect(output(lab, 'lookupCount')).toHaveText('6');
+  expect(await tensorValues(lab, 'X')).toEqual([2, 1, 1, 0, 2, 1, 0, 1, 2, 1, 1, 0]);
+  await lab.getByLabel('Positions per sequence T', { exact: true }).selectOption('1');
+  await expect(output(lab, 'lookupCount')).toHaveText('2'); expect(await tensorValues(lab, 'X')).toEqual([2, 1, 0, 1]);
+  await lab.getByLabel('ID at batch 1, position 0 (validated even if inactive)', { exact: true }).selectOption('0');
+  expect(await tensorValues(lab, 'X')).toEqual([2, 1, 1, 0]);
+  await expect(await metric(lab, 'x100')).toHaveText('1');
+  await lab.getByLabel('E row 2 (sun), feature 0', { exact: true }).fill('4.01');
+  await expect(lab.getByRole('alert')).toContainText('finite number'); await expect(output(lab, 'B')).toHaveCount(0);
+  await lab.getByRole('button', { name: 'Reset example', exact: true }).click();
+  await expect(lab.getByRole('alert')).toHaveCount(0); await expect(output(lab, 'lookupCount')).toHaveText('3');
+  await expect(lab.locator('#IV-16-e20')).toHaveValue('1'); await expect(lab.locator('#IV-16-B')).toHaveValue('1'); await expect(lab.locator('#IV-16-T')).toHaveValue('3');
+  await expect(lab.locator('#IV-16-i10')).toHaveValue('1'); await clearedGrades(lab); await uniqueOutputSelectors(lab);
+});

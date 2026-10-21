@@ -1,0 +1,131 @@
+---
+chapterId: IV-17
+title: "Embedding Geometry and Similarity"
+description: "Drag two actual feature vectors and distinguish dot product, distance and robust direction cosine, including the zero-vector boundary."
+prerequisites: [IV-16, II.4, III-18]
+---
+
+import IV17Lab from '../IV17Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p03/iv17.py?raw';
+import helpers from '../../../../code/python/p03/embedding_reference.py?raw';
+
+Two embedding rows are collections of numbers. Before calling them “similar,” we need to say which comparison we mean. Two arrows can point in the same direction yet end far apart; another pair can have a large dot product partly because one arrow is long. A numerical score answers a particular geometric question, not every possible question about the represented objects.
+
+The lookup mechanism comes from <PrerequisiteLink id="IV-16" />. Review the dot product in <PrerequisiteLink id="II.4" /> and the geometric viewpoint in <PrerequisiteLink id="III-18" /> when useful. Here two dimensions let us draw every coordinate instead of hiding the calculation inside a large vector.
+
+## Move the actual inputs
+
+<IV17Lab client:load />
+
+A vector is an ordered set of coordinates. A is the first vector, with coordinates `[a0,a1]`; B is the second, `[b0,b1]`. Coordinate 0 is horizontal and coordinate 1 is vertical. Each arrow starts at the origin, `[0,0]`, so its endpoint identifies its coordinates. The dotted component lines show projections onto the fixed coordinate axes.
+
+Drag an endpoint, or use the four labelled number inputs with a keyboard. Both methods edit the same four model fields. A drag changes its two coordinates together in one input patch, recomputes every score and starts a fresh trace. Editing also clears exercise grading. Dragging beyond the visible square bounds the pointer's requested coordinates to `[−4,4]`; numeric inputs report invalid out-of-range values instead of quietly changing them.
+
+Reset starts at A=`[1,0]`, B=`[1,1]`. First move B vertically while keeping its horizontal coordinate 1. Watch dot, distance and cosine separately. Then reset and double A's horizontal coordinate to 2. Predict which scores change before reading the result. The plane, coordinate table and score text all consume the same numerical result, so a picture is never substituted for a calculation.
+
+## Three quantities, three questions
+
+The **dot product** adds products of matching coordinates:
+
+$$
+s=A\cdot B=a_0b_0+a_1b_1.
+$$
+
+Here s is a signed scalar score, a single number. At the default,
+
+$$
+s=(1)(1)+(0)(1)=1+0=1.
+$$
+
+The matching-feature products are the trace's `product0` and `product1`. If coordinates share units, the dot product has squared units; in this toy example the coordinates are dimensionless. A large positive dot product can reflect aligned directions, large lengths or both.
+
+The **Euclidean norm** is a vector's length from the origin. We write double bars for it:
+
+$$
+\|A\|=\sqrt{a_0^2+a_1^2},\qquad
+\|B\|=\sqrt{b_0^2+b_1^2}.
+$$
+
+The default lengths are $\sqrt{1^2+0^2}=1$ and $\sqrt{1^2+1^2}=\sqrt2$. Length cannot be negative. It is zero exactly for the zero vector in this two-coordinate finite input model.
+
+The **Euclidean distance** asks how far apart the endpoints are. Subtract corresponding coordinates and take the length:
+
+$$
+d(A,B)=\|A-B\|
+=\sqrt{(a_0-b_0)^2+(a_1-b_1)^2}.
+$$
+
+At the default, A−B=`[0,−1]`, so distance is $\sqrt{0^2+(-1)^2}=1$. This is not B's length $\sqrt2$: length compares an endpoint with the origin, while distance compares the two endpoints. The trace records both differences explicitly.
+
+## Remove length to compare directions
+
+A **unit vector** has length 1. For a nonzero A, division by its length gives unit direction $\widehat A=A/\|A\|$. The hat means normalized direction. Likewise $\widehat B=B/\|B\|$. Their dot product is **cosine similarity**:
+
+$$
+c=\widehat A\cdot\widehat B
+=\frac{A\cdot B}{\|A\|\|B\|}.
+$$
+
+The second expression is an identity in real arithmetic for nonzero vectors. The implementation uses scaled component normalization, explained below, rather than literally dividing the stored dot by a product of stored raw lengths. Both represent the same ideal geometric quantity but can behave differently in floating-point arithmetic.
+
+At the default, $\widehat A=[1,0]$ and $\widehat B=[1/\sqrt2,1/\sqrt2]$. Therefore
+
+$$
+c=(1)(1/\sqrt2)+(0)(1/\sqrt2)=1/\sqrt2.
+$$
+
+In ideal real geometry, cosine is 1 for matching directions, 0 for orthogonal nonzero directions and −1 for opposite directions. **Orthogonal** means perpendicular: their direction dot product is zero. No angle-in-degrees calculation is needed to make these comparisons. The page neither calls an inverse cosine function nor hides rounding with clipping.
+
+To compare examples by hand, keep A=`[1,0]`. With B=`[2,0]`, dot is 2, distance is 1 and cosine is 1. With B=`[0,1]`, dot is 0, distance is $\sqrt2$ and cosine is 0. With B=`[−1,0]`, dot is −1, distance is 2 and cosine is −1. Each example answers all three questions rather than collapsing them into one “similarity” label.
+
+## Why scale matters to one score but not another
+
+Let k be a positive real scale factor. Multiplying A by k gives
+
+$$
+(kA)\cdot B=k(A\cdot B),\qquad \|kA\|=k\|A\|.
+$$
+
+The factor k cancels in the real cosine formula. It does not cancel in raw dot, and it does not generally cancel in distance. For A=`[2,0]` and the original B=`[1,1]`, dot becomes 2, cosine stays $1/\sqrt2$, and distance becomes $\sqrt{1^2+(-1)^2}=\sqrt2$.
+
+A negative scale factor reverses direction, so the cosine sign reverses too. Scaling by zero destroys direction entirely. “Cosine ignores length” therefore requires the qualification **nonzero positive scaling** when claiming the direction is unchanged.
+
+The related real identity
+
+$$
+\|A-B\|^2=\|A\|^2+\|B\|^2-2(A\cdot B)
+$$
+
+follows by expanding both coordinate squares: $(a_0-b_0)^2$ and $(a_1-b_1)^2$. If both vectors are unit length, it becomes $d^2=2-2c$. On unit vectors a larger cosine corresponds to a smaller distance. On arbitrary vectors their lengths also participate, so rankings by dot, cosine and distance need not agree. The page evaluates distance directly from differences; it does not subtract nearly equal norm squares to recover it.
+
+## Coordinates depend on the chosen axes
+
+A coordinate is a projection onto a selected basis axis. Rotate both default vectors by a quarter turn: A=`[1,0]` becomes `[0,1]`, while B=`[1,1]` becomes `[−1,1]`. Dot remains 1, lengths remain 1 and $\sqrt2$, and distance remains 1. The coordinate projections visibly change.
+
+This is a **common rotation** of both vectors, not a rotation of just one. In real Euclidean geometry it preserves dot and distance because it preserves lengths and relative directions. Finite arithmetic can introduce rounding for more general rotations. We use this exact quarter-turn example so you can inspect the changed coordinates with ordinary integer arithmetic.
+
+A particular embedding coordinate is consequently not an axis-independent meaning label. Even if a learned system used these vectors, an equivalent choice of basis could change individual coordinates while preserving these geometric relationships. A small two-dimensional drawing is useful for learning operations; it does not prove a linguistic explanation.
+
+## Zero and very small vectors deserve explicit treatment
+
+Set A=`[0,0]`. Its dot with B is zero and its distance from B is B's length. But its unit direction would require division by zero. Cosine is therefore **unavailable**, rather than a numerical zero that could be mistaken for a perpendicular direction. The result keeps `cosineAvailable=0` and omits the `cosine` field. The trace and visible status state the reason while preserving the defined dot and distance.
+
+All inputs are finite binary64 numbers between −4 and 4. Binary64 is the stored number format, with finite precision and a smallest positive **subnormal** value. Subnormal numbers are exceptionally small values with reduced relative precision. Squaring such coordinates can underflow to zero; **underflow** means a nonzero real result is too small for the stored representation. Thus raw dot can be zero for tiny aligned vectors even when their direction cosine is near 1.
+
+The program uses `hypot`, a length operation that avoids naively squaring tiny or large inputs. Even so, a raw length in the subnormal range can round substantially. If both coordinates are the smallest positive representable number, the real length is that number times $\sqrt2$, but the stored length may round back to that same smallest number. Dividing directly by that rounded length would give direction components `[1,1]`, whose squared length is 2.
+
+Instead, for each nonzero vector choose $m=\max(|a_0|,|a_1|)$, where vertical bars mean absolute value. Form $v=A/m$, compute $q=\operatorname{hypot}(v_0,v_1)$, then set $\widehat A=v/q$. The largest scaled coordinate has magnitude 1, so this normalization avoids the raw tiny-length problem. Apply the same procedure to B, then multiply unit components and add. The trace exposes each scale, scaled coordinate and scaled norm. Raw dot and raw lengths remain their actual binary64 values; they are not retroactively replaced to force an identity.
+
+## Read the implementation and check your interpretation
+
+The Python source uses the same explicit products, differences and scaled unit-direction order. It provides no semantic labels and no hidden angle calculation. The four required state fields reject missing, extra and nonfinite values.
+
+<PythonSource source={python} />
+
+<PythonSource source={helpers} />
+
+Keep both files together. The CLI accepts defaults with no argument, a complete replacement JSON object, or `-` for standard input. These sources have been authored without execution under the runtime hold; numerical agreement and actual drag behavior await owner validation.
+
+The five graded lab questions distinguish direction, a current dot product, default distance, scaling and zero-vector unavailability. Keep those distinctions when using a geometric score elsewhere: specify the comparison, inspect lengths when relevant, and treat coordinates as basis-dependent features. Next, <PrerequisiteLink id="IV-18" /> introduces a task and a loss so embedding coordinates can actually learn rather than simply being moved by hand.
