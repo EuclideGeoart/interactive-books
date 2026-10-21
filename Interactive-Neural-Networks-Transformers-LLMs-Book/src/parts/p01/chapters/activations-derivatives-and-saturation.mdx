@@ -1,0 +1,156 @@
+---
+chapterId: IV-03
+title: "Activations, Derivatives and Saturation"
+description: "Compare ReLU, stable sigmoid and tanh values and slopes, including the ReLU kink and floating-point saturation."
+prerequisites: [IV-02, III.6, III-40]
+---
+
+import IV03Lab from '../IV03Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p01/iv03.py?raw';
+import helpers from '../../../../code/python/p01/reference.py?raw';
+
+A weighted sum can be positive, negative or enormous. What should the next layer receive? An activation function transforms that sum, and its local slope tells us how much a small change can travel through the transformation.
+
+We will give three activations exactly the same input and compare both their outputs and slopes. The initial input is zero, where their behavior differs especially clearly. These are evaluations of functions, not a training run.
+
+<IV03Lab client:load />
+
+Try negative two, zero and positive two before exploring the tails at negative forty and positive forty. The table uses the same preactivation for every function. Select the sigmoid step to inspect its exponential argument and denominator rather than treating the final decimal as an unexplained library answer.
+
+## From a weighted sum to an activation
+
+A **preactivation**, written $z$, is the value before an activation function. In the previous chapter it was a weighted sum plus bias. Here we edit $z$ directly so that changes in the activation are not mixed with changes in weights or input shape. An **activation** is the resulting value $a=f(z)$.
+
+A **local slope**, or derivative $f'(z)$, measures the nearby output change per unit input change. It is not the output itself. If an input perturbation is small enough and the function is differentiable there, an approximate relation is $\Delta a\approx f'(z)\Delta z$. This is a local statement: doubling a large input change need not double the activation's change.
+
+Every entry here is scalar. The comparison tensor has three activation rows, in order ReLU, sigmoid and tanh, and two quantity columns: output and selected or computed slope. Those rows are different functions, not different samples in a batch. Distinguishing those meanings matters even though the storage mechanism is the same tensor record.
+
+If all layers only applied affine transformations, composing them would still produce an affine transformation. A nonlinear activation can make the relationship between inputs and outputs more expressive. It does not independently choose useful parameters or guarantee that an optimization procedure will succeed.
+
+## ReLU: two simple branches and a real kink
+
+The rectified linear unit, **ReLU**, is defined by
+
+$$
+f(z)=\max(0,z).
+$$
+
+For $z=-2$, the output is zero. For $z=2$, the output is two. On the strictly negative branch, changing $z$ slightly still gives zero, so the derivative is zero. On the strictly positive branch, the output equals its input, so the derivative is one.
+
+At exactly zero, the forward value remains perfectly well defined: $f(0)=0$. The derivative is another question. Approaching zero from the left gives slope zero; approaching from the right gives slope one. Since those disagree, there is no unique derivative at the kink.
+
+Our backward convention selects **subgradient zero** at that point. The table labels it explicitly, rather than claiming ReLU has a true derivative of zero everywhere that its output is zero. A central difference straddling the kink can average the two sides, but it cannot create differentiability. Later numerical gradient checks must exclude perturbations that cross this boundary.
+
+An inactive ReLU is also not necessarily permanently inactive. Another input or another parameter state can place the preactivation on the positive branch. The zero local slope describes the current negative region, not an irreversible property of a neuron.
+
+## Sigmoid: a bounded output and stable evaluation
+
+The **sigmoid** function maps real numbers into the interval between zero and one:
+
+$$
+s(z)=\frac{1}{1+\exp(-z)}.
+$$
+
+Here $\exp(t)=e^t$ is the exponential function. Its positive outputs grow rapidly when $t$ grows. Directly evaluating $\exp(-z)$ for an extremely negative $z$ can therefore be numerically awkward. An equivalent negative-input formula avoids that problem:
+
+$$
+s(z)=\frac{\exp(z)}{1+\exp(z)}\quad\text{when }z<0.
+$$
+
+The implementation chooses the first expression for nonnegative inputs and the second for negative inputs. In either case the exponential argument is nonpositive. The trace exposes `sigmoidArgument`, `sigmoidExp` and `sigmoidDenominator`, so you can inspect the actual stable evaluation. Equivalent mathematics does not require identical intermediate magnitudes.
+
+The local sigmoid derivative is
+
+$$
+s'(z)=s(z)\bigl(1-s(z)\bigr).
+$$
+
+At the origin, $\exp(0)=1$, giving $s(0)=1/(1+1)=1/2$. Its slope is $(1/2)(1-1/2)=1/4$. A value of one half and a slope of one quarter describe different properties of the same function at the same point.
+
+As the output approaches either endpoint, one of the two derivative factors becomes small. The resulting small slope is called **saturation**: nearby input changes make relatively little difference to the output. A sigmoid-like output is sometimes used as a probability, but interpreting it that way requires a declared task and objective; a bounded number alone is not evidence of calibrated prediction.
+
+## Tanh: centered outputs
+
+The **hyperbolic tangent**, written $\tanh$, maps real inputs between negative one and positive one. One mathematical identity is
+
+$$
+\tanh(z)=\frac{\exp(z)-\exp(-z)}{\exp(z)+\exp(-z)}.
+$$
+
+The code uses the platform's native tanh evaluation rather than rebuilding that ratio. Native implementations can handle rounding and cancellation more carefully than a naive literal expression. The identity explains the function, while the stored result remains a binary64 approximation.
+
+Its derivative can be written using its own output:
+
+$$
+\frac{d}{dz}\tanh(z)=1-\tanh^2(z).
+$$
+
+At zero, the numerator in the identity is $1-1=0$ and the denominator is $1+1=2$. Therefore $\tanh(0)=0$, and its derivative is $1-0^2=1$. The complete default comparison is now explicit:
+
+| Function | Output at zero | Local backward slope shown |
+| --- | --- | --- |
+| ReLU | $0$ | selected $0$, true derivative undefined |
+| Sigmoid | $1/2$ | $1/4$ |
+| Tanh | $0$ | $1$ |
+
+Tanh is centered around zero, unlike sigmoid. This can change how numerical signals enter another layer, but it is not a universal guarantee of easier learning. Its tails also saturate.
+
+<details>
+<summary>Why these slopes work</summary>
+
+For sigmoid, write $s=(1+e^{-z})^{-1}$. The exponential's derivative is $d(e^{-z})/dz=-e^{-z}$. Applying the power rule to the reciprocal and then the chain rule gives
+
+$$
+s'=-(1+e^{-z})^{-2}(-e^{-z})
+=\frac{e^{-z}}{(1+e^{-z})^2}.
+$$
+
+Now split the fraction into two factors. The first is $s$, and the second equals $1-s$:
+
+$$
+\frac1{1+e^{-z}}\cdot\frac{e^{-z}}{1+e^{-z}}
+=s\left(1-\frac1{1+e^{-z}}\right)=s(1-s).
+$$
+
+For tanh, let $u=e^z$ and $v=e^{-z}$, so $u'=u$ and $v'=-v$. A prime denotes a derivative with respect to $z$. Write the output as $t=(u-v)/(u+v)$. The numerator derivative is $u+v$, and the denominator derivative is $u-v$. The quotient rule therefore gives
+
+$$
+t'=\frac{(u+v)(u+v)-(u-v)(u-v)}{(u+v)^2}
+=\frac{(u+v)^2-(u-v)^2}{(u+v)^2}
+=1-\left(\frac{u-v}{u+v}\right)^2=1-t^2.
+$$
+
+The denominator is positive because exponentials are positive. These are real-arithmetic identities. The code substitutes stored sigmoid/tanh outputs into the final expressions, so the floating-point caveats below still apply.
+
+</details>
+
+## Stored endpoints are not analytic endpoints
+
+Binary64 arithmetic has finite precision. A sufficiently positive sigmoid input can produce a stored output exactly equal to one, because the tiny difference from one is no longer representable at that scale. Computing $s(1-s)$ from that stored value gives zero. Similarly, native tanh can round a finite tail to positive or negative one, making the computed $1-t^2$ zero.
+
+Mathematically, sigmoid and tanh have positive derivatives at every finite real input. The displayed zero in these cases is a numerical saturation result, not a newly discovered exact flat interval. ReLU's negative branch is different: it really is constant there and has an exactly zero derivative away from the kink.
+
+At our bounded range $[-40,40]$, the sigmoid exponential tail is still representable; endpoint rounding is the important limitation. The negative sigmoid branch may preserve a tiny positive value even when the positive branch has rounded to one. Do not infer an exact numerical symmetry merely from the analytic identity $s(-z)=1-s(z)$.
+
+When slopes multiply along a longer chain, several small factors can greatly shrink a propagated sensitivity. This helps motivate later backpropagation chapters. The current comparison does not execute that chain or show a training curve; it isolates the local ingredients you will need.
+
+## Connect the source to the table
+
+The Python reference uses an explicit stable sigmoid branch, native NumPy tanh, and the same slope formulas. Each product, subtraction and denominator is finite-checked before reuse. The ReLU zero convention appears directly in source.
+
+<PythonSource source={python} />
+
+<details><summary>Read the validation and JSON helpers</summary><PythonSource source={helpers} /></details>
+
+Different JavaScript and NumPy implementations of transcendental functions may differ in low floating-point bits. Later parity validation needs justified tolerances, not a claim that every decimal representation must be identical. The exact origin values above remain independent hand-derived expectations. No reference or gradient check has been executed under the active resource hold.
+
+Use the lab questions to identify what a slope means, calculate ReLU's output and sigmoid's derivative, predict tail behavior, and reject a false derivative claim at the kink. For background, revisit <PrerequisiteLink id="III.6">the chain rule</PrerequisiteLink> and <PrerequisiteLink id="III-40">the artificial neuron</PrerequisiteLink>.
+
+- Activation outputs and derivatives answer different questions.
+- ReLU has two smooth branches and no unique derivative at zero.
+- Stable sigmoid evaluation avoids unnecessarily large exponential intermediates.
+- Floating-point endpoint saturation must be distinguished from analytic behavior.
+
+Next, we combine two hidden activations with an output layer and trace a complete multilayer forward pass, keeping every parameter and tensor shape visible.

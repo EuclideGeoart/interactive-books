@@ -16,3 +16,12 @@ test('installed edition reloads its reference offline',async({page,context})=>{
   await context.setOffline(true);await page.reload();
   await expect(page.locator('[data-output="loss"]')).toHaveText('1.53125');
 });
+
+test('prose prerequisites honor external book bases independently of the own base',async({page})=>{
+  await page.goto('chapters/one-training-step-hand-derived-backpropagation/');
+  const mathBase=process.env.PUBLIC_BOOK_II_BASE || 'https://interactive-math-foundations.pages.dev/';
+  const mlBase=process.env.PUBLIC_BOOK_III_BASE || 'https://interactive-machine-learning.pages.dev/';
+  const url=(base:string,slug:string)=>new URL(`chapters/${slug}/`,base.endsWith('/')?base:base+'/').href;
+  await expect(page.getByRole('link',{name:'matrix–vector multiplication',exact:true})).toHaveAttribute('href',url(mathBase,'matrix-vector'));
+  await expect(page.getByRole('link',{name:'composition and learned representations',exact:true})).toHaveAttribute('href',url(mlBase,'composition-learned-representations'));
+});

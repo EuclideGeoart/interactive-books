@@ -1,0 +1,46 @@
+import { test,expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { resolve,relative,sep,dirname } from 'node:path';
+import plan from '../../../src/curriculum/plan.json';
+
+// Whole-book campaign source. Run only after all 66 source chapters exist and
+// the owner has explicit machine-use clearance. M1-only runs select its files.
+for(const chapter of plan.chapters){
+  test(`${chapter.id}: real lesson, five graded exercises and exact Python display`,async({page,baseURL})=>{
+    if(!baseURL)throw new Error('Configure the owner-reviewed root/subpath BOOK_TEST_URL.');
+    const expectedOrigin=new URL(baseURL).origin;
+    const externalRequests:string[]=[];
+    page.on('request',request=>{const url=new URL(request.url());if(['http:','https:'].includes(url.protocol)&&url.origin!==expectedOrigin)externalRequests.push(url.href);});
+    const response=await page.goto(`chapters/${chapter.slug}/`);
+    expect(response?.status()).toBe(200);
+    await expect(page.getByRole('heading',{level:1})).toHaveText(chapter.title);
+    const lab=page.locator(`[data-lesson="${chapter.id}"]`);
+    await expect(lab).toHaveCount(1);await expect(lab).toBeVisible();
+    const questions=lab.getByRole('region',{name:'Five graded exercises',exact:true}).getByRole('group');await expect(questions).toHaveCount(5);
+    for(let i=0;i<5;i++){
+      const question=questions.nth(i);await question.getByRole('radio').first().check();
+      const feedback=question.getByRole('status');await expect(feedback).toBeVisible();
+      expect((await feedback.innerText()).trim().length).toBeGreaterThan(25);
+    }
+    const sourcePath=resolve(`src/parts/${chapter.part}/chapters/${chapter.slug}.mdx`);
+    const mdx=await readFile(sourcePath,'utf8');
+    const pythonImports=[...mdx.matchAll(/import\s+\w+\s+from\s+['"]([^'"]+\.py)\?raw['"]/g)];
+    expect(pythonImports.length,'Every lesson displays its actual executable Python source').toBeGreaterThan(0);
+    for(let i=0;i<pythonImports.length;i++){
+      const pythonPath=resolve(dirname(sourcePath),pythonImports[i][1]);
+      const pythonRoot=resolve(`code/python/${chapter.part}`);
+      const owned=relative(pythonRoot,pythonPath);
+      expect(owned=== '..' || owned.startsWith('..'+sep) || owned.startsWith(sep),'Python source must belong to this Part').toBe(false);
+      const block=page.locator('details.python-source').nth(i);
+      // Helper modules may sit in another disclosure; exact DOM source parity
+      // is independent of the separately reviewed disclosure accessibility.
+      if(await block.locator('summary').isVisible())await block.locator('summary').click();
+      expect(await block.locator('pre code').textContent()).toBe(await readFile(pythonPath,'utf8'));
+    }
+    const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+1);
+    expect(overflow,'Wide matrices and equations need their own scroll container').toBe(false);
+    // Core pages must not fetch external models, APIs, fonts or executable code.
+    // External prerequisite hyperlinks are allowed; this test does not follow them.
+    expect(externalRequests).toEqual([]);
+  });
+}

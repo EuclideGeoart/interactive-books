@@ -1,0 +1,12 @@
+{
+  "chapterId":"IV-03","status":"HAND_AUTHORED_NOT_EXECUTED","source":"documentation/parts/p01/MATH_REVIEW.md",
+  "defaultState":{"z":0},"absoluteTolerance":2e-15,
+  "cases":[
+    {"id":"kink","patch":{},"expected":{"relu":"0","reluSlope":"0","sigmoid":"1/2","sigmoidSlope":"1/4","tanh":"0","tanhSlope":"1"}},
+    {"id":"positive-log-three","patch":{"z":1.0986122886681098},"idealInput":"ln(3), approximated as a binary64 control","expected":{"relu":"1.0986122886681098","reluSlope":"1","sigmoid":"3/4","sigmoidSlope":"3/16","tanh":"4/5","tanhSlope":"9/25"}},
+    {"id":"negative-log-three","patch":{"z":-1.0986122886681098},"idealInput":"-ln(3), approximated as a binary64 control","expected":{"relu":"0","reluSlope":"0","sigmoid":"1/4","sigmoidSlope":"3/16","tanh":"-4/5","tanhSlope":"9/25"}},
+    {"id":"positive-tail","patch":{"z":40},"expected":{"relu":"40","reluSlope":"1","sigmoid":"1","sigmoidSlope":"0","tanh":"1","tanhSlope":"0"},"analyticSlopesStrictlyPositive":true},
+    {"id":"negative-tail","patch":{"z":-40},"expected":{"relu":"0","reluSlope":"0","tanh":"-1","tanhSlope":"0"},"smallPositiveSigmoid":true,"analyticSlopesStrictlyPositive":true}
+  ],
+  "badPatches":[{"z":41},{"z":-41},{"z":1e308}]
+}

@@ -1,0 +1,190 @@
+---
+chapterId: IV-05
+title: "Losses, Targets and Reduction Rules"
+description: "Compute squared error, stable binary cross-entropy and multiclass NLL sample by sample, then explicitly choose mean or sum."
+prerequisites: [IV-04, III-16, VII.4]
+---
+
+import IV05Lab from '../IV05Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p01/iv05.py?raw';
+import helpers from '../../../../code/python/p01/reference.py?raw';
+
+A prediction has no built-in notion of success. Predicting a real measurement, choosing between two outcomes and choosing among three categories require different comparisons. A loss makes that comparison numerical, but only after we specify what the target means.
+
+The interaction keeps two samples throughout. Start with exact fractional squared errors, then switch to binary or multiclass classification. Finally choose whether to sum the two sample losses or take their mean. These choices change actual arithmetic rather than merely relabeling a chart.
+
+<IV05Lab client:load />
+
+Only the selected family's scores enter its loss. Squared error uses `p0,p1`; binary cross-entropy uses `z0,z1`; multiclass uses the three `a` controls and integer class selections. The other controls remain visible for comparison and are still checked for valid finite values. There is no optimizer or generated training curve in this chapter.
+
+## A target number needs a task
+
+For a real-valued prediction, a target such as one half is a desired numerical output. For the binary task here, a target is exactly zero or one, identifying which of two outcomes occurred. For multiclass classification, a target is an integer **class ID**: zero, one or two selects one entry from a three-class row.
+
+These interpretations are not interchangeable. A class ID of two is an index, not a request for a prediction twice as large as class one. Similarly, this binary lesson deliberately rejects a target of one half rather than silently introducing a soft-label objective that has not been specified. The same one half remains a valid real target for squared error.
+
+A **logit** is an unrestricted real score used before probability normalization. It is not itself a probability: it can be negative or greater than one. A **probability** lies between zero and one; a multiclass probability row sums to one. Loss calculations must know whether their inputs are real predictions, logits or already normalized probabilities.
+
+Our sample axis always has length two. Regression predictions and binary logits have shape $[2,1]$. Multiclass scores have shape $[2,3]$, with axes `sample,class_score`. Targets and unreduced sample losses each have shape $[2,1]$. A change in task does not add a hidden average over the class axis.
+
+## Half-squared error, one sample at a time
+
+For sample $i$, with prediction $p_i$ and real target $y_i$, define
+
+$$
+\ell_i=\frac{(p_i-y_i)^2}{2}.
+$$
+
+The lower-case $\ell_i$ denotes one sample's loss. We reserve the selected objective for the later reduction. At the defaults $p_0=1/4,y_0=0,p_1=-3/4,y_1=1$, the signed errors are
+
+$$
+e_0=\frac14-0=\frac14,\qquad
+e_1=-\frac34-1=-\frac74.
+$$
+
+Squaring and halving separately gives
+
+$$
+\ell_0=\frac{(1/4)^2}{2}=\frac1{32},\qquad
+\ell_1=\frac{(-7/4)^2}{2}=\frac{49}{32}.
+$$
+
+This calculation does not treat the negative prediction as an invalid probability. It is a real output in a real-valued task. The square removes the error's sign, while the magnitude determines the penalty. The factor one half is the same derivative-simplifying convention used in the first chapter.
+
+An overall total is not needed to understand either sample. The trace therefore records each error and squared error before combining the losses. If a final number seems wrong, first check whether one sample's target was misinterpreted or the reduction was changed.
+
+## Sum and mean are different objectives
+
+A **reduction** combines per-sample losses into one scalar. The sum and sample mean here are
+
+$$
+L_{\mathrm{sum}}=\ell_0+\ell_1=\frac{50}{32}=\frac{25}{16},
+\qquad
+L_{\mathrm{mean}}=\frac{L_{\mathrm{sum}}}{2}=\frac{25}{32}.
+$$
+
+The default objective is the mean. Switching to sum changes the selected objective to $25/16$ while leaving both sample losses unchanged. The number two in the denominator counts samples. It does not count output features or classes.
+
+This scale choice matters for optimization: summing gradients from two samples and averaging them differ by a factor of two. Later, a learning rate that worked with one convention cannot be assumed equivalent under the other. Here we show the arithmetic rather than claiming a training effect, since no gradient step is performed.
+
+A smaller reported number after changing reduction is not evidence that predictions improved. Nor are loss magnitudes from different tasks automatically comparable. A squared measurement error and a logarithmic classification penalty answer different questions and may have different units or scales.
+
+## Binary cross-entropy from logits
+
+For binary classification, let $z_i$ be a logit and $q_i=1/(1+\exp(-z_i))$ its probability for outcome one. The **binary cross-entropy**, or BCE, can be described mathematically as
+
+$$
+\ell_i=-y_i\log q_i-(1-y_i)\log(1-q_i).
+$$
+
+The logarithm here is natural logarithm, written $\log$ or $\ln$. The negative log probability penalizes assigning low probability to the observed outcome. A correct high-confidence prediction receives a small penalty; a confidently wrong prediction receives a large one.
+
+Directly evaluating that expression from rounded probabilities can fail when $q_i$ rounds to zero or one. The reference instead uses the stable logit formula
+
+$$
+\ell_i=\max(z_i,0)-z_i y_i+\log\bigl(1+\exp(-|z_i|)\bigr).
+$$
+
+The exponential argument is nonpositive. The code evaluates the final logarithmic correction with `log1p`, a numerical function designed to retain accuracy for $\log(1+t)$ when $t$ is small. The trace shows the maximum term, target product, linear difference, exponential and correction before their final sum.
+
+At either default binary logit $z_i=0$, the maximum and product terms are zero. The exponential is one, so each sample loss is $\log(2)$, for either binary target. The sum is $2\log(2)$ and the mean is $\log(2)$. These are exact symbolic expectations, not stored decimal measurements.
+
+<details>
+<summary>Why the stable binary formula is the same loss</summary>
+
+Write $q=e^z/(1+e^z)$ for the probability of outcome one. If $y=0$, the loss is $-\log(1-q)=\log(1+e^z)$. If $y=1$, it is $-\log q=\log(1+e^z)-z$. Combining these two binary cases gives
+
+$$
+\ell=\log(1+e^z)-yz.
+$$
+
+For $z\geq0$, factor $e^z$ out of the logarithm's argument:
+
+$$
+\log(1+e^z)=\log\bigl(e^z(1+e^{-z})\bigr)
+=z+\log(1+e^{-z}).
+$$
+
+For $z<0$, keep $\log(1+e^z)$ as it is, since its exponential argument is already negative. Both branches can be expressed together as
+
+$$
+\ell=\max(z,0)-yz+\log(1+e^{-|z|}).
+$$
+
+`log1p` evaluates the final $\log(1+t)$ without first rounding the addition $1+t$. We changed the evaluation strategy, not the binary objective or target meaning.
+
+</details>
+
+Try $z=1000$ with target zero. The stable expression has linear term one thousand and a tiny correction, so the penalty is large and finite. With target one, its linear terms cancel and only the tiny correction remains. That correction can underflow to stored zero. The true analytic loss at a finite logit is still positive; a computed zero here is not proof of perfect certainty.
+
+## Multiclass negative log-likelihood
+
+For three classes, each sample supplies a row of logits. The authored first row is $[a_0,a_1,a_2]$ and the second is $[a_2,a_1,a_0]$. This reversal makes the samples related but distinct when logits differ. `class0` and `class1` independently select their target classes.
+
+The **negative log-likelihood**, or NLL, of target class $c$ is computed as
+
+$$
+\ell=\operatorname{logsumexp}(a)-a_c.
+$$
+
+The target logit $a_c$ is the entry selected by the integer class ID. To evaluate the normalizer stably, find $m=\max_j a_j$, shift each logit and sum the exponentials:
+
+$$
+D=\sum_j\exp(a_j-m),\qquad
+\operatorname{logsumexp}(a)=m+\log D.
+$$
+
+At three zero logits, $m=0$, all shifted logits are zero, and all three exponential terms are one. Thus $D=3$, the normalizer is $\log3$, and either target class has loss $\log3$. The mean across the two default samples is also $\log3$; the sum is $2\log3$.
+
+The trace exposes every shifted term and partial denominator sum. The final normalizer uses those same recorded maximum and logarithmic denominator values. Probabilities are available for interpretation as $\exp(a_j-m)/D$, but the loss does not take their logarithms.
+
+<details>
+<summary>Why NLL becomes logsumexp minus the target logit</summary>
+
+For target class $c$, softmax assigns $P(c)=e^{a_c}/\sum_j e^{a_j}$. Taking negative natural logarithm and using the log quotient rule gives
+
+$$
+-\log P(c)=-\log e^{a_c}+\log\sum_j e^{a_j}
+=\log\sum_j e^{a_j}-a_c.
+$$
+
+To evaluate the sum safely, factor out $e^m$, where $m$ is the largest logit:
+
+$$
+\sum_j e^{a_j}=e^m\sum_j e^{a_j-m}=e^mD,
+\qquad
+\log\sum_j e^{a_j}=m+\log D.
+$$
+
+Every shifted argument is nonpositive and at least one is zero. Thus $D$ includes a term equal to one and is never a zero denominator. This algebra explains both the stable normalization and why no logarithm of a stored probability is needed.
+
+</details>
+
+## Why probabilities are an unsafe intermediate for NLL
+
+Set the first row to $[-1000,1000,0]$ and choose target class zero. After shifting by one thousand, the exponential arguments are $[-2000,0,-1000]$. Some stored terms can underflow to zero. Taking the logarithm of the target's stored zero probability would produce an infinite result, even though the original logit-based loss is finite, approximately two thousand.
+
+The stable formula preserves the useful logit difference instead. Numerical underflow in a probability display is therefore not permission to replace the loss by infinity or invent a positive floor. Adding the same constant to all logits leaves their relative probabilities and exact NLL unchanged, another useful identity to inspect within the input bounds.
+
+All logits are bounded in magnitude by one thousand. Real predictions and real targets are bounded by one hundred. Modes, reductions and class IDs are validated as integral choices, with binary labels additionally checked when BCE is selected. Invalid values yield an unavailable result rather than silent clipping, class rounding or a different objective.
+
+## Read the source, then interpret the questions
+
+The reference computes sample losses first and reduction last. It uses explicit NumPy scalar operations, including the stable binary correction and the class-index-ordered multiclass sum. The sibling helper supplies validation, JSON and records rather than hiding a loss engine.
+
+<PythonSource source={python} />
+
+<details><summary>Read the validation and JSON helpers</summary><PythonSource source={helpers} /></details>
+
+The default and complete-state JSON entry points are authored for later owner comparison. Transcendental functions require justified floating-point tolerances; no numerical or browser validation is claimed here. The five questions address target meaning, a current sample loss, the sample mean, reduction changes and the underflow counterexample.
+
+For earlier context, use <PrerequisiteLink id="III-16">multiclass classification and softmax regression</PrerequisiteLink> and <PrerequisiteLink id="VII.4">cross-entropy and negative log-likelihood</PrerequisiteLink>. The preceding <PrerequisiteLink id="IV-04">MLP forward pass</PrerequisiteLink> supplied predictions but intentionally no objective.
+
+- Specify target meaning before choosing a loss.
+- Compute one loss per sample before declaring a sum or mean.
+- Use stable logit-based classification formulas rather than logs of rounded probabilities.
+- A changed reduction scale is not a learned improvement.
+
+Part II will connect these scalar objectives to computational graphs and local derivatives, then derive actual parameter updates through a multilayer network.

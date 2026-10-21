@@ -1,0 +1,23 @@
+import { expect,test } from '@playwright/test';
+import { fiveExercises,openLab,output,selectStep,spoken } from './support';
+test('IV-01 fixed target edit, explicit one update and reset use actual records',async({page})=>{
+  const lab=await openLab(page,'IV-01','from-fixed-neurons-to-learning');await fiveExercises(lab);
+  await expect(output(lab,'prediction')).toHaveText('2');await expect(output(lab,'loss')).toHaveText('4.5');
+  await lab.getByRole('spinbutton',{name:'Target y',exact:true}).fill('1');
+  await expect(output(lab,'prediction')).toHaveText('2');await expect(output(lab,'nextPrediction')).toHaveText('2');
+  await expect(output(lab,'loss')).toHaveText('0.5');
+  await lab.getByRole('button',{name:'Reset example',exact:true}).click();
+  await lab.getByRole('combobox',{name:/^Computation mode/}).selectOption('1');
+  await expect(output(lab,'nextPrediction')).toHaveText(String(31/8));await expect(output(lab,'nextLoss')).toHaveText(String(81/128));
+  await selectStep(lab,'Fresh prediction and loss');
+  await expect(spoken(lab)).toContainText(`nextLoss ${81/128}`);
+  await expect(lab.getByRole('spinbutton',{name:'Weight w',exact:true})).toHaveValue(String(7/4));
+  await expect(lab.getByRole('region',{name:'Five graded exercises',exact:true})).toHaveCount(0);
+  await lab.getByRole('button',{name:'Previous step',exact:true}).click();await lab.getByRole('button',{name:'Next step',exact:true}).click();
+  await expect(output(lab,'nextPrediction')).toHaveText(String(31/8));
+  await lab.getByRole('button',{name:'Return to starting inputs',exact:true}).click();
+  await lab.getByRole('spinbutton',{name:'Learning rate eta',exact:true}).fill('2');
+  await expect(output(lab,'nextLoss')).toHaveText(String(729/2));
+  await lab.getByRole('button',{name:'Reset example',exact:true}).click();
+  await expect(output(lab,'nextPrediction')).toHaveText('2');
+});

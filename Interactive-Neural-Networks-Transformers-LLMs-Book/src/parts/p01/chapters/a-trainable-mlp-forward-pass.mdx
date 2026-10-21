@@ -1,0 +1,151 @@
+---
+chapterId: IV-04
+title: "A Trainable MLP Forward Pass"
+description: "Evaluate two samples through an explicit two-neuron ReLU hidden layer and linear output without pretending the parameters were trained."
+prerequisites: [IV-02, IV-03, III-41]
+---
+
+import IV04Lab from '../IV04Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p01/iv04.py?raw';
+import helpers from '../../../../code/python/p01/reference.py?raw';
+
+One hidden unit gives one transformed feature. What changes when the hidden layer contains two units and the output combines them? We can answer without training anything: select every parameter explicitly, pass two small samples through the network, and inspect all intermediate values.
+
+This network is **trainable** because its weights and biases could be adjusted by an optimizer. The current lab performs a forward pass only. Its parameters are self-authored toy values, with no claim that they were fitted or that their predictions are useful.
+
+<IV04Lab client:load />
+
+Start with the displayed negative predictions. ReLU did run: it constrained the hidden activations, not the final linear output. Change one input and compare the two sample rows. Then change a shared weight and inspect why different samples need not respond equally.
+
+## What makes this a multilayer perceptron?
+
+A **multilayer perceptron**, or MLP, combines affine transformations and activation functions. Here the first layer reads two input features and produces two hidden preactivations. ReLU transforms each hidden value independently. A second affine layer combines the two hidden activations into one output.
+
+The word **hidden** identifies an intermediate representation rather than a secret calculation. Its values should be inspectable. We write the first-layer preactivation tensor as $Z_1$ and its activation tensor as $A_1$. The final prediction is $\hat y$. There is no target in this chapter, so there is no loss, gradient or optimizer step.
+
+The two original column samples are
+
+$$
+x_0=\begin{bmatrix}1\\2\end{bmatrix},\qquad
+x_1=\begin{bmatrix}-1\\1\end{bmatrix}.
+$$
+
+Each has shape $[2,1]$: two feature rows and one sample column. For batch evaluation we explicitly arrange them as $X=[[1,2],[-1,1]]$, with shape $[2,2]$ and axes `sample,input_feature`. Equal dimensions do not make the axes interchangeable.
+
+## Give every parameter an owner
+
+The hidden layer has column-convention weights and a bias column:
+
+$$
+W_{1,\mathrm{col}}=\begin{bmatrix}1&-1\\1/2&1\end{bmatrix},
+\qquad
+b_{\mathrm{hidden}}=\begin{bmatrix}0\\1/2\end{bmatrix}.
+$$
+
+Each weight row belongs to one hidden unit; its two columns specify how that unit reads the two input features. The four scalar controls `w11,w12,w21,w22` follow those row/column positions. Control names use familiar one-based matrix subscripts, while sample and unit indices in trace labels start at zero.
+
+The controls `b1` and `b2` are the two hidden-unit biases. They do not mean the bias of layer one and the bias of layer two. The inspector therefore names the whole vector `hidden_bias`. Its broadcast copy is `hidden_bias_batch`. The output bias is the separate control `c`, stored as tensor `output_bias`; its batch copy is `output_bias_batch`.
+
+Output weights are $W_{2,\mathrm{col}}=[[1,-2]]:[1,2]$, controlled by `v1,v2`, and $c=1/4$. There are four hidden weights, two hidden biases, two output weights and one output bias: nine parameters shared by both samples. The four input values are data, not extra trainable weights.
+
+## Orient and broadcast before multiplying
+
+For row samples, transpose the hidden weights:
+
+$$
+W_{1,\mathrm{row}}=W_{1,\mathrm{col}}^\mathsf T
+=\begin{bmatrix}1&1/2\\-1&1\end{bmatrix}.
+$$
+
+The first affine operation is
+
+$$
+Z_1=XW_{1,\mathrm{row}}+b_{\mathrm{hidden,batch}}.
+$$
+
+Both $XW_{1,\mathrm{row}}$ and the explicitly broadcast bias have shape $[2,2]$ with axes `sample,hidden_unit`. Broadcasting repeats the same hidden bias pair into each sample row; it does not invent four independent biases. The transpose and broadcast are their own named trace operations.
+
+After ReLU, $A_1$ retains shape $[2,2]$. The output weights transpose from $[1,2]$ into $[2,1]$. Multiplication $A_1W_{2,\mathrm{row}}$ therefore contracts the hidden-unit axis and produces shape $[2,1]$, one output per sample. Adding the repeated scalar bias $c$ is explicitly another sample-axis broadcast.
+
+All shapes in this lab are constructed from the declared scalar fields. It does not accept a second, hidden arbitrary-matrix input API. Array-valued or nonfinite scalar fields are invalid, and every tensor record verifies its actual dimensions and flat storage.
+
+## Evaluate the first sample by hand
+
+For $x_0=(1,2)$, hidden unit zero computes its products before adding its bias:
+
+$$
+z_{00}=(1)(1)+(2)(-1)+0=1-2=-1.
+$$
+
+Hidden unit one reads the same sample through a different weight row:
+
+$$
+z_{01}=(1)(1/2)+(2)(1)+1/2=1/2+2+1/2=3.
+$$
+
+Apply ReLU elementwise: $a_{00}=\max(0,-1)=0$ and $a_{01}=\max(0,3)=3$. “Elementwise” means each entry is transformed separately, without summing rows or mixing neurons. Rectifying individual products before completing a weighted sum would give a different network.
+
+The output is linear:
+
+$$
+\hat y_0=(0)(1)+(3)(-2)+1/4=-6+1/4=-\frac{23}{4}.
+$$
+
+A hidden activation of three contributes negative six because its output weight is negative two. Thus nonnegative hidden values do not force the final output to be nonnegative. A final ReLU would change the specified architecture; we do not silently add one to make the prediction look more familiar.
+
+## Evaluate the second sample independently
+
+For $x_1=(-1,1)$, the hidden products and biases give
+
+$$
+z_{10}=(-1)(1)+(1)(-1)+0=-2,
+$$
+
+$$
+z_{11}=(-1)(1/2)+(1)(1)+1/2=1.
+$$
+
+Its hidden activation row is $(0,1)$. The output becomes
+
+$$
+\hat y_1=(0)(1)+(1)(-2)+1/4=-\frac74.
+$$
+
+Collecting both samples makes the full intermediate record explicit:
+
+$$
+Z_1=\begin{bmatrix}-1&3\\-2&1\end{bmatrix},\qquad
+A_1=\begin{bmatrix}0&3\\0&1\end{bmatrix},\qquad
+\hat Y=\begin{bmatrix}-23/4\\-7/4\end{bmatrix}.
+$$
+
+These are exact dyadic fractions for the default authored inputs. The repeated use of a weight across samples is visible, but no operation has combined the samples themselves. Each row's prediction depends on its own input row and the shared parameters.
+
+## An edit can be real without changing the output
+
+At the default point, hidden unit zero is inactive for both samples. Editing its output weight `v1` alone therefore does not change either prediction: both corresponding products still multiply zero. This is not a fake control; it is a consequence of the current activation state. Changing a hidden bias enough can activate that path and make the weight relevant again.
+
+As another experiment, change only sample zero's first input from one to two. Its second hidden preactivation becomes $1+2+1/2=7/2$, while its first becomes zero. Its new prediction is $-7+1/4=-27/4$. Sample one's prediction remains $-7/4$ because its input row was unchanged. A shared weight edit, in contrast, enters both rows, although a ReLU can still hide its effect in one of them.
+
+This is why “the parameter changed” and “every displayed output changed” are different claims. Neither claim implies training. Training would additionally need a target, objective, parameter gradients and a disclosed update rule. Hand editing can explore the function without constituting a learned optimization history.
+
+## Follow the reference loops
+
+The Python reference first builds the sample rows, explicit transposes and named bias copies. It then loops over samples, hidden units and features. Every product and partial sum is finite-checked. Only after completing a dot product does it add the relevant bias and apply ReLU. A separate output loop combines the resulting hidden activations.
+
+<PythonSource source={python} />
+
+<details><summary>Read the validation and JSON helpers</summary><PythonSource source={helpers} /></details>
+
+The helper file supplies records and bounded validation; it is not a neural-network engine. The reference uses no matrix training framework or autograd. All scalar controls are finite and bounded in magnitude by one hundred. Intermediate outputs are checked rather than clamped. Runtime and Python/browser parity validation remain deferred.
+
+The five questions revisit trainable versus trained, a hidden activation, the real first prediction, parameter sharing, and negative output signs. Background on composing learned representations is available through <PrerequisiteLink id="III-41">the earlier composition chapter</PrerequisiteLink>; the local prerequisites are <PrerequisiteLink id="IV-02">tensor shapes</PrerequisiteLink> and <PrerequisiteLink id="IV-03">activations</PrerequisiteLink>.
+
+- Samples share parameters while retaining separate activation rows.
+- Bias additions and nonlinearities occur at specified points in the computation.
+- A hidden ReLU does not constrain the sign of a later linear output.
+- Trainable architecture alone is not evidence of trained parameters.
+
+We now have predictions but no rule for judging them. The next chapter supplies targets, task-specific losses and an explicit way to combine losses across samples.

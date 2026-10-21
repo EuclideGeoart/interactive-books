@@ -29,7 +29,7 @@ export function LessonLab({id,title,initial,controls,derive,exercises,projection
     for (const control of controls) {
       const text = next[control.key]?.trim(); const value = text ? Number(text) : NaN;
       if (!Number.isFinite(value) || value < control.min || value > control.max || (control.choices && !control.choices.some(choice => choice.value === value))) {
-        setInvalid(`${control.label}: enter a finite number from ${control.min} to ${control.max}.`); return;
+        setInvalid(control.choices ? `${control.label}: choose ${control.choices.map(choice => choice.label).join(' or ')}.` : `${control.label}: enter a finite number from ${control.min} to ${control.max}.`); return;
       }
       values[control.key] = value;
     }
@@ -44,19 +44,21 @@ export function LessonLab({id,title,initial,controls,derive,exercises,projection
   return <section class="lesson-lab" aria-labelledby={`${id}-lab-title`} data-lesson={id}>
     <header class="lab-heading"><div><span class="eyebrow">Compute it yourself</span><h2 id={`${id}-lab-title`}>{title}</h2></div><button type="button" onClick={reset}>Reset example</button></header>
     <p>These controls recompute the actual example. Trace navigation shows saved calculation steps; editing starts a new trace from the displayed inputs.</p>
+    {defined && <>
+      <h3>Complete results from this trace’s starting inputs</h3>{showsUpdatedState && <p>The controls show the selected saved state. The results below summarize the complete calculation from its starting inputs; edit a control to begin a new calculation from the displayed state.</p>}<details class="trace-start"><summary>Starting inputs for these results</summary><dl>{Object.entries(state).map(([key,value]) => <div key={key}><dt>{key}</dt><dd>{String(value)}</dd></div>)}</dl></details><div class="numeric-summary" aria-label="Complete results from starting inputs">{Object.entries(defined.outputs).slice(0,4).map(([key,value]) => <div key={key}><span>{key}</span><output data-output={key}>{String(value)}</output></div>)}</div>
+    </>}
     <div class="lab-controls">{controls.map(control => <label key={control.key} for={`${id}-${control.key}`}>
       {control.label}{control.choices ? <select id={`${id}-${control.key}`} name={control.key} value={drafts[control.key]} onChange={event => edit(control.key,event.currentTarget.value)} aria-invalid={!!invalid} aria-describedby={invalid ? `${id}-error` : undefined}>{control.choices.map(choice=><option key={choice.value} value={choice.value}>{choice.label}</option>)}</select> : <input id={`${id}-${control.key}`} name={control.key} type="number" min={control.min} max={control.max} step={control.step ?? 'any'} value={drafts[control.key]} onInput={event => edit(control.key,event.currentTarget.value)} aria-invalid={!!invalid} aria-describedby={invalid ? `${id}-error` : undefined}/>}
     </label>)}</div>
     {invalid ? <p role="alert" id={`${id}-error`}>{invalid}</p> : result.status === 'unavailable' ? <p role="alert" id={`${id}-error`}><strong>{result.code}</strong>: {result.reason}</p> : null}
     {defined && <>
-      <h3>Complete results from this trace’s starting inputs</h3>{showsUpdatedState && <p>The controls show the selected saved state. The results below summarize the complete calculation from its starting inputs; edit a control to begin a new calculation from the displayed state.</p>}<details class="trace-start"><summary>Starting inputs for these results</summary><dl>{Object.entries(state).map(([key,value]) => <div key={key}><dt>{key}</dt><dd>{String(value)}</dd></div>)}</dl></details><div class="numeric-summary" aria-label="Complete results from starting inputs">{Object.entries(defined.outputs).slice(0,4).map(([key,value]) => <div key={key}><span>{key}</span><output data-output={key}>{String(value)}</output></div>)}</div>
       <p class="sr-only" role="status" aria-live="polite" aria-atomic="true">{frame ? `${frame.label}. ${frame.explanation}. ${Object.entries(frame.outputs).map(([k,v]) => `${k} ${v}`).join('. ')}` : 'Computation updated.'}</p>
-      {projection?.(defined,frame,state)}
       {frame && <div class="trace" aria-label="Calculation trace">
         <div class="trace-controls"><button type="button" disabled={cursor === 0} onClick={() => seek(cursor-1)}>Previous step</button><div class="trace-picker"><label for={`${id}-trace`}>Calculation step</label><select id={`${id}-trace`} value={cursor} onChange={e => seek(Number(e.currentTarget.value))}>{defined.steps.map((s,i) => <option value={i} key={s.id}>{i+1}. {s.label}</option>)}</select></div><button type="button" disabled={cursor >= defined.steps.length-1} onClick={() => seek(cursor+1)}>Next step</button></div>
         <h3>{frame.label}</h3><p class="equation" aria-label={`Equation: ${frame.equation}`}>{frame.equation}</p><p>{frame.explanation}</p>
         <div class="operation-flow"><div><h4>Inputs</h4><dl>{Object.entries(frame.inputs).map(([key,value]) => <div key={key}><dt>{key}</dt><dd>{String(value)}</dd></div>)}</dl></div><span aria-hidden="true">→</span><div><h4>Outputs</h4><dl>{Object.entries(frame.outputs).map(([key,value]) => <div key={key}><dt>{key}</dt><dd>{String(value)}</dd></div>)}</dl></div></div>
       </div>}
+      {projection?.(defined,frame,state)}
       <details class="tensor-inspector"><summary>Inspect tensor shapes and full precision</summary><h3>All computed outputs</h3><dl>{Object.entries(defined.outputs).map(([key,value]) => <div key={key}><dt>{key}</dt><dd>{String(value)}</dd></div>)}</dl><p>Values below are stored binary64 numbers, shown without display rounding. Axes specify what each dimension counts; flattened storage is in row-major order.</p>{defined.tensors.map(t => <div key={t.id} class="tensor"><h3>{t.id}</h3><p>{t.axes.map((axis,i) => `${axis}=${t.shape[i]}`).join(' × ')} · {t.dtype} · display precision {t.precision} · {t.provenance}</p><div class="table-scroll" tabIndex={0} role="region" aria-label={`${t.id} numerical values`}><table><thead><tr><th>Storage index</th><th>Value</th></tr></thead><tbody>{t.values.map((v,i) => <tr key={i}><th scope="row">{i}</th><td>{String(v)}</td></tr>)}</tbody></table></div></div>)}</details>
     </>}
     {children}

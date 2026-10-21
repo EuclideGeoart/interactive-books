@@ -1,0 +1,20 @@
+{
+  "chapterId":"IV-05","status":"HAND_AUTHORED_NOT_EXECUTED","source":"documentation/parts/p01/MATH_REVIEW.md",
+  "defaultState":{"mode":0,"reduction":0,"p0":0.25,"p1":-0.75,"y0":0,"y1":1,"z0":0,"z1":0,"a0":0,"a1":0,"a2":0,"class0":0,"class1":1},
+  "expressions":{"q":"ln(1+exp(-2)+exp(-4))","ell":"ln(1+exp(-40))","r":"ln(1+exp(-40)+exp(-80))"},
+  "cases":[
+    {"id":"mse-mean","patch":{},"expected":{"sampleLosses":["1/32","49/32"],"sum":"25/16","mean":"25/32","reduced":"25/32"}},
+    {"id":"mse-sum","patch":{"reduction":1},"expected":{"sampleLosses":["1/32","49/32"],"sum":"25/16","mean":"25/32","reduced":"25/16"}},
+    {"id":"mse-real-targets","patch":{"y0":0.5,"y1":-0.5},"expected":{"sampleLosses":["1/32","1/32"],"sum":"1/16","mean":"1/32","reduced":"1/32"}},
+    {"id":"bce-mean","patch":{"mode":1},"expected":{"sampleLosses":["ln2","ln2"],"sum":"2*ln2","mean":"ln2","reduced":"ln2"}},
+    {"id":"bce-sum","patch":{"mode":1,"reduction":1},"expected":{"sampleLosses":["ln2","ln2"],"sum":"2*ln2","mean":"ln2","reduced":"2*ln2"}},
+    {"id":"bce-extreme-wrong","patch":{"mode":1,"z0":40,"z1":-40},"expected":{"sampleLosses":["40+ell","40+ell"],"sum":"80+2*ell","mean":"40+ell","reduced":"40+ell"}},
+    {"id":"bce-extreme-correct","patch":{"mode":1,"z0":-40,"z1":40},"expected":{"sampleLosses":["ell","ell"],"sum":"2*ell","mean":"ell","reduced":"ell"}},
+    {"id":"multiclass-mean","patch":{"mode":2},"expected":{"sampleLosses":["ln3","ln3"],"sum":"2*ln3","mean":"ln3","reduced":"ln3"}},
+    {"id":"multiclass-sum","patch":{"mode":2,"reduction":1},"expected":{"sampleLosses":["ln3","ln3"],"sum":"2*ln3","mean":"ln3","reduced":"2*ln3"}},
+    {"id":"multiclass-reversed-rows","patch":{"mode":2,"a0":3,"a1":1,"a2":-1,"class0":1,"class1":0},"expected":{"sampleLosses":["2+q","4+q"],"sum":"6+2*q","mean":"3+q","reduced":"3+q"}},
+    {"id":"multiclass-shifted","patch":{"mode":2,"a0":11,"a1":9,"a2":7,"class0":1,"class1":0},"expected":{"sampleLosses":["2+q","4+q"],"sum":"6+2*q","mean":"3+q","reduced":"3+q"}},
+    {"id":"multiclass-extreme-wrong","patch":{"mode":2,"a0":40,"a1":0,"a2":-40,"class0":2,"class1":0},"expected":{"sampleLosses":["80+r","80+r"],"sum":"160+2*r","mean":"80+r","reduced":"80+r"}}
+  ],
+  "badPatches":[{"mode":3},{"mode":0.5},{"reduction":2},{"reduction":0.5},{"class0":0.5},{"class1":3},{"mode":1,"y0":0.25},{"mode":1,"y1":-1},{"a0":1e308},{"z0":1e308}]
+}

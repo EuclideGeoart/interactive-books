@@ -1,0 +1,131 @@
+---
+chapterId: IV-02
+title: "Parameters, Batches and Tensor Shapes"
+description: "Convert column samples to explicit row batches, transpose weights, and reject illegal multiplication or bias broadcasting."
+prerequisites: [IV-01, II.9, III-02]
+---
+
+import IV02Lab from '../IV02Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p01/iv02.py?raw';
+import helpers from '../../../../code/python/p01/reference.py?raw';
+
+One neuron used one number as input. A more useful calculation may receive several measurements and return several features for several examples. Before multiplying anything, we need to know which number belongs to which example and which feature.
+
+A shape is not decoration beside a formula. It is a compact statement of what the calculation is allowed to combine. The interaction starts with a legal two-sample example and lets you deliberately break its dimensions.
+
+<IV02Lab client:load />
+
+Change **Weight input width Win** alone. The input and weight feature axes no longer match, so the result becomes unavailable with an explanation. Change **Input feature count D** to match it and the calculation becomes meaningful again. The interface does not silently delete an input or invent a missing weight.
+
+## Read a tensor before reading its entries
+
+A **tensor** is a numerical array with a declared shape and axis meanings. A vector has one varying index; a matrix has two. Here $B$ counts samples, $D$ counts input features, $H$ counts output features, and `Win` is the number of input columns declared by the weight matrix. These dimensions can each be one or two in this bounded demonstration.
+
+A **sample** is one example. A **feature** is one numerical measurement within it. If the two samples contain the pairs $(1,2)$ and $(3,4)$, those pairs must remain separate during a forward pass. Putting examples in a batch evaluates them together; it does not add them together or declare them identical.
+
+The earlier mathematical convention writes one sample as a column $x:[D,1]$. A weight matrix $W_{\mathrm{col}}:[H,D]$ has one row per output neuron. Multiplication produces $W_{\mathrm{col}}x:[H,1]$. For the first sample,
+
+$$
+x_0=\begin{bmatrix}1\\2\end{bmatrix},\qquad
+W_{\mathrm{col}}=\begin{bmatrix}1&-1\\2&1/2\end{bmatrix}.
+$$
+
+The suffix “col” identifies the convention of applying these weights to column samples; it does not mean every weight is a column vector. The matrix still has output neurons as rows. Naming that distinction avoids an easy but persistent orientation mistake.
+
+## Make the batch conversion explicit
+
+For a batch, we arrange samples as rows:
+
+$$
+X=\begin{bmatrix}1&2\\3&4\end{bmatrix}:[B,D]=[2,2].
+$$
+
+To preserve exactly the same neuron equations, transpose the weights:
+
+$$
+W_{\mathrm{row}}=W_{\mathrm{col}}^\mathsf T
+=\begin{bmatrix}1&2\\-1&1/2\end{bmatrix}:[D,H].
+$$
+
+A **transpose** swaps row and column indices. It does not train, rescale or otherwise change the parameter values. The entry at output-neuron row $h$, input-feature column $d$ becomes the entry at row $d$, column $h$. Our weights are intentionally nonsymmetric so the transpose visibly moves entries even when both dimensions equal two.
+
+The batched formula is $XW_{\mathrm{row}}:[B,H]$. The middle dimensions must match: $D=\mathrm{Win}$. The input-feature index is summed away, while sample and output-feature indices survive. If you cannot name the summed axis, a familiar-looking matrix product may still be the wrong operation.
+
+The parameter values are shared across samples. Changing a weight makes every sample use the new coefficient, but each sample keeps its own input row and resulting output row. Sharing parameters therefore differs from mixing samples.
+
+## What the dimension controls actually construct
+
+The complete authored input array is $[[x00,2],[3,4]]$, and the complete authored column-weight array is $[[w00,-1],[2,1/2]]$. Defaults are $x00=w00=1$. A dimension of one takes the leading row or column; a dimension of two retains both. This slicing rule defines the toy data rather than pretending that arbitrary new dimensions create arbitrary new examples.
+
+For instance, choosing $B=1$ retains only the first sample. Choosing $D=\mathrm{Win}=1$ retains only each neuron's first input coefficient and each sample's first feature. It does not average the removed feature into the retained one. Choosing $H=1$ keeps the first output neuron and requires a one-entry bias column.
+
+Every declared dimension must be an integer from the offered choices. Fractional or mismatched dimensions have no supported matrix interpretation here. The scalar coefficient controls must also be finite and bounded; invalid values produce a visible unavailable result before arithmetic begins.
+
+## Bias is a named broadcast
+
+A **bias** is an additive parameter for each output neuron. The column convention uses
+
+$$
+b=\begin{bmatrix}1/2\\-1/2\end{bmatrix}:[H,1].
+$$
+
+A **broadcast** explicitly copies values along a declared axis. To add biases to the row batch, we construct
+
+$$
+b_{\mathrm{batch}}=\begin{bmatrix}1/2&-1/2\\1/2&-1/2\end{bmatrix}:[B,H].
+$$
+
+Each sample row receives the same output-specific biases. There is no new bias parameter for each sample: the repeated values are copies of shared parameters. The `biasRows` control describes the original bias column and must equal $H$. A bias column with the wrong number of entries is rejected rather than accidentally expanded by a library's general broadcasting rules.
+
+The full operation is now $Z=XW_{\mathrm{row}}+b_{\mathrm{batch}}$. Both terms being added have shape $[B,H]$. Addition is therefore elementwise between named matching entries, not an unexplained shape trick.
+
+## Work every default output
+
+For sample zero, output zero uses the first neuron row $(1,-1)$:
+
+$$
+1\cdot1=1,\quad 2\cdot(-1)=-2,\quad
+1+(-2)=-1,\quad -1+\frac12=-\frac12.
+$$
+
+Output one uses $(2,1/2)$:
+
+$$
+1\cdot2=2,\quad 2\cdot\frac12=1,\quad
+2+1=3,\quad 3-\frac12=\frac52.
+$$
+
+For sample one, the first neuron gives $3\cdot1+4\cdot(-1)+1/2=-1/2$. The second gives $3\cdot2+4\cdot(1/2)-1/2=15/2$. Thus
+
+$$
+Z=\begin{bmatrix}-1/2&5/2\\-1/2&15/2\end{bmatrix}.
+$$
+
+The two equal first-column values are a consequence of these particular inputs and coefficients, not evidence that samples were merged. The trace shows each feature product, running partial sum and final bias addition separately. Bias is added once after each completed dot product, rather than once per feature.
+
+## Read the loop as an equation
+
+The reference follows sample index, then output index, then input-feature index. The innermost loop multiplies one input by its matching weight and adds it to a partial sum initialized at zero. After completing the features, it adds the copied bias. This ordering makes both the index semantics and binary64 accumulation order inspectable.
+
+<PythonSource source={python} />
+
+NumPy stores the authored arrays and makes the transpose explicit, but the dot products are scalar loops rather than a hidden matrix call. The helper source supplies validation and JSON records only. Keep it beside the chapter script for the later default/full-state JSON CLI; no execution evidence is implied by showing source.
+
+<details><summary>Read the validation and record helpers</summary><PythonSource source={helpers} /></details>
+
+Row-major storage lists each row's entries before moving to the next row. That flat storage order is not a new mathematical orientation. The inspector always retains the shape and named axes so that a list of four numbers cannot silently stand for several incompatible matrices.
+
+## Common mistakes and a useful next question
+
+A square matrix can hide a transpose mistake because its shape stays unchanged. A scalar bias may seem convenient, but this lesson's contract requires one declared bias per output, even when the chosen biases happen to be equal. A batch dimension is also not a feature dimension: varying $B$ changes how many examples are evaluated, while varying $D$ changes what measurements each neuron reads.
+
+Use the five lab questions to check axis meanings, the output shape, a real computed entry, the transpose, and an illegal contraction. Revisit <PrerequisiteLink id="II.9">matrix–vector multiplication</PrerequisiteLink> and <PrerequisiteLink id="III-02">samples, features and targets</PrerequisiteLink> when either interpretation feels uncertain.
+
+- Column samples and row batches describe the same examples after an explicit conversion.
+- Matching contracted dimensions make multiplication legal.
+- Transposes and bias broadcasts must name what changes and what stays shared.
+- Products, partial sums and bias additions explain each output entry.
+
+So far the calculation is affine: a weighted sum plus bias. The next chapter adds nonlinear activations and asks how their outputs respond to small changes in those sums.

@@ -1,0 +1,144 @@
+---
+chapterId: IV-01
+title: "From Fixed Neurons to Learning"
+description: "Separate a fixed prediction from its target, loss, gradient and one explicitly applied parameter update."
+prerequisites: [III-40, III-41, III-05]
+---
+
+import IV01Lab from '../IV01Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p01/iv01.py?raw';
+import helpers from '../../../../code/python/p01/reference.py?raw';
+
+Suppose a little calculation receives the number two and returns two. You wanted five. Telling the calculation that five was desired does not, by itself, change how it calculates. Learning needs an explicit rule that changes its adjustable numbers.
+
+This is the first distinction to make in a neural-network book: a forward calculation can run perfectly while producing an unsuitable prediction. The interaction begins in **fixed prediction** mode, so you can inspect that distinction before applying an update.
+
+<IV01Lab client:load />
+
+Change only **Target y**. The fixed prediction stays put while the error and loss change. Reset, then choose **Exactly one SGD update** to apply the displayed proposal. Moving backward and forward in the trace inspects saved arithmetic; it does not repeatedly optimize the model.
+
+## What each number controls
+
+A **neuron** here is a numerical function, not a biological cell simulation. Its input is $x$, its weight is $w$, and its bias is $b$. The weight multiplies the input. The bias adds an offset afterward. Its prediction, written $\hat y$ and named `prediction` in code, is
+
+$$
+\hat y=wx+b.
+$$
+
+We call $w$ and $b$ **parameters** because an optimization procedure is allowed to change them. The observed input $x$ and desired target $y$ are data. The learning rate $\eta$, pronounced “eta,” controls the size of an update and is a **hyperparameter** rather than a fitted weight. These roles matter more than whether a number happens to be editable in an educational interface.
+
+Every quantity in this example is scalar: it contains one real number. In the mathematical column convention, the input, weight and bias can each be represented as a one-by-one tensor. A **tensor** is simply a numerical collection with declared dimensions. The inspector's two-entry parameter columns have rows for $w$ and $b$; they do not represent two training samples.
+
+Our numbers are self-authored toy values. There is no hidden dataset, pretrained model or measured performance result. The default values are $x=2,y=5,w=1,b=0$, with $\eta=1/8$. You should be able to explain every resulting number without trusting a neural-network library.
+
+## A forward pass has no target operand
+
+A **forward pass** evaluates the model using its current parameters:
+
+$$
+wx=(1)(2)=2,\qquad \hat y=2+0=2.
+$$
+
+Notice that $y$ does not occur in that expression. If you change $y$ from five to seven while keeping $x,w,b$ fixed, the prediction remains two. The calculation does not automatically adopt the target as its answer. This is why editing labels, drawing a desired output or displaying an error message is not evidence that a model learned.
+
+The target enters a separate comparison. Define signed error $e=\hat y-y$. At the default point,
+
+$$
+e=2-5=-3.
+$$
+
+The negative sign means the prediction is below the target. To score the size of the discrepancy, use **half-squared error**:
+
+$$
+L=\frac{e^2}{2}=\frac{(-3)^2}{2}=\frac92.
+$$
+
+A **loss** is the numerical objective that an optimizer tries to reduce. Squaring makes the loss nonnegative and treats equally sized positive and negative errors symmetrically. The factor one half simplifies the derivative later. It is a declared convention: changing it would change gradient scale for the same prediction.
+
+## A gradient describes nearby change
+
+A **derivative** measures how quickly one quantity changes when another changes a little. A **gradient** collects such sensitivities for the trainable parameters. Here we need one derivative for $w$ and one for $b$. In the notation $\partial L/\partial w$, the partial symbol means that the other inputs are held fixed.
+
+For the half-square, the loss derivative with respect to prediction is the error itself. Increasing the weight changes prediction at rate $x$, whereas increasing the bias changes prediction at rate one. Multiplying these local effects gives
+
+$$
+\frac{\partial L}{\partial w}=ex=(-3)(2)=-6,
+\qquad
+\frac{\partial L}{\partial b}=e=-3.
+$$
+
+The code calls these `dW` and `dB`. Their negative signs say that a sufficiently small increase in either parameter lowers loss at this starting point. They are not new parameter values. They also do not promise what a large change will do: a derivative describes a local slope, while a finite update can travel well beyond that local neighborhood.
+
+The trace computes both gradients from the original $w,b$. This is a small example of the chain rule, which combines local sensitivities through a composition. Later chapters will trace that rule through multiple hidden operations rather than presenting it as a mysterious automatic procedure.
+
+## Propose, then explicitly apply
+
+**Stochastic gradient descent**, or SGD, subtracts learning rate times gradient. In this single-sample example the proposal is
+
+$$
+w'=w-\eta\,dW=1-\frac18(-6)=\frac74,
+\qquad
+b'=b-\eta\,dB=0-\frac18(-3)=\frac38.
+$$
+
+Subtracting a negative gradient increases the corresponding parameter. Both new values use the same original gradient state; this is a **simultaneous update**. Computing one new parameter and then recalculating the other gradient from that changed state would be a different procedure.
+
+The table distinguishes original, proposed and applied values. In fixed mode, the proposal is educational information: the applied values remain $w=1,b=0$. Therefore the actual next prediction and loss also remain two and $9/2$. Only selecting one-update mode makes the applied parameters equal the proposal.
+
+After that one update, we evaluate again rather than estimating the outcome from the gradient:
+
+$$
+\hat y'=\frac74\cdot2+\frac38=\frac{28}{8}+\frac38=\frac{31}{8},
+$$
+
+$$
+e'=\frac{31}{8}-5=-\frac98,
+\qquad
+L'=\frac{(-9/8)^2}{2}=\frac{81}{128}.
+$$
+
+The loss decreased for this particular step. All these fractions have finite binary representations, so they provide useful exact reference arithmetic. Arbitrary decimal edits usually involve floating-point rounding; formatted display values are never inputs to the next calculation.
+
+## Why more movement can be worse
+
+Reset, select one update, and set $\eta=1$. The original gradients are still $-6$ and $-3$, but the updated parameters become $w'=7,b'=3$. The new prediction is seventeen, the new error is twelve, and the new loss is seventy-two. A direction that helps locally has overshot badly.
+
+For this neuron, substitution shows how that happens:
+
+$$
+e'=(w-\eta ex)x+(b-\eta e)-y
+=e-\eta ex^2-\eta e.
+$$
+
+Factoring out the original error gives
+
+$$
+e'=\bigl(1-\eta(x^2+1)\bigr)e.
+$$
+
+The expression is obtained by inserting both parameter updates into $w'x+b'-y$. It shows why the input's magnitude affects step size: the weight's contribution includes another factor of $x$. There is no universal safe rate supplied merely by the word “gradient.” At $\eta=0$, both parameter changes vanish and the update is a defined no-op.
+
+The controls require finite data and parameters of magnitude at most one hundred, with rate between zero and two. A finite proposed update can leave the allowed starting range; it is not silently clamped. An edit from such a saved frame must restore valid starting inputs. This preserves the actual calculation instead of manufacturing a nicer-looking result.
+
+## Read the numerical source
+
+The Python reference below makes the dependency order explicit: prediction, error, loss, two gradients, two deltas, both proposed parameters, conditional application, then fresh prediction and loss. NumPy supplies binary64 scalar arithmetic, not an optimizer or automatic differentiation engine.
+
+<PythonSource source={python} />
+
+The sibling helper file handles bounded input validation, tensor records, JSON and error reporting. To use the references later, keep both files in the same directory. Each chapter script accepts its default or a complete JSON state; a dash reads JSON from standard input. These are authored entry points, not claims of executed validation.
+
+<details><summary>Read the shared validation and JSON helpers</summary><PythonSource source={helpers} /></details>
+
+Try the five questions with a changed target. They ask you to distinguish a target from a parameter, compute signed error and a gradient, predict a target edit, and recognize a finite-step counterexample. If an answer differs, inspect the first operation where the operands diverge.
+
+## What one update establishes
+
+- A prediction is determined by inputs and parameters; a target supplies a comparison.
+- Loss and gradients can be computed without applying an update.
+- One simultaneous update changes both parameters using their original gradients.
+- Fresh evaluation reveals improvement, no change or overshoot.
+
+Even a zero loss on this one point would not establish useful predictions elsewhere: many lines pass through one point. “Trainable” describes the adjustable model; “trained” needs a disclosed optimization history. Revisit <PrerequisiteLink id="III-40">the artificial neuron</PrerequisiteLink>, <PrerequisiteLink id="III-41">composition</PrerequisiteLink> and <PrerequisiteLink id="III-05">parameters, loss and optimization</PrerequisiteLink> for the earlier foundations. Next, we give several inputs and outputs explicit shapes so that every multiplication has a clear meaning.

@@ -10,6 +10,7 @@ prerequisites:
 
 import IV08Lab from '../IV08Lab';
 import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
 import python from '../../../../code/python/p02/iv08.py?raw';
 
 A prediction is a calculation. Learning adds a second job: deciding how to change the numbers that control that calculation. We will do both jobs for one tiny network, with arithmetic small enough to inspect completely. Nothing here calls an automatic differentiation system.
@@ -41,7 +42,7 @@ Our authored toy has one input, one hidden unit and one output. A **parameter** 
 
 A **tensor** is a collection of numbers with a declared shape. Each quantity here contains one number, stored as a $[1,1]$ tensor with row and column axes. The input, hidden activation and output each have one feature row and one sample column. Each weight is a one-by-one matrix; each bias is a one-entry column. Thus $[1,1]$ times $[1,1]$ gives $[1,1]$, and adding the bias is legal without broadcasting. Scalar notation keeps that same computation readable.
 
-The learning rate and loss also use one-element inspector records; their row and column labels do not introduce extra samples. We have one sample throughout, so there is no hidden batch average. For more background, revisit [matrix–vector multiplication](https://interactive-math-foundations.pages.dev/chapters/matrix-vector/) and [composition and learned representations](https://interactive-machine-learning.pages.dev/chapters/composition-learned-representations/).
+The learning rate and loss also use one-element inspector records; their row and column labels do not introduce extra samples. We have one sample throughout, so there is no hidden batch average. For more background, revisit <PrerequisiteLink id="II.9">matrix–vector multiplication</PrerequisiteLink> and <PrerequisiteLink id="III-41">composition and learned representations</PrerequisiteLink>.
 
 ## First, make the prediction
 

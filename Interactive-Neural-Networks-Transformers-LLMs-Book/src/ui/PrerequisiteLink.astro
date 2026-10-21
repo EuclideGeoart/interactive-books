@@ -1,0 +1,6 @@
+---
+import { prerequisite } from '../curriculum/registry';
+interface Props { id: string }
+const item=prerequisite(Astro.props.id);
+---
+{item.url ? <a href={item.url}><slot>{item.id} — {item.title}</slot></a> : <span><slot>{item.id} — {item.title}</slot> (planned)</span>}
