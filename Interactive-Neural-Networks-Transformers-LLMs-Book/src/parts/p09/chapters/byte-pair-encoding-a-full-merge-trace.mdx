@@ -1,0 +1,201 @@
+---
+chapterId: IV-39
+title: "Byte-Pair Encoding: A Full Merge Trace"
+description: "Learn byte-pair merges from a tiny corpus, count every candidate and tie, apply ranked rules to new text, and strictly decode the actual token expansions."
+prerequisites: [IV-38]
+---
+
+import IV39Lab from '../IV39Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p09/iv39.py?raw';
+import bpeSource from '../../../../code/python/p09/bpe_reference.py?raw';
+import tokenSource from '../../../../code/python/p09/token_reference.py?raw';
+
+{/* Source-only authoring: all imports, execution, rendering and validation are UNRUN. */}
+
+Suppose a message repeats the same two bytes several times. We could give that pair a shared ID, then replace each occurrence with its shorter name. If the new names themselves repeat together, we could name that pair too. **Byte-pair encoding (BPE)** turns this idea into an explicit training procedure and an ordered list of rules that another text can reuse.
+
+**Learning objective:** Perform deterministic byte-level BPE training and encoding step by step.
+
+<IV39Lab client:load />
+
+Reset uses training corpus `abab`, input text `ababab`, two requested merges and EOS off. The four summary values are **corpusBytes=4, byteCount=6, actualMerges=2, tokenCount=2**. The learned corpus ends as `[257]`; the separate target ends as `[257,256]`. In the target, ID 257 expands to four bytes and ID 256 to two, recovering all six target bytes. Try changing the corpus while keeping the target fixed: the shared naming rules change, even though the target's characters do not.
+
+Review <PrerequisiteLink id="IV-38" /> for vocabularies and byte fallback, and <PrerequisiteLink id="IV-37" /> for Unicode scalars and strict UTF-8. Book II's <PrerequisiteLink id="I.8" /> supplies indexed-list notation; Book III's <PrerequisiteLink id="III-39" /> motivates reproducible rules. <PrerequisiteLink id="IV-16" /> explains how these IDs later select embedding rows. Here we learn a tokenizer's discrete rules, without training neural weights or measuring language quality.
+
+## What is being learned?
+
+A **corpus** is the text used to learn the rules. This lab uses one literal byte stream, including spaces and line breaks. A **target** is the separate input text to encode afterward. Both first become **UTF-8 bytes**, integers from 0 through 255. A Unicode scalar is a permitted Unicode code-point number; UTF-8 represents each scalar with one to four bytes. A **token** is one item in the resulting sequence; its **ID** names a byte or learned byte sequence in the **vocabulary**.
+
+An **adjacent pair** consists of two neighboring IDs in the current list. Its **frequency** is the number of adjacent positions containing that ordered pair. A **merge** replaces the pair with one new ID. A rule's **rank** is its zero-based learning order: rank 0 is learned first. Its new ID is 256+rank, so at most four rules use IDs 256..259. An **expansion** gives the original bytes named by an ID. Base ID 97 expands to `[97]`; a learned ID can expand to several bytes.
+
+**Concatenation** means joining lists in order without adding or removing entries. If a new ID merges left ID u and right ID v, its byte expansion is expansion(u) followed by expansion(v). This construction, rather than a guessed text label, defines what the ID means. A later rule can use an earlier rule's ID; it cannot use itself or a rule not yet learned.
+
+One learned rule can cause several replacements. The summary actualMerges counts **rules learned**, not the number of pair occurrences replaced. With k rules, the vocabulary has 256 base byte items, k learned pieces and one reserved EOS item: 257+k possible items, even when EOS is off. This item count describes the declared vocabulary; the lab does not allocate an embedding table.
+
+Vocabulary item count is **not highest ID plus one**. At reset there are 259 possible items, yet EOS retains public ID 512 and leaves unused numeric gaps. Public token names are therefore not automatically dense embedding row indices. A later language model must declare an **ID-to-compact-row map**, assigning each active item its own consecutive table row; it must not infer 513 rows from the largest public ID. This chapter implements no embedding or row allocation.
+
+Let C be the corpus byte count, B the target byte count, m the requested merge budget, k the actual rules learned, and e the EOS flag. The limits are C≤24, B≤24, m an integer from 0 through 4, and e either 0 or 1. The inequality k≤m allows training to stop early when fewer than two corpus tokens remain. Let L be the current corpus token count and T the final target token count, including optional EOS. A **tensor** here is simply a named numeric list. List shape `[L]` means one dimension of L positions, not a matrix. An **axis** names what those positions count: tokens, bytes, scalars or pair candidates. All stored numeric lists use `int32`, signed 32-bit integers that hold these permitted values exactly, with precision metadata 0. Empty arrays have no padded tensor.
+
+## Count, choose, concatenate, replace, recount
+
+Training repeats four operations until its budget is used or there is no adjacent pair:
+
+1. Count pairs at **every** adjacent position in the current corpus list, including overlapping positions.
+2. Choose the greatest final frequency. For equal counts, choose the **numerically lexicographically smallest ordered pair**: compare left IDs as integers; if equal, compare right IDs as integers.
+3. Save a new rule with ID 256+rank and concatenate its operands' actual byte expansions.
+4. Scan the current list left to right, replacing matching pairs **without overlap**. Start a fresh frequency table for the next round.
+
+A count of one is eligible: this lab does not stop merely because no pair repeats. Numeric tuple order is independent of which pair was encountered first and of how decimal IDs look as strings. Counting and replacing answer different questions: counting measures adjacent occurrences; replacement must avoid consuming the same token twice.
+
+In a replacement pass, **position** is an index in that pass's current input **token list**, not an original byte offset. At a match, emit the new ID, set consumed=2 and nextPosition=position+2. Otherwise retain one token, set consumed=1 and nextPosition=position+1. The output becomes the next pass's input. A merged token may represent many bytes but still occupies one token position.
+
+## Work the entire default training by hand
+
+**ASCII** is the first 128 character codes, including basic Latin letters, digits and control codes; its scalars each use one equal-valued UTF-8 byte. ASCII a and b have byte values 97 and 98. The corpus starts at `[97,98,97,98]`. Here are all adjacent positions and count increments in round 0:
+
+<div class="table-scroll" role="region" aria-label="All adjacent positions and count increments for default BPE training" tabindex="0">
+
+| Position in current tokens | Left ID | Right ID | This pair's count after visiting |
+| --- | --- | --- | --- |
+| 0 | 97 | 98 | 1 |
+| 1 | 98 | 97 | 1 |
+| 2 | 97 | 98 | 2 |
+
+</div>
+
+The final candidates in numeric tuple order are `(97,98):2` and `(98,97):1`. The first has the greatest frequency, so rank 0 learns **(97,98)→256**. Its expansion is `[97]` followed by `[98]`, giving `[97,98]`.
+
+Replace at position 0: consume tokens 0 and 1, emit 256, and advance to position 2. Replace at position 2: consume tokens 2 and 3, emit 256, and advance to 4, the input list length. The output is `[256,256]`. The pair count was 2 and there are two replacement events in this example.
+
+Round 1 counts afresh on `[256,256]`. Its only adjacent pair is `(256,256):1`. That count is eligible, so rank 1 learns **(256,256)→257**. Its byte expansion is `[97,98]` followed by `[97,98]`, hence `[97,98,97,98]`. At current token position 0, consume two tokens, emit 257 and advance to 2. The final corpus is `[257]`. Two merges were requested and two were learned; the corpus token lengths were 4→2→1.
+
+Notice the change of units: round 1 advances **two token positions**, although the consumed tokens jointly expand to **four bytes**. The rule ID 257 is a name, not a byte width or a character count.
+
+## Encode the separate target in learned rank order
+
+Encoding keeps the learned rules fixed. It does **not** train again on target frequencies and does **not** choose the longest vocabulary prefix as IV-38 did. Convert `ababab` to `[97,98,97,98,97,98]`, then apply each learned rule once as a complete left-to-right nonoverlapping pass:
+
+<div class="table-scroll" role="region" aria-label="Every target rank pass at the default" tabindex="0">
+
+| Rank and rule | Input tokens | Match positions in this input | Output tokens |
+| --- | --- | --- | --- |
+| 0: (97,98)→256 | [97,98,97,98,97,98] | 0,2,4 | [256,256,256] |
+| 1: (256,256)→257 | [256,256,256] | 0 | [257,256] |
+
+</div>
+
+Rank 0 advances 0→2→4→6, each time consuming two input tokens. Rank 1 replaces positions 0 and 1, advances to 2, then retains the final token 256 with consumed=1 and nextPosition=3. Its three-token input covers six bytes; position 2 is the third token, whose original bytes begin at byte offset 4. This is why saved position, consumed and nextPosition refer to tokens.
+
+With e=0, the target has **T=2** tokens. With e=1, append the reserved **end-of-sequence (EOS)** ID 512 after all rank passes, giving `[257,256,512]` and T=3. EOS names a control item with no text bytes. It is never inserted into corpus training. Literal text `<eos>` remains ordinary bytes; only the flag appends ID 512.
+
+## Read the saved lists without mixing their axes
+
+At reset, CorpusBytes has shape `[4]` on axis Bytes, while SourceBytes has shape `[6]` on the same kind of axis. CorpusIDs has shape `[1]` on axis Tokens; TargetIDs has shape `[2]` on Tokens, or `[3]` with EOS. RuleIDs, RuleLeft and RuleRight each have shape `[2]` on Rules, aligned by rank: IDs `[256,257]`, left operands `[97,256]`, right operands `[98,256]`. Rule256Bytes has shape `[2]`; Rule257Bytes has shape `[4]`, each on Bytes. Different expansion lengths remain separate lists.
+
+The final round-0 candidate columns are TrainR0CandidateLeft=`[97,98]`, TrainR0CandidateRight=`[98,97]` and TrainR0CandidateFrequency=`[2,1]`. Each has shape `[2]` on Candidates; matching positions across the three lists describe one pair and its frequency. Individual `train_count_0_0` through `train_count_0_2` steps instead save countBefore/countAfter for each increment. A partial count is not yet the final frequency used to select a winner; only the complete final candidate table becomes tensors.
+
+TrainR0Before and TrainR0After hold the complete pass input and output; EncodeR0Before and EncodeR0After do the same for target rank 0. Each scalar replacement record saves position, currentID, nextID and the emitted id, consumed, nextPosition and outputLength. Together with the complete input list, these identify every visited pair and resulting output. There are no per-position output-prefix tensors. The sentinel nextID=−1 means **no next token exists**, never a real ID or padding item. The rule-concatenation step separately saves leftWidth/rightWidth, each leftByte/rightByte operand, and every resulting byte, so byte width cannot be confused with token position.
+
+## Actually decode both streams
+
+Expand corpus ID 257 to `[97,98,97,98]`, then strictly decode those bytes: each is an ASCII scalar, so the result is a,b,a,b, exactly `abab`. This is a reconstruction from the learned corpus ID, not a copy of the corpus string.
+
+For the target, expand 257 to `[97,98,97,98]` and 256 to `[97,98]`. Concatenate them to `[97,98,97,98,97,98]`. Strict UTF-8 decoding reconstructs six scalars, a,b,a,b,a,b, producing `ababab`. Only **after** both decoders construct their strings are those results compared with the two original strings. With EOS on, the decoder validates and removes its single final 512 before decoding the concatenated content bytes. Reconstructed text stays the same.
+
+Why is this reversible? Each replacement substitutes a name whose expansion equals the concatenation of exactly the two consumed expansions. All untouched tokens retain their expansions and order. Thus expanding the list before or after a replacement gives identical bytes. Repeat this argument for every replacement and every rank. Base byte IDs recover their bytes directly; learned expansions terminate because each rule refers only to bytes or earlier ranks. Strict UTF-8 decoding then recovers the validated original scalars.
+
+## Overlap: three counted occurrences, two replacements
+
+Set corpus to `aaaa` and request one merge. Its byte tokens are `[97,97,97,97]`. The pair `(97,97)` occurs at positions **0,1,2**, so its frequency is **3**. Learn rule 256 with expansion `[97,97]`.
+
+The replacement pass consumes positions 0 and 1 together, emits 256 and advances to 2. It consumes 2 and 3, emits 256 and advances to 4. The result is `[256,256]`: **two replacements**, not three. The counted pair starting at 1 overlaps both chosen pairs and cannot also consume those tokens. Expanding two copies of `[97,97]` recovers four a bytes; three copies would incorrectly produce six.
+
+## Ties must compare numbers, not encounter order
+
+Corpus `abba` has `(97,98)`, `(98,98)` and `(98,97)`, each once; `(97,98)` wins numerically. To detect an accidental “first pair wins” rule, try **`bbaa` with one merge**. Its encounter order is `(98,98)`, `(98,97)`, `(97,97)`, again all count 1. The **last-encountered** `(97,97)` wins because its left ID 97 is smallest. Rule 256 names aa, so the final corpus tokens are `[98,98,256]`. Choosing the first encountered bb instead would produce `[256,97,97]`, a different result under the wrong policy.
+
+## Rank order is not longest-prefix lookup
+
+Use corpus **`bc bc ab`**, input **`abc`** and **three merges**. Space is byte 32, so the eight corpus bytes are `[98,99,32,98,99,32,97,98]`. Count all seven adjacent positions in round 0: `(98,99)` rises to 2, `(99,32)` rises to 2, while `(32,98)`, `(32,97)` and `(97,98)` each occur once. Among the tied greatest counts, 98 is less than 99: **bc wins**.
+
+<div class="table-scroll" role="region" aria-label="Full numeric candidate counts and learned rules for the rank counterexample" tabindex="0">
+
+| Rank | Input tokens | Complete final pair counts in numeric tuple order | Learned rule | Output tokens |
+| --- | --- | --- | --- | --- |
+| 0 | [98,99,32,98,99,32,97,98] | (32,97):1; (32,98):1; (97,98):1; (98,99):2; (99,32):2 | (98,99)→256 | [256,32,256,32,97,98] |
+| 1 | [256,32,256,32,97,98] | (32,97):1; (32,256):1; (97,98):1; (256,32):2 | (256,32)→257 | [257,257,97,98] |
+| 2 | [257,257,97,98] | (97,98):1; (257,97):1; (257,257):1 | (97,98)→258 | [257,257,258] |
+
+</div>
+
+The learned expansions are 256=`[98,99]`, 257=`[98,99,32]` and 258=`[97,98]`. At rank 2, `(97,98)` beats both pairs beginning with 257 because **97 is numerically less than 257**. Sorting decimal string keys could put `"257"` before `"97"`; that would violate the rule.
+
+Now encode target `[97,98,99]`. Rank 0 merges the bc at token position 1, leaving `[97,256]`. Rank 1 needs `(256,32)`, which is absent. Rank 2 needs `(97,98)`, also absent: b is already inside ID 256. The final target is **[97,256]**. A longest dictionary prefix would instead choose ab/258 and then byte c/99, giving `[258,99]`. Both streams can reconstruct abc, but only the first obeys these BPE ranks. Reversibility alone does not prove the encoding policy was followed.
+
+## Why one full pass per rank is enough here
+
+After a rule's nonoverlapping pass, no occurrence of that exact pair remains. At any replaced location there is now a new ID, different from both old operands. A pass does not delete a region and join two untouched tokens: the replacement token remains between its neighbors.
+
+A later rule emits an ID higher than every ID available to an earlier rule. Any newly changed adjacency therefore includes that later ID and cannot equal the earlier pair; unchanged adjacencies were already handled. Consequently a later merge cannot recreate an earlier-ranked match. Applying all matches of rank 0, then all matches of rank 1, and so on gives the same result as repeatedly choosing the lowest-ranked available pair, using the same left-to-right overlap policy. This argument relies on this lab's fresh increasing IDs, exact pair rules and replacement behavior; it does not equate all tokenizer algorithms.
+
+## Unicode pieces and honest boundaries
+
+A vocabulary piece **need not be valid UTF-8 by itself**. For example, é is bytes `[195,169]`; either byte alone fails strict UTF-8 decoding. A merge may also cover only part of a longer scalar or cross a scalar boundary. Piece displays therefore use ID plus the saved JSON byte expansion. Do not decode each piece separately or replace invalid pieces with a replacement character. Concatenate **all** content expansions, then strictly decode the complete stream, rejecting malformed leads, continuations, overlong encodings, surrogate values and out-of-range scalars.
+
+For an actual learned example, use corpus and target `猫` with one merge. Its bytes are `[231,140,171]`. Adjacent pairs `(231,140)` and `(140,171)` each occur once; numeric tie order chooses `(140,171)→256`. Both corpus and target become `[231,256]`. Rule256Bytes=`[140,171]` contains only **continuation bytes**, which can follow a UTF-8 lead but cannot start a scalar. That piece alone is invalid text. Expanding both tokens first gives `[231,140,171]`; the strict decoder removes the prefixes and combines payloads 7,12,43 as 7·4096+12·64+43=29483, the scalar U+732B, reconstructing 猫. The invalid piece is useful stored bytes, not a corrupted character to repair.
+
+Spaces, NUL (the U+0000 control scalar), case, a leading BOM (byte-order mark, U+FEFF) and combining forms remain data. There is no **normalization**, a rewrite between equivalent Unicode forms, or preliminary word splitting. Precomposed é and e followed by a combining accent may look similar but have different byte streams and may learn different rules. The byte vocabulary still covers valid text absent from the corpus; no unknown-word deletion is needed. A piece's JSON expansion is its bracketed decimal byte list, not an independently decoded string.
+
+With merges=0, there are no training rounds or target rank passes: the target keeps its byte IDs. With an empty or one-byte corpus, a positive budget learns zero rules because there is no adjacent pair; it stops once, without fictional merges. Requested and actual counts must remain distinct. An empty target produces `[]` with EOS off or `[512]` with it on, even when the corpus learned rules. No first target match is invented.
+
+Do not decide that a corpus is too short by counting visible characters or scalars. Corpus `é` contains one scalar but **two byte tokens**, `[195,169]`. With target `é`, merges=4 and EOS off, its real first selection learns `(195,169)→256`. Both streams become `[256]`; only then does training stop because one current token remains. The summaries are **corpusBytes=2, byteCount=2, actualMerges=1, tokenCount=1**. A one-byte ASCII corpus such as `a` instead has no first selection. A single multibyte scalar is therefore a useful counterexample to a mistaken scalar-count no-rule branch.
+
+Each field is limited to **24 actual UTF-8 bytes**, independently. **UTF-16**, JavaScript's string representation, uses one or two 16-bit storage units per scalar; its surrogate units are valid only in a correct high/low pair. The early UTF-16 storage-unit bound rejects necessarily oversized text, surrogate validation rejects invalid scalar representations, and the actual byte bound then catches multibyte overflow. All raw fields and numeric domains validate before corpus Unicode semantics and then target semantics. Invalid edits preserve their raw drafts but hide the successful result, trace, tensors and grading; no stale answer substitutes for an invalid state. Editing, resetting and selecting a saved step clear grades. Hydration, rendering and interaction behavior remain unrun.
+
+The private decoder also rejects malformed ID/rule storage, unknown or inactive IDs, invalid operand references, duplicate pairs and misplaced EOS. A **dense array** has an entry at every index. Arrays and rule objects require **own data entries**, stored directly rather than inherited, checked before reading values; an **accessor** that could run code during a read is not accepted as stored data. Old IV-37/38 helpers retain their separate contracts. This tokenizer demonstrates reversible rules on a tiny corpus; it provides no model-quality, compression-ratio, speed or language-coverage benchmark.
+
+<details>
+<summary>Why the complete trace fits without discarding operations</summary>
+
+This is a manual size argument, not a timing measurement. For k actual rules, where 0≤k≤4, each successful training round shortens the corpus token list by at least one. At current length L, counting takes at most L−1 records, comparing candidates at most L−1, selecting one, and replacement at most L−1: together at most 3L−2. Summing over starting lengths at most 24,23,… gives at most 70k−3k(k−1)/2 records; explicit byte concatenations add at most k.
+
+The two source scalar encoders add at most 48 records and target scans at most 24k. Both actual expansion-and-scalar decoders together add at most 96−k: final corpus tokens at most 24−k, target content tokens at most 24, and decoded scalars at most 24 for each string. Setup and final comparison add two, optional EOS append/strip add two, and terminal stop adds at most one. Total records are therefore at most 149+94k−3k(k−1)/2, which increases across k=0..4 to a maximum of **507**, below the 512-record capacity. The decoder-only bound 92 applies at k=4; smaller k require the conditional 96−k bound. No steps need to be truncated.
+
+</details>
+
+## Read the actual maintained Python
+
+<PythonSource source={python} />
+<PythonSource source={bpeSource} />
+<PythonSource source={tokenSource} />
+
+These are the complete raw repository files `iv39.py`, `bpe_reference.py` and `token_reference.py`, not rewritten examples. Keep all three together: loading resolves helpers relative to each file's `__file__`, rather than depending on the caller's working directory. NumPy stores exact integer lists; explicit scalar loops specify counts, comparisons, replacement and Unicode reconstruction. No Python module was imported or executed to prepare this lesson.
+
+The UTF-8 helper's `utf8_encode` records each validated scalar and its bytes. Its `utf8_decode` removes lead/continuation prefixes, combines six-bit payload groups with accumulator=previous·64+payload, validates the scalar and constructs the actual text. `TokenTrace` packages the saved scalar outputs, steps, tensors and textual metadata; it does not infer a reconstruction from the original input. Count and rank operations belong to the BPE helper, keeping IV-37/38's fixed-vocabulary behavior separate.
+
+Read `derive_iv39` in the wrapper as the complete journey. `bpe_state` checks all raw controls; `encode_bounded` converts corpus first and target second while enforcing the 24-byte contract. `train_bpe` returns actual final corpus `ids` and learned `rules`. `encode_bpe` applies those rules to the separate source bytes, followed by optional target EOS. Two `decode_bpe_ids` calls reconstruct the corpus with EOS off and the target with its chosen flag. Only afterward are `corpus_equal` and `equal` calculated. The final `trace.result(summary, tensors, texts)` retains numeric evidence and actual reconstructed strings together.
+
+Inside `train_bpe`, the dictionary `counts` uses numeric `(left,right)` tuple keys; its counting loop advances one position to include overlaps. `sorted(counts)` orders candidates numerically. The comparison loop saves each candidate and current best before choosing the winner. `left_bytes` and `right_bytes` supply the operands to `np.concatenate`; this joins bytes in order, without normalization. `replace_pass` instead advances by consumed=1 or 2 and saves every copied or merged ID, along with complete Before/After lists. `encode_bpe` reuses that pass in learned rank order; it never recounts target pairs. `decode_bpe_ids` checks the rule table and ID namespace, expands each actual ID and delegates only the complete byte stream to `utf8_decode`.
+
+The saved operation order is `setup`, all `corpus_scalar_i`, all `source_scalar_i`, then each round's `train_count_r_p`, `train_compare_r_j`, `train_select_r`, `train_rule_r` and `train_replace_r_p`. A genuine early stop, if needed, follows completed rounds. Target passes save `encode_replace_r_p`, then optional `target_eos`. Actual inverses save `corpus_expand_i` and `corpus_decode_i`, then `target_expand_i`, optional `target_strip_eos`, and `target_decode_i`, ending with `roundtrip`. Here r is rank, p is current input-token position, j is sorted candidate index, and i indexes the relevant scalar or content token. Widths, bytes, scalar payloads and reverse accumulators are saved numbers, not computed again from a view's labels.
+
+## Five graded questions and how to correct a mistake
+
+These outlines follow the lab's actual five questions. **Training corpus** and **Input text** are independent editable fields. **Requested learned merges (maximum budget)** changes m; **Append explicit end-of-sequence (EOS) to target only** changes e. Editing any input, resetting or selecting a calculation step clears grades. The live question always uses the saved **first training selection**, even if the trace picker inspects another operation. The reset and counterexample questions specify their own inputs explicitly; changing your current text does not change those stated examples.
+
+1. **`learned-byte-pair`: What does one rule mean?** Choose the second option: a selected adjacent pair of current token IDs gets a new ID whose bytes are the left expansion followed by the right expansion. A larger ID does not mean a more meaningful word and cannot justify discarding spaces. A merge need not join two visible letters: it can cross a boundary or cover only part of a scalar. Its byte expansion, rather than its label or apparent meaning, makes the rule reversible.
+2. **`default-ranked-encoding`: Encode and reconstruct the reset case.** Choose the third option, `[257,256]`: rank 0 creates three copies of 256, rank 1 merges the first two and copies the third, and expansion joins four bytes then two. `[257,257]` would expand to eight bytes and invent two extra bytes. `[256,256,256]` reconstructs six bytes but incorrectly stops before applying learned rank 1. With EOS enabled a final 512 would be appended; the question explicitly says EOS off.
+3. **`live-first-merge`: Explain the actual first selection or its absence.** The second option is correct in all three branches. When `train_select_0` exists, read its saved id, left, right and frequency; at reset these are 256,97,98,2. Choose greatest overlapping-pair frequency with numeric tuple tie-breaking, followed by disjoint replacements. The frequency does not authorize consuming overlapping tokens twice, and encounter order cannot replace the tie policy: `bbaa` chooses last-encountered aa. With **zero requested merges**, no selection exists because the budget skips training, even if adjacent byte pairs are available. No count, replacement or early-stop event is fabricated; the target retains its byte IDs plus only explicit EOS. This is not a malformed corpus that needs padding. With a **positive budget and no first selection**, the valid corpus has fewer than two initial byte tokens, so one real early stop reports actualMerges=0 and the target uses byte fallback. The budget is a maximum, not an instruction to invent rules. This branch must not use scalar count: with corpus and target `é`, budget 4 and EOS off, the real first selection is `(195,169)→256`, both streams are `[256]`, and only then does training stop at actualMerges=1.
+4. **`overlap-count-versus-replace`: Separate frequency from replacement count.** For `aaaa` with one merge, choose the first option: frequency **3**, then two disjoint replacements yielding `[256,256]`. Counting visits positions 0,1,2; replacement consumes 0/1 and 2/3. Frequency 2 incorrectly excludes overlapping counts. Three output copies of 256 incorrectly reuse middle bytes and would expand to six a bytes instead of four.
+5. **`rank-versus-longest`: Transfer numeric ties and ranks to another corpus.** For `bc bc ab`, three merges, target `abc` and EOS off, choose the third option: `(97,98)` wins round 2 over `(257,97)` and `(257,257)`, while target rank 0 merges bc first, leaving `[97,256]`. Comparing string keys can misorder 257 and 97; insertion order is not the tie policy either. Choosing `[258,99]` because ab is a dictionary prefix switches to longest-prefix lookup. The actual higher-rank rules cannot undo bc or recreate their lower-ID operands, which explains both the counterexample and the one-pass rank proof.
+
+## Recap and the planned next-token bridge
+
+- Learn pair frequencies from the corpus; encode the separate target using fixed learned ranks.
+- Count every adjacent occurrence, break ties by numeric ID tuples, and replace left to right without overlap.
+- The default learns ab/256 then abab/257; target ababab becomes `[257,256]`, with optional tail 512.
+- Expand actual IDs to bytes, concatenate everything, strictly decode, then compare with the originals.
+
+The planned next chapter, <PrerequisiteLink id="IV-40" />, asks which token comes next given earlier tokens. This chapter supplies the reversible IDs that define those positions; it does not yet assign next-token probabilities or train a language model.

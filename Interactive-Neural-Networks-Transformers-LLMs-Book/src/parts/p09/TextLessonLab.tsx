@@ -10,10 +10,11 @@ interface Props {
   derive: (state: TextState) => TextResult;
   exercises: (result: DefinedTextResult) => Exercise[];
   projection: (result: DefinedTextResult, selectedStep: StepRecord | undefined) => ComponentChildren;
+  textControls?: { key: string; label: string }[]; byteBound?: number;
   children?: ComponentChildren;
 }
 const draftsFrom = (state: TextState): Record<string, string> => Object.fromEntries(Object.entries(state).map(([key, value]) => [key, String(value)]));
-export default function TextLessonLab({ id, title, initial, controls, derive, exercises, projection, children }: Props) {
+export default function TextLessonLab({ id, title, initial, controls, derive, exercises, projection, textControls = [{ key: 'text', label: 'Input text' }], byteBound = 32, children }: Props) {
   const [state, setState] = useState(() => snapshot(initial));
   const [drafts, setDrafts] = useState(() => draftsFrom(initial));
   const [invalid, setInvalid] = useState('');
@@ -29,7 +30,7 @@ export default function TextLessonLab({ id, title, initial, controls, derive, ex
   const error = result.status === 'unavailable' ? `${result.code}: ${result.reason}` : '';
   function edit(key: string, raw: string) {
     const next = { ...drafts, [key]: raw }; setDrafts(next); setCursor(0); setAnswers({});
-    const values: TextState = { text: next.text };
+    const values: TextState = Object.fromEntries(textControls.map(control => [control.key, next[control.key]]));
     for (const control of controls) {
       const numericText = next[control.key]?.trim();
       if (!numericText || !/^(?:0|[1-9]\d*)$/.test(numericText)) { setInvalid(`${control.label}: choose an integer from ${control.min} to ${control.max}.`); return; }
@@ -49,12 +50,14 @@ export default function TextLessonLab({ id, title, initial, controls, derive, ex
   return <section class="lesson-lab text-lesson-lab" aria-labelledby={`${id}-lab-title`} data-lesson={id}>
     <style>{`.text-lesson-lab{min-width:0}.text-lesson-lab .text-input{display:grid;gap:.4rem;margin:1rem 0;font-weight:650}.text-lesson-lab textarea{width:100%;min-height:6rem;resize:vertical;white-space:pre-wrap;border:1px solid var(--line);border-radius:.35rem;background:var(--surface);padding:.65rem;font:1rem/1.6 ui-monospace,monospace}.text-lesson-lab .saved-text{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;max-width:100%}.text-lesson-lab .token-operations{margin-block:1rem}.text-lesson-lab .token-operations article{border-top:1px solid var(--line);padding-block:.75rem}.text-lesson-lab .text-metadata dd{margin-left:0;overflow-wrap:anywhere}.text-lesson-lab .trace-picker{flex:1;min-width:0}.text-lesson-lab .trace-picker label{display:block}.text-lesson-lab .trace-picker select{max-width:100%}.text-lesson-lab .answer-option{overflow-wrap:anywhere}`}</style>
     <header class="lab-heading"><div><span class="eyebrow">Compute it yourself</span><h2 id={`${id}-lab-title`}>{title}</h2></div><button type="button" onClick={reset}>Reset example</button></header>
-    <p>Type text to recompute the complete encoding and its actual reverse decoding. Spaces, combining marks, control characters and a leading BOM are data. Nothing is trimmed or normalized. This tiny lab accepts at most 32 UTF-8 bytes and reports longer input explicitly.</p>
+    <p>Type text to recompute the complete encoding and its actual reverse decoding. Spaces, combining marks, control characters and a leading BOM are data. Nothing is trimmed or normalized. This tiny lab accepts at most {byteBound} UTF-8 bytes per text field and reports longer input explicitly.</p>
     {defined && <div class="numeric-summary" aria-label="Complete results from starting inputs">{Object.entries(defined.outputs).slice(0, 4).map(([key, value]) => <div key={key}><span>{key}</span><output data-output={key}>{String(value)}</output></div>)}</div>}
-    <label class="text-input" for={`${id}-text`}>Input text (exact Unicode; at most 32 UTF-8 bytes)
-      <textarea id={`${id}-text`} name="text" rows={3} value={drafts.text} onInput={event => edit('text', event.currentTarget.value)} spellcheck={false} autoCapitalize="off" autoComplete="off" aria-invalid={!!error} aria-describedby={`${id}-text-help${error ? ` ${id}-error` : ''}`} />
-    </label>
-    <p id={`${id}-text-help`}>Empty text is valid. No maximum-length attribute silently cuts the input. UTF-16 storage units, Unicode scalars and UTF-8 bytes count different things. The escaped input below reveals spaces and line breaks; byte tables retain every byte.</p>
+    {textControls.map(control => <div key={control.key}>
+      <label class="text-input" for={`${id}-${control.key}`}>{control.label} (exact Unicode; at most {byteBound} UTF-8 bytes)
+        <textarea id={`${id}-${control.key}`} name={control.key} rows={3} value={drafts[control.key]} onInput={event => edit(control.key, event.currentTarget.value)} spellcheck={false} autoCapitalize="off" autoComplete="off" aria-invalid={!!error} aria-describedby={`${id}-${control.key}-help${error ? ` ${id}-error` : ''}`} />
+      </label>
+      <p id={`${id}-${control.key}-help`}>Empty text is valid. Your text is preserved; longer input is reported instead of cut off. UTF-16 storage units, Unicode scalars and UTF-8 bytes count different things. The escaped input below reveals spaces and line breaks; byte tables retain every byte.</p>
+    </div>)}
     <div class="lab-controls">{controls.map(control => <label key={control.key} for={`${id}-${control.key}`}>{control.label}
       <select id={`${id}-${control.key}`} name={control.key} value={drafts[control.key]} onChange={event => edit(control.key, event.currentTarget.value)} aria-invalid={!!error} aria-describedby={error ? `${id}-error` : undefined}>
         {control.choices?.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
