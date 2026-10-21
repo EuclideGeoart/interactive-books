@@ -1,0 +1,334 @@
+---
+chapterId: IV-33
+title: "A Complete Transformer Block"
+description: "Hand-trace all three tokens through two LayerNorms, real multi-head attention, two residual additions and the shared feed-forward network in pre-norm order."
+prerequisites: [IV-29, IV-30, IV-31, IV-32]
+---
+
+import IV33Lab from '../IV33Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p07/iv33.py?raw';
+import ffnWrapper from '../../../../code/python/p07/iv32.py?raw';
+import blockSource from '../../../../code/python/p07/block_reference.py?raw';
+import ffnSource from '../../../../code/python/p07/ffn_reference.py?raw';
+import componentSource from '../../../../code/python/p07/component_reference.py?raw';
+import headSource from '../../../../code/python/p06/head_reference.py?raw';
+
+A transformer block combines two jobs: exchange information between allowed token positions, then transform the features at each position. Residual additions keep an explicit route for the incoming values around each branch. Normalization prepares the inputs to those branches. The order matters: changing which tensor a branch receives changes the calculation, even when every tensor has the same shape.
+
+**Learning objective:** Compose attention, residual, normalization and FFN in order. FFN means feed-forward network.
+
+Review <PrerequisiteLink id="IV-29" /> for joining attention heads, <PrerequisiteLink id="IV-30" /> for residuals, <PrerequisiteLink id="IV-31" /> for normalization and <PrerequisiteLink id="IV-32" /> for the shared feed-forward calculation. Book II's <PrerequisiteLink id="II.10" /> explains composition, and <PrerequisiteLink id="VIII.3" /> explains numerical conditioning, or sensitivity to input errors. Book III's <PrerequisiteLink id="III-41" /> connects composition to neural representations. We use hand-set parameters to expose a forward calculation; we do not train a language model here.
+
+## Inspect the whole block first
+
+<IV33Lab client:load />
+
+Reset begins with rows (3,1),(2,2),(−1,1), two attention heads and causal masking. Follow the stage flow from X to Y, then inspect one token's normalization records, each head's query/key/value projections, score and probability rows, output projection, residual sums and hidden FFN features. Calculation-step navigation shows saved operands. Changing an inspector selector changes your view; editing a numeric input starts a new computation.
+
+Open the initially closed input, projection and FFN parameter groups before editing their entries. **LN1 feature scales and offsets** and **LN2 feature scales and offsets** contain the independent gamma/beta values. Dimensions, mask choices and both epsilons remain visible. Try an output-projection edit and watch the first residual before following the second normalization. Reset before the exact worked example. The lab's five graded questions use fixed named coordinates, independently of the selected view.
+
+## Name the operations before composing them
+
+A **token row** is a position's feature vector. A **tensor** is an array with named axes. X[B,T,D] has B sequences, T token positions and D=2 features. Lowercase b,t,d are zero-based indices. A **residual stream** is the tensor carried forward by adding a branch result to its incoming tensor; “skip” names the route bypassing that branch.
+
+**LN** means layer normalization, applied here only over a token's two features. It subtracts their mean, divides by a stabilized standard deviation, multiplies by per-feature scale gamma and adds per-feature offset beta. **Pre-norm** means that normalization happens *before* a branch, while the residual skip keeps the branch's unnormalized incoming stream. Two independent parameter sets LN₁ and LN₂ are used. Their subscripts identify stages, not tokens.
+
+**MHA** means multi-head attention: each head forms its own queries Q, keys K and values V. Queries and keys determine scores; normalized scores determine how value rows are combined. H counts heads, Dk counts query/key features per head and Dv counts value features per head. A **mask** specifies which keys a query may use. A **causal** mask allows key j only when j≤i for query i. A logit is a score presented to softmax; **softmax** exponentiates allowed logits and divides by their exponential sum to form probabilities. The softmax is over keys within one batch, head and query, never over heads or batches.
+
+**FFN** means feed-forward network; here it is a shared **MLP**, or multilayer perceptron, with two affine layers. An affine layer multiplies features by weights and adds a bias. Its hidden activation is **ReLU**, the rectified linear unit max(0,z), including ReLU(0)=0. The preactivation z is the affine result before ReLU; its activation is the value afterward. Z stores all preactivations and Hidden stores all activations. M=3 counts hidden features and is unrelated to H heads. These definitions apply locally even if you have not memorized the abbreviations from earlier chapters.
+
+The exact six-stage order is:
+
+$$
+N_1=\operatorname{LN}_1(X),\quad A=\operatorname{MHA}(N_1,\mathrm{mask}),\quad R_1=X+A,
+$$
+$$
+N_2=\operatorname{LN}_2(R_1),\quad F=\operatorname{FFN}(N_2),\quad Y=R_1+F.
+$$
+
+N₁ and N₂ are the normalized branch inputs. A is the attention branch after joining heads and multiplying by output weights; R₁ is the first residual sum; F is the FFN branch; Y is the block output. A is **not** the attention probability matrix. No normalization follows the final addition in this declared pre-norm block.
+
+The two residual additions require identical dimensions **and named axes** `[B,T,2]`, B,T,D. Equal element counts alone do not make tensors addable. There is no implicit broadcasting, head average or hidden output softmax.
+
+<div class="table-scroll" role="region" aria-label="Complete block tensor shapes and the axes over which work occurs" tabindex="0">
+
+| Stage records | Shape | Meaning |
+| --- | --- | --- |
+| X, N1, A stored as AttnY, R1, N2, F, Y | `[B,T,2]` | Two features per token throughout the residual stream |
+| N1Gamma, N1Beta; N2Gamma, N2Beta | `[2]` | Independent shared feature scales and offsets |
+| Each norm's Mean, Variance, Denominator | `[B,T,1]` | Separate statistic per token, axes B,T,Statistic |
+| Each norm's Centered, Normalized | `[B,T,2]` | Feature-wise intermediate values |
+| AttnWQ, AttnWK; AttnWV | `[2,H*Dk]`; `[2,H*Dv]` | Packed head projection weights |
+| AttnQHeads, AttnKHeads; AttnVHeads | `[B,H,T,Dk]`; `[B,H,T,Dv]` | Queries, keys and values separated by head |
+| Attnraw, Attnscores, Attnallowed, Attnlogits, Attnprobabilities | `[B,H,T,T]` | Axes B,H,Query,Key; allowed is boolean |
+| AttnOHeads; AttnC; AttnWO | `[B,H,T,Dv]`; `[B,T,H*Dv]`; `[H*Dv,2]` | Per-head mixtures, concatenation, output projection |
+| W1, b1, Z, Hidden, W2, b2 | `[2,3]`, `[3]`, `[B,T,3]`, `[B,T,3]`, `[3,2]`, `[2]` | The same FFN expansion and contraction as IV-32 |
+
+</div>
+
+Packed query/key/value arrays also preserve their `[B,T,H*width]` and `[B,T,H,width]` layouts before permuting the head axis. Here width is Dk for Q/K and Dv for V. Reshape changes the indexing description without changing flat order; permutation explicitly copies into another axis order; concatenation places all head outputs side by side. None is an average.
+
+<details>
+<summary>How the attention equations extend when you edit head widths</summary>
+
+Weights WQ and WK have packed columns h·Dk+f, where h is the head index and f is a query/key feature index. WV instead has columns h·Dv+g, where g is a value feature index. For each token i, the two N1 features multiply the corresponding weight column. For example:
+
+$$
+Q_{bhif}=\sum_{d=0}^{1}N_{1,bid}W_{Q,d,hD_k+f},\qquad
+K_{bhjf}=\sum_{d=0}^{1}N_{1,bjd}W_{K,d,hD_k+f}.
+$$
+
+V uses the same two-feature sum with WV and its value-feature index g. The query position is i; the key/value position is j. The raw dot product sums only matching f coordinates within one head, then the score divides by the square root of that head's query/key width:
+
+$$
+\mathrm{score}_{bhij}=\frac{\sum_{f=0}^{D_k-1}Q_{bhif}K_{bhjf}}{\sqrt{D_k}}.
+$$
+
+Add the common editable shift to obtain each logit. The allowed-key mask decides which logits participate in softmax; the worked table below shows the maximum subtraction, exponential terms and division. P names the resulting probability tensor. Each head's value feature is then
+
+$$
+O_{bhig}=\sum_{j=0}^{T-1}P_{bhij}V_{bhjg},\qquad
+C_{bi,hD_v+g}=O_{bhig},\qquad
+A_{bid}=\sum_{c=0}^{HD_v-1}C_{bic}W_{O,cd}.
+$$
+
+Here O is the per-head output, C is the concatenation and c indexes its joined features. T−1, Dk−1 and H·Dv−1 mean the last zero-based index on their respective axes. The summation sign means add the listed contributions in ascending index order. Attention's O sum mixes allowed token values; its A sum recombines joined head features at the same token. Neither mixes batches. WO maps H·Dv features back to two so A can be added to X. The FFN subsequently transforms N2 as ReLU(N2W1+b1)W2+b2, with no token sum.
+
+</details>
+
+## The full three-token hand calculation
+
+Everything below is an **exact real manual expression**, not an observed runtime output. All indices refer to batch zero. Defaults are B=1,T=3,D=2,H=2,Dk=Dv=1; both norms have gamma=(1,1), beta=(0,0), epsilon ε=3. Epsilon sits inside each square root. Three is chosen for hand-friendly arithmetic, not as a production recommendation.
+
+### 1. First LayerNorm: calculate every token separately
+
+For row x, μ=(x₀+x₁)/2 is the mean; c_d=x_d−μ is a centered feature. Population variance is ν=(c₀²+c₁²)/2, dividing by D=2 rather than the sample-statistic divisor D−1. The denominator is q=√(ν+ε), and the output feature is gamma_d·(c_d/q)+beta_d.
+
+<div class="table-scroll" role="region" aria-label="Full first normalization statistics and affine outputs for all three tokens" tabindex="0">
+
+| t, X | Sum → mean μ | Centered c | Squares → sum → variance ν | + ε → denominator q | Divide, scale by 1, add 0 → N1 |
+| --- | --- | --- | --- | --- | --- |
+| 0, (3,1) | 3+1=4 → 4/2=2 | (3−2,1−2)=(1,−1) | (1·1,(−1)·(−1))=(1,1) → 2 → 1 | 1+3=4 → √4=2 | (1·(1/2)+0,1·(−1/2)+0)=(1/2,−1/2) |
+| 1, (2,2) | 2+2=4 → 4/2=2 | (0,0) | (0·0,0·0)=(0,0) → 0 → 0 | 0+3=3 → √3 | (1·0/√3+0,1·0/√3+0)=(0,0) |
+| 2, (−1,1) | −1+1=0 → 0/2=0 | (−1,1) | ((−1)·(−1),1·1)=(1,1) → 2 → 1 | 1+3=4 → √4=2 | (1·(−1/2)+0,1·(1/2)+0)=(−1/2,1/2) |
+
+</div>
+
+Each statistic uses one row only. LN₂ will later recompute statistics from R₁, with its own parameters; it cannot reuse these means simply because its shape matches.
+
+### 2. Actual attention projections, scores and masks
+
+At the default one-feature width, each of WQ, WK and WV is the matrix with rows (1,0),(0,1). Head zero selects N1 feature zero; head one selects feature one. For **each** role Q,K,V the explicit products are:
+
+<div class="table-scroll" role="region" aria-label="Every default query key and value projection product, shared table for three identical default weight matrices" tabindex="0">
+
+| t | Head 0: two products and sum | Head 1: two products and sum |
+| --- | --- | --- |
+| 0 | (1/2)·1+(−1/2)·0=1/2+0=1/2 | (1/2)·0+(−1/2)·1=0−1/2=−1/2 |
+| 1 | 0·1+0·0=0+0=0 | 0·0+0·1=0+0=0 |
+| 2 | (−1/2)·1+(1/2)·0=−1/2+0=−1/2 | (−1/2)·0+(1/2)·1=0+1/2=1/2 |
+
+</div>
+
+This table applies three times because these **particular** Q/K/V weights coincide. They remain separately editable projections. Denote the head-zero scalar sequence by r=(1/2,0,−1/2). Head one has −r. Each raw score is Q_iK_j, divided by √Dk=√1=1. Both heads' score maps coincide since (−r_i)(−r_j)=r_ir_j, although their V sequences are opposite.
+
+<div class="table-scroll" role="region" aria-label="All nine default per-head score products and causal permissions" tabindex="0">
+
+| Query i, key j | Head 0 product | Head 1 product | Score in either head after ÷1 | Allowed j≤i? |
+| --- | --- | --- | --- | --- |
+| 0,0 | (1/2)(1/2)=1/4 | (−1/2)(−1/2)=1/4 | 1/4 | yes |
+| 0,1 | (1/2)·0=0 | (−1/2)·0=0 | 0 | no |
+| 0,2 | (1/2)(−1/2)=−1/4 | (−1/2)(1/2)=−1/4 | −1/4 | no |
+| 1,0 | 0·(1/2)=0 | 0·(−1/2)=0 | 0 | yes |
+| 1,1 | 0·0=0 | 0·0=0 | 0 | yes |
+| 1,2 | 0·(−1/2)=0 | 0·(1/2)=0 | 0 | no |
+| 2,0 | (−1/2)(1/2)=−1/4 | (1/2)(−1/2)=−1/4 | −1/4 | yes |
+| 2,1 | (−1/2)·0=0 | (1/2)·0=0 | 0 | yes |
+| 2,2 | (−1/2)(−1/2)=1/4 | (1/2)(1/2)=1/4 | 1/4 | yes |
+
+</div>
+
+Define s=exp(1/4), where exp is the exponential function, and E=1+s+s². Both are positive scalars. The default common logit shift is zero. Stable softmax subtracts the maximum **allowed** logit before exponentiating; forbidden keys get terms and probabilities exactly zero, not exp(0)=1.
+
+<div class="table-scroll" role="region" aria-label="Stable softmax terms denominators and full probability rows in each default head" tabindex="0">
+
+| Query i | Allowed maximum | Allowed shifted logits | Terms over keys 0,1,2 | Ascending term sum | Probabilities P over keys 0,1,2 |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 1/4 | key 0: 1/4−1/4=0 | (1,0,0) | ((0+1)+0)+0=1 | (1,0,0) |
+| 1 | 0 | keys 0,1: 0−0=0 each | (1,1,0) | ((0+1)+1)+0=2 | (1/2,1/2,0) |
+| 2 | 1/4 | (−1/2,−1/4,0) | (s⁻²,s⁻¹,1) | ((0+s⁻²)+s⁻¹)+1 | (1/E,s/E,s²/E) |
+
+</div>
+
+The last row's displayed probabilities multiply numerator and denominator of each stable quotient by s². This is an exact algebraic simplification, not a replacement for the implementation's subtraction/exponential/sum order. P has separate head rows even though their default values coincide.
+
+### 3. Weighted values, concatenation and output projection
+
+Each head output is the key-weighted sum ∑_j P_ijV_j. Start from zero, multiply and immediately accumulate in ascending key order, including forbidden zero products. Define
+
+$$
+a=\frac{1-s^2}{2(1+s+s^2)}=\frac{1-s^2}{2E}.
+$$
+
+<div class="table-scroll" role="region" aria-label="Every default weighted value product and running sum in both heads" tabindex="0">
+
+| Head h, token t | product0; running0 | product1; running1 | product2; running2 = head output |
+| --- | --- | --- | --- |
+| 0,0 | 1·(1/2)=1/2; 1/2 | 0·0=0; 1/2+0=1/2 | 0·(−1/2)=0; 1/2+0=1/2 |
+| 0,1 | (1/2)(1/2)=1/4; 1/4 | (1/2)·0=0; 1/4+0=1/4 | 0·(−1/2)=0; 1/4+0=1/4 |
+| 0,2 | (1/E)(1/2)=1/(2E); 1/(2E) | (s/E)·0=0; 1/(2E) | (s²/E)(−1/2)=−s²/(2E); (1−s²)/(2E)=a |
+| 1,0 | 1·(−1/2)=−1/2; −1/2 | 0·0=0; −1/2 | 0·(1/2)=0; −1/2 |
+| 1,1 | (1/2)(−1/2)=−1/4; −1/4 | (1/2)·0=0; −1/4 | 0·(1/2)=0; −1/4 |
+| 1,2 | (1/E)(−1/2)=−1/(2E); −1/(2E) | (s/E)·0=0; −1/(2E) | (s²/E)(1/2)=s²/(2E); (s²−1)/(2E)=−a |
+
+</div>
+
+Concatenation copies the head-zero and head-one scalars into rows C=(1/2,−1/2),(1/4,−1/4),(a,−a). The default output matrix WO has rows (1,1),(1,−1). Thus A=CWO; its two output features are a sum and a difference, not the average of the heads.
+
+<div class="table-scroll" role="region" aria-label="All default attention output projection products and immediate running sums" tabindex="0">
+
+| t,d | First product; running0 from 0 | Second product; running1 = A |
+| --- | --- | --- |
+| 0,0 | (1/2)·1=1/2; 1/2 | (−1/2)·1=−1/2; 1/2−1/2=0 |
+| 0,1 | (1/2)·1=1/2; 1/2 | (−1/2)(−1)=1/2; 1/2+1/2=1 |
+| 1,0 | (1/4)·1=1/4; 1/4 | (−1/4)·1=−1/4; 1/4−1/4=0 |
+| 1,1 | (1/4)·1=1/4; 1/4 | (−1/4)(−1)=1/4; 1/4+1/4=1/2 |
+| 2,0 | a·1=a; a | (−a)·1=−a; a−a=0 |
+| 2,1 | a·1=a; a | (−a)(−1)=a; a+a=2a |
+
+</div>
+
+### 4. First residual, then an independent second LayerNorm
+
+Add A to the original **X**, not N₁. All six residual additions are:
+
+$$
+R_{1,0}=(3+0,1+1)=(3,2),\quad
+R_{1,1}=(2+0,2+\tfrac12)=(2,\tfrac52),\quad
+R_{1,2}=(-1+0,1+2a)=(-1,1+2a).
+$$
+
+The second index here is token position; each parenthesized pair contains feature zero and feature one. LN₂ now takes these new rows. Define u=1/√13 and v=(1+a)/√((1+a)²+3). Since s>1, a is negative; also E>s²−1, so a is greater than −1/2. Consequently 1+a>0, hence u>0 and v>0. These signs determine which FFN features survive ReLU.
+
+<div class="table-scroll" role="region" aria-label="Full second normalization statistics and affine outputs for all three residual rows" tabindex="0">
+
+| t, R1 | Sum → mean | Centered features | Squared deviations → sum → population variance | +3 → denominator | Divide, scale by 1, add 0 → N2 |
+| --- | --- | --- | --- | --- | --- |
+| 0, (3,2) | 3+2=5 → 5/2 | (3−5/2,2−5/2)=(1/2,−1/2) | (1/4,1/4) → 1/2 → 1/4 | 1/4+3=13/4 → √13/2 | (1·(1/2)/(√13/2)+0,1·(−1/2)/(√13/2)+0)=(u,−u) |
+| 1, (2,5/2) | 2+5/2=9/2 → 9/4 | (2−9/4,5/2−9/4)=(−1/4,1/4) | (1/16,1/16) → 1/8 → 1/16 | 1/16+3=49/16 → 7/4 | (1·(−1/4)/(7/4)+0,1·(1/4)/(7/4)+0)=(−1/7,1/7) |
+| 2, (−1,1+2a) | −1+1+2a=2a → a | (−1−a,1+a) | ((1+a)²,(1+a)²) → 2(1+a)² → (1+a)² | (1+a)²+3 → √((1+a)²+3) | (1·(−1−a)/q+0,1·(1+a)/q+0)=(−v,v), q=√((1+a)²+3) |
+
+</div>
+
+A normalization changes the branch input without replacing its skip stream. N₂ is therefore (u,−u),(−1/7,1/7),(−v,v), while R₁ remains available for the final addition. Even with gamma one and beta zero, positive epsilon means normalized variance is ν/(ν+ε), generally below one.
+
+### 5. Full FFN on these normalized rows
+
+Use the same W1 rows (1,0,1),(0,1,−1), W2 rows (1/2,0),(0,−1/2),(1/4,1/4), and all-zero biases as IV-32. All hidden products, sums, bias additions and activations are:
+
+<div class="table-scroll" role="region" aria-label="All block FFN hidden products preactivations and ReLU outputs for three tokens" tabindex="0">
+
+| t,m | product0 | product1 | sum + hidden bias → z | ReLU(z) → h |
+| --- | --- | --- | --- | --- |
+| 0,0 | u·1=u | (−u)·0=0 | (u+0)+0=u | u |
+| 0,1 | u·0=0 | (−u)·1=−u | (0−u)+0=−u | 0 |
+| 0,2 | u·1=u | (−u)(−1)=u | (u+u)+0=2u | 2u |
+| 1,0 | (−1/7)·1=−1/7 | (1/7)·0=0 | (−1/7+0)+0=−1/7 | 0 |
+| 1,1 | (−1/7)·0=0 | (1/7)·1=1/7 | (0+1/7)+0=1/7 | 1/7 |
+| 1,2 | (−1/7)·1=−1/7 | (1/7)(−1)=−1/7 | (−1/7−1/7)+0=−2/7 | 0 |
+| 2,0 | (−v)·1=−v | v·0=0 | (−v+0)+0=−v | 0 |
+| 2,1 | (−v)·0=0 | v·1=v | (0+v)+0=v | v |
+| 2,2 | (−v)·1=−v | v·(−1)=−v | (−v−v)+0=−2v | 0 |
+
+</div>
+
+The output loop again starts at zero, adds each hidden contribution immediately in m order and adds b2 last:
+
+<div class="table-scroll" role="region" aria-label="All block FFN output products running sums and final bias additions" tabindex="0">
+
+| t,d | product0; running0 | product1; running1 | product2; running2 | + b2 → F |
+| --- | --- | --- | --- | --- |
+| 0,0 | u·1/2=u/2; u/2 | 0·0=0; u/2 | (2u)·1/4=u/2; u | u+0=u |
+| 0,1 | u·0=0; 0 | 0·(−1/2)=0; 0 | (2u)·1/4=u/2; u/2 | u/2+0=u/2 |
+| 1,0 | 0·1/2=0; 0 | (1/7)·0=0; 0 | 0·1/4=0; 0 | 0+0=0 |
+| 1,1 | 0·0=0; 0 | (1/7)(−1/2)=−1/14; −1/14 | 0·1/4=0; −1/14 | −1/14+0=−1/14 |
+| 2,0 | 0·1/2=0; 0 | v·0=0; 0 | 0·1/4=0; 0 | 0+0=0 |
+| 2,1 | 0·0=0; 0 | v·(−1/2)=−v/2; −v/2 | 0·1/4=0; −v/2 | −v/2+0=−v/2 |
+
+</div>
+
+These F rows are (u,u/2),(0,−1/14),(0,−v/2). FFN never sums over another token; the cross-token dependence in this block arrived through attention before LN₂.
+
+### 6. Final residual: keep the incoming R1
+
+Finally Y=R₁+F. Every final coordinate follows directly:
+
+$$
+Y_0=(3+u,\;2+u/2),
+$$
+$$
+Y_1=(2+0,\;5/2-1/14)=(2,\;35/14-1/14)=(2,\;17/7),
+$$
+$$
+Y_2=(-1+0,\;1+2a-v/2)=(-1,\;1+2a-v/2).
+$$
+
+The second token's 17/7 comes from **the changed residual row** (2,5/2) and its own second normalization. Adding F to X instead would give a different answer. This is why operation order is part of the model, not a diagramming preference.
+
+## Read the actual Python composition
+
+NumPy is the numerical-array library used to store shaped float64 arrays. Float64, or binary64, stores finite-precision numbers; exact symbolic cancellations above need not imply bit-for-bit symbolic simplification after every floating-point edit. Stored precision metadata controls display, never the arithmetic input.
+
+Start with `iv33.py`: validate the complete editable state, save setup, and request the full block result. Then read `block_reference.py` in six-stage order. Its two normalization stages call `feature_norm("layer",...)` from `component_reference.py`; both residuals call `same_shape_add`. It uses the actual `project_heads`, `attend_heads` and `join_heads` functions from `head_reference.py`, with active input rows replaced by N₁, then calls `feed_forward` from `ffn_reference.py` on N₂. The separately displayed `iv32.py` shows the isolated FFN wrapper from which that component is reused.
+
+Follow each norm's sum, mean, centered features, squares, population variance, denominator, division, scale and offset. In attention, follow projection products, reshape/permutation copies, score products, allowed keys, exponentials, denominator, probabilities, weighted-value running sums, head concatenation and WO products. The default equal maps arise from sign reversal of Q and K, not from sharing or averaging head outputs.
+
+The saved block records identify attention with `attn_` step prefixes and `Attn` tensor prefixes. `AttnX` contains the actual N₁ values. Only the child attention setup is omitted because the block already saves its full raw starting state; all arithmetic records remain. `r1_0_0_0` and `r2_0_0_0` identify the two residual additions at the first feature of the first token. These names help map a displayed record to a source line without asking the view to calculate a second result.
+
+### Complete block wrapper
+
+<PythonSource source={python} />
+
+### Block composition helper
+
+<PythonSource source={blockSource} />
+
+### Isolated FFN wrapper and shared FFN helper
+
+<PythonSource source={ffnWrapper} />
+<PythonSource source={ffnSource} />
+
+### Reused normalization/residual and attention helpers
+
+<PythonSource source={componentSource} />
+<PythonSource source={headSource} />
+
+The complete source set keeps its file-relative attention import rather than assuming a caller's current directory. The older attention helper has its own `NumericalFault` exception class. The block adapter catches that known class and preserves its code and reason in the component fault class. In particular, a fully masked query must make the **whole block unavailable**, never return successful partial results. These listings and import relationships are source descriptions; none has been executed or accepted as runtime evidence during the hold.
+
+## What an edit can and cannot imply
+
+Setting every W2 output weight and b2 bias to zero makes F=0 and therefore Y=R₁. It does **not** force Y=X: attention may still have added A. Setting only WO to zero makes A=0 and R₁=X, but LN₂ and the FFN can still change Y. For the default first input (3,1), LN₂(X)=(1/2,−1/2). Its hidden preactivations (1/2,−1/2,1) become (1/2,0,1). The FFN outputs ((1/2)(1/2)+0+1/4,0+0+1/4)=(1/2,1/4), so this WO-zero edit gives Y=(7/2,5/4), not (3,1), in exact real arithmetic. Setting W1 to zero does not necessarily zero F either: nonzero b1 creates hidden activations, and b2 can supply output independently. Specify the full conditions before claiming a branch vanishes.
+
+With the causal mask, editing a later token cannot influence an earlier query through attention. LayerNorm and FFN remain row-local, so they do not reopen that forbidden path. Editing a shared projection or FFN parameter can influence many positions because the same parameter is reused. The default distinct head projections nevertheless yield equal maps; different projection weights do not guarantee different attention probabilities, and those probabilities do not explain model reasoning.
+
+Mask modes allow no mask, causal only, padding only, or both. Padding here removes **keys**, while retaining all queries; key-validity flags are shared across batches and heads. Combining a causal mask with an invalid first key leaves query zero with no allowed key. There is then no probability distribution, so `FULLY_MASKED_ROW` replaces the whole block result. A residual route does not repair an undefined attention branch.
+
+All 81 stored inputs are validated, including inactive positions, heads and within-head features. B,H,Dk,Dv are integers from 1 to 2 and T is an integer from 1 to 3; gamma, beta, raw features and weights lie in [−4,4]; each epsilon lies in [10⁻⁸,4]. The finite common logit shift has its own [−10000,10000] bound. Mask mode and validity fields are integer choices. Intermediate N₁ or N₂ values can lie outside raw-editor bounds and must not be clipped: learned affine scales can enlarge normalized values. Shape checks and nonfinite checks remain necessary for derived tensors.
+
+Stable softmax avoids exponentiating large positive shifted logits. It does not eliminate floating-point rounding; very small allowed terms can underflow to zero, which differs from an exactly forbidden key. A large common shift can lose low bits when added to logits before subtraction. Residual paths and positive epsilon do not prove training stability, bounded gradients or learned capability. This block uses LN, not root mean square normalization, has no post-norm, dropout or vocabulary-output probability layer, and supplies no positional encoding or training update.
+
+## Five graded exercise outlines
+
+1. **`pre-norm-order`: Pre-norm order.** LN₁ precedes attention; X remains the first skip. LN₂ takes R₁ before the FFN; R₁ remains the second skip. Reusing LN₁ or adding F to X changes the model.
+2. **`first-residual`: Calculate the fixed default first residual.** X[0,0,:]=(3,1) and A[0,0,:]=(0,1), so R1=(3+0,1+1)=(3,2). Add to X rather than N1=(1/2,−1/2); LN2 happens only after this addition.
+3. **`live-block`: Live final addition.** Read `r2_0_0_0`, always Y[0,0,0]: add its incoming skip and FFN branch. At reset Y[0,0,0]=3+1/√13; changing an inspector selector does not change this question's coordinate.
+4. **`zero-wo`: Output-projection edit.** Setting every active WO entry to zero kills A, leaving R₁=X, then LN₂/FFN still run. The default first input (3,1) becomes (7/2,5/4) under this edit, proving the full block need not be an identity. Q,K,V and probabilities are upstream of WO and stay fixed. A fully masked query remains unavailable.
+5. **`zero-ffn`: Zero-branch counterexample.** Zero all W2 entries and both b2 entries: F=0 and Y=R₁=X+A, which can differ from X. A nonzero attention branch survives the zero FFN: the default first row remains R₁=(3,2), while X=(3,1). Zeroing W1 alone is insufficient when b1 or b2 is nonzero. An entirely masked query instead makes the complete block unavailable.
+
+Use the lab's immediate feedback to identify the missing operation rather than guessing from a tensor's name. Fixed counterexamples state their assumptions; the live arithmetic question reads the current saved operands.
+
+## Recap and bridge
+
+Normalize the branch input, preserve the skip input, calculate the branch and add it back. Repeat with an independent normalization and the row-local FFN. Attention is the stage that mixes allowed token positions; concatenation, normalization and FFN have different jobs and axes. The complete block output is a feature representation, not a trained model's next-token prediction. <PrerequisiteLink id="IV-34" /> next asks what positional information attention needs; this chapter's causal permission rule does not itself supply every kind of position representation.

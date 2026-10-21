@@ -14,12 +14,12 @@ Branch: feature/book-iv-implementation. Baseline: 1e2f2ba48b86a12033e1c16e2cb8bb
 | p04 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Noether + Huygens/Beauvoir implementation; Halley independent assurance; incident recorded |
 | p05 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Two bounded packets; IV25 source-protected, no runtime freeze |
 | p06 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Pasteur/Maxwell/Hubble implementation; Volta independent review; fresh Goodall test source |
-| p07 | Packet A IV30/31 source-reviewed; IV32/33 next | DEFERRED | Fresh bounded source-only assignments; Part remains incomplete |
+| p07 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Two bounded packets; complete FFN and real pre-norm block |
 | p08–p15 | Not started | DEFERRED | Sequential Parts |
 
-Substantive chapter sources authored and source-reviewed: **31/66** (IV-01–IV-31). Part source checkpoints complete: **6/15**. Planned registrations do not count as lessons.
+Substantive chapter sources authored and source-reviewed: **33/66** (IV-01–IV-33). Part source checkpoints complete: **7/15**. Planned registrations do not count as lessons.
 
-Current checkpoint: Part VII packet A IV30/31 source gate complete. Next: packet B IV32/33 feed-forward networks and complete pre-norm block. 155 corrective exercises source-reviewed; 6/15 full Parts complete. Part VII remains incomplete. All runtime acceptance remains deferred.
+Current checkpoint: all Part VII source gates complete. Next: Part VIII positional information IV34–36. 165 corrective exercises source-reviewed; 7/15 full Parts complete. All runtime acceptance remains deferred.
 
 Validation evidence: none. No tests, oracle programs, fixture generators, typechecks, builds, installations, browsers, scans, benchmarks or training executed. Static source reading is not runtime evidence.
 
@@ -78,3 +78,7 @@ Part VI closure: three substantive interactive chapters and fifteen corrective e
 Part VI source commit: **20bdc50a30ed0b9099e6bb161b028b593983d195**. Part VII packet A IV30/31 begins at this baseline; packet B32/33 follows its static integration. No new chapter counted before source gate.
 
 Part VII packet A closure: two substantive chapters/ten corrective exercises, actual residual scalar-probe gradients and feature-only LN/scale-only RMS, canonical NumPy sources, independent Fraction/Decimal authorities, eleven literal cases, unit suites, eleven browser scenarios and owner V3/V5 are authored and source-reviewed. Owner/D closed inactive-state test provenance, tiny rounded-radicand disclosure and VJP vocabulary findings. All five contributors closed with zero nested/heavy execution. Source31/66,155exercises; whole Part count stays6/15 until IV32/33.
+
+Part VII packet A source commit: **2d3ae8e6bd18a1cd1a0145a2b5dfc457790de1f5**. Packet B IV32/33 now starts at this baseline, using the reviewed component kernels and actual p06 attention; all earlier sources read-only. Source counts remain31/66,155exercises,6/15wholeParts until sourcegate.
+
+Part VII closure: packet B adds two substantive interactive chapters, ten corrective exercises, actual shared FFN and full LN1→MHA→R1→LN2→FFN→Y computation, canonical NumPy helpers/wrappers, independent Fraction/Decimal authorities, ten literal cases plus the complete symbolic default, unit/V3/V5 sources and14 browser scenarios. Owner read all implementation, teaching, assurance and browser-test sources; Confucius independently reviewed all numerical/teaching sources and owner V3/V5. Source findings closed before any execution. All five packet-B contributors closed with0nested/0heavy/0Git mutations. Whole Part VII: four chapters,20exercises,21literal cases,25browser scenarios; source33/66,165exercises,7/15Parts. IV08/25 source-protected, not runtime-frozen.

@@ -1,0 +1,156 @@
+---
+chapterId: IV-32
+title: "Position-Wise Feed-Forward Networks"
+description: "Follow each token through shared affine weights, three ReLU hidden features and two output features, calculating every product without mixing token rows."
+prerequisites: [IV-30, IV-09]
+---
+
+import IV32Lab from '../IV32Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p07/iv32.py?raw';
+import ffnSource from '../../../../code/python/p07/ffn_reference.py?raw';
+import componentSource from '../../../../code/python/p07/component_reference.py?raw';
+
+Attention can bring information from several positions into one token's vector. We also need a way to transform the features already at that position. A position-wise feed-forward network applies the same small neural network separately to each token. Sharing the recipe makes the parameters reusable; it does not combine the token rows.
+
+**Learning objective:** Apply token-independent MLP operations using shared parameters. MLP means multilayer perceptron, a network that composes affine layers and a nonlinear activation.
+
+Review <PrerequisiteLink id="IV-30" /> for residual addition and <PrerequisiteLink id="IV-09" /> for nonlinear activations. Book II's <PrerequisiteLink id="II.9" /> and <PrerequisiteLink id="II.10" /> explain matrix products and composition; Book III's <PrerequisiteLink id="III-41" /> motivates composing transformations into representations. Here the weights are hand-set, editable numbers. No learning or parameter update is being performed.
+
+## Start with one editable token
+
+<IV32Lab client:load />
+
+Reset starts with one sequence of three rows: (3,1), (2,2), (−1,1). Inspect the first token's three hidden features and two output features. Then change only x000, the first input feature of batch zero, token zero. That token's path can change; the other token rows keep their own results. Reset, then change the shared hidden bias fb10: every active token uses that bias, although ReLU can hide its effect for some inputs.
+
+B and T select how many stored batch/token rows participate. Open **Input token rows X**, **FFN weights W1**, **FFN bias b1**, **FFN weights W2** or **FFN bias b2** before editing entries; the fields also store a second batch for later inspection. Calculation-step navigation reads saved operands and results. Row selectors choose what you inspect; they do not select which rows compute. The five graded questions use their named coordinates even if you inspect another row.
+
+## What the words, symbols and shapes mean
+
+A **token** is one position's representation, here just a two-number row without attached text. A **feature** is one coordinate of that row. A **tensor** is an array with named axes: X has shape `[B,T,D]`, where B counts sequences, T counts token positions and D=2 counts features. Lowercase b,t,d identify one index, starting at zero. Changing T changes the number of rows, not the width of a row.
+
+**FFN** means feed-forward network: numbers pass through this calculation from input to output. **MLP** means multilayer perceptron, a network made from affine transformations separated by a nonlinearity. **Affine** means multiply by weights and add a bias. A weight controls an input contribution; a bias is an added offset even when the input is zero. **Hidden** names an intermediate feature, not a secret computation. Here M=3 counts hidden features; m identifies one of them. M is fixed and is distinct from the number of attention heads used in the next chapter.
+
+**ReLU**, the rectified linear unit, keeps positive numbers and replaces negative numbers with zero: ReLU(z)=max(0,z). In particular ReLU(0)=0. This is a nonlinear operation: its rule changes at zero. The forward value at zero is unambiguous, although its ordinary derivative does not exist at zero. This chapter calculates only forward values.
+
+<div class="table-scroll" role="region" aria-label="Feed-forward tensors, dimensions and parameter roles" tabindex="0">
+
+| Record | Shape and axes | Meaning |
+| --- | --- | --- |
+| X | `[B,T,2]`, B,T,D | Input token features |
+| W1 | `[2,3]`, D,HiddenFeature | Two input contributions for each hidden feature |
+| b1 | `[3]`, HiddenFeature | Three shared hidden offsets |
+| Z, Hidden | `[B,T,3]`, B,T,HiddenFeature | Preactivations, then ReLU activations |
+| W2 | `[3,2]`, HiddenFeature,D | Three hidden contributions for each output |
+| b2 | `[2]`, D | Two shared output offsets |
+| F | `[B,T,2]`, B,T,D | Final FFN output, before any residual addition |
+
+</div>
+
+A **preactivation** z is the affine result before ReLU; its **activation** h is the result after ReLU. For a single row x=(x₀,x₁), first calculate z=xW1+b1, then h=ReLU(z), then f=hW2+b2. In full-array notation:
+
+$$
+Z=XW_1+b_1,\qquad H_{\mathrm{act}}=\operatorname{ReLU}(Z),\qquad
+F=H_{\mathrm{act}}W_2+b_2.
+$$
+
+The symbol H_act means the Hidden tensor, not an attention-head count. W₁ and W₂ name the two matrices; b₁ and b₂ name their bias vectors, whereas lowercase b without a subscript indexes a batch. The first matrix product matches two input features; the second matches three hidden features. Biases are applied explicitly to each row, using the same three or two stored numbers every time.
+
+These are **row-vector** weights. If you remember Book II's column formula Wx+b, transpose the representation as well as the matrix: `(xW1)ᵀ=W1ᵀxᵀ`. A row-weight W1[2,3] corresponds to column-weight W1ᵀ[3,2]. Neither convention changes the underlying products.
+
+## Why expand, apply ReLU and contract?
+
+The first layer creates three different feature combinations from two inputs. ReLU lets a combination contribute only when its preactivation is positive. The second layer can recombine these three activated features into two signed outputs. Without the nonlinearity, two affine layers collapse to one affine map: `(xW1+b1)W2+b2=x(W1W2)+(b1W2+b2)`. ReLU prevents that collapse across activation changes. It does not guarantee a good representation; useful parameters normally require training elsewhere.
+
+The scalar formulas make the lack of token mixing explicit:
+
+$$
+z_{btm}=X_{bt0}W_{1,0m}+X_{bt1}W_{1,1m}+b_{1,m},\quad
+h_{btm}=\max(0,z_{btm}),\quad
+F_{btd}=\sum_{m=0}^{2}h_{btm}W_{2,md}+b_{2,d}.
+$$
+
+The summation sign means add the three hidden contributions in ascending m order. It does not sum over t or b. Identical input rows therefore have identical outputs under identical shared parameters. Different input rows can also have identical outputs, because ReLU can discard information.
+
+## Work every default product by hand
+
+The following are exact real arithmetic expressions from the hand-set example, not recorded execution output. Defaults use
+
+$$
+W_1=\begin{bmatrix}1&0&1\\0&1&-1\end{bmatrix},\quad b_1=(0,0,0),\qquad
+W_2=\begin{bmatrix}\tfrac12&0\\0&-\tfrac12\\\tfrac14&\tfrac14\end{bmatrix},\quad b_2=(0,0).
+$$
+
+The first index of W1 identifies its input row, and its second identifies its hidden column. For example f102 stores W1[0,2]=1; f112 stores W1[1,2]=−1. The field f220 stores W2[2,0]=1/4. The fb1m and fb2d fields store the biases. These 6+3+6+2=17 parameters are shared across every active row.
+
+First compute **all hidden affines**, then **all ReLUs**, then the outputs. Every hidden affine saves the two products, their sum and the result after bias. All rows below belong to batch zero.
+
+<div class="table-scroll" role="region" aria-label="All nine default hidden affine calculations and ReLU results" tabindex="0">
+
+| Token t, hidden m | product0 | product1 | sum | + bias → z | ReLU(z) → h |
+| --- | --- | --- | --- | --- | --- |
+| 0,0 | 3·1=3 | 1·0=0 | 3+0=3 | 3+0=3 | 3 |
+| 0,1 | 3·0=0 | 1·1=1 | 0+1=1 | 1+0=1 | 1 |
+| 0,2 | 3·1=3 | 1·(−1)=−1 | 3−1=2 | 2+0=2 | 2 |
+| 1,0 | 2·1=2 | 2·0=0 | 2+0=2 | 2+0=2 | 2 |
+| 1,1 | 2·0=0 | 2·1=2 | 0+2=2 | 2+0=2 | 2 |
+| 1,2 | 2·1=2 | 2·(−1)=−2 | 2−2=0 | 0+0=0 | 0 |
+| 2,0 | (−1)·1=−1 | 1·0=0 | −1+0=−1 | −1+0=−1 | 0 |
+| 2,1 | (−1)·0=0 | 1·1=1 | 0+1=1 | 1+0=1 | 1 |
+| 2,2 | (−1)·1=−1 | 1·(−1)=−1 | −1−1=−2 | −2+0=−2 | 0 |
+
+</div>
+
+Thus Z rows are (3,1,2),(2,2,0),(−1,1,−2), and Hidden rows are (3,1,2),(2,2,0),(0,1,0). ReLU changes the last row's negative values; it never normalizes the row or makes its coordinates sum to one.
+
+For each output start a running sum at zero. Calculate product0 and add it immediately, then product1 and add it, then product2 and add it. Only afterward add the output bias. The recorded product fields and running fields below describe that order, even though they are grouped into columns for readability.
+
+<div class="table-scroll" role="region" aria-label="All six default output products, immediate running sums and biases" tabindex="0">
+
+| Token t, output d | product0; running0 | product1; running1 | product2; running2 = sum | + b2d → F |
+| --- | --- | --- | --- | --- |
+| 0,0 | 3·1/2=3/2; 0+3/2=3/2 | 1·0=0; 3/2+0=3/2 | 2·1/4=1/2; 3/2+1/2=2 | 2+0=2 |
+| 0,1 | 3·0=0; 0+0=0 | 1·(−1/2)=−1/2; 0−1/2=−1/2 | 2·1/4=1/2; −1/2+1/2=0 | 0+0=0 |
+| 1,0 | 2·1/2=1; 0+1=1 | 2·0=0; 1+0=1 | 0·1/4=0; 1+0=1 | 1+0=1 |
+| 1,1 | 2·0=0; 0+0=0 | 2·(−1/2)=−1; 0−1=−1 | 0·1/4=0; −1+0=−1 | −1+0=−1 |
+| 2,0 | 0·1/2=0; 0+0=0 | 1·0=0; 0+0=0 | 0·1/4=0; 0+0=0 | 0+0=0 |
+| 2,1 | 0·0=0; 0+0=0 | 1·(−1/2)=−1/2; 0−1/2=−1/2 | 0·1/4=0; −1/2+0=−1/2 | −1/2+0=−1/2 |
+
+</div>
+
+The three FFN rows are therefore **(2,0), (1,−1), (0,−1/2)**. Notice that ReLU hidden features are nonnegative, yet the output can be negative because W2 contains negative weights. There is no output softmax (conversion to probabilities), residual addition or dropout (randomly omitting activations) in this isolated component.
+
+## Read the actual Python, from wrapper to scalar operations
+
+The expandable source is imported directly from the maintained Python files. NumPy, the numerical-array library, stores explicitly shaped float64 arrays; scalar Python floats perform the ordered arithmetic. Float64, also called binary64, is a finite-precision number representation. Fractions above describe exact real values; the inspector shows stored floating-point values with display precision metadata that never feeds back into computation.
+
+Read `iv32.py` first: it validates the full state, saves the setup record, constructs X and calls the shared FFN helper. In `ffn_reference.py`, follow the input shape boundary, parameter packing, hidden-affine loops, ReLU loops and output loops. Match x0,x1,w0,w1,bias to the first table; match h0,h1,h2 and product/running fields to the second. `component_reference.py` supplies finite checks, tensor records, detached trace storage and the wrapper's unavailable-result boundary. It also contains residual/normalization helpers for neighboring chapters; this FFN does not secretly call a normalization.
+
+<PythonSource source={python} />
+<PythonSource source={ffnSource} />
+<PythonSource source={componentSource} />
+
+## Edits, counterexamples and boundaries
+
+An input edit is local to its row; a shared weight edit is reused for every row. That is dependency, not a guarantee of visible change: a changed negative preactivation may remain negative and ReLU still returns zero. For the default matrices, inputs (−1,0) and (−2,0) both produce hidden (0,0,0) and output (0,0). Equal outputs do not prove equal inputs.
+
+Setting W2 to zero leaves F=b2. Setting W1 to zero leaves Hidden=ReLU(b1), so F can still be nonzero. A claim that “zero weights always zero the network” must specify which weights and biases. In the next chapter, even a completely zero FFN branch leaves its residual stream intact.
+
+B is an integer from 1 to 2 and T from 1 to 3; D=2 and M=3 are fixed. All 12 stored X fields and 17 parameter fields must be finite and between −4 and 4, including inactive rows. The full state has exactly 31 named fields. Invalid shapes, missing/extra fields or nonfinite arithmetic yield an unavailable result rather than clipping or an invented zero output. A later component may feed this helper derived finite inputs outside the raw input range: raw-editor bounds do not constrain the mathematical intermediate to that range.
+
+This source has been authored under a validation hold. Neither the Python listings nor browser computations are presented here as tested runtime evidence.
+
+## Five graded exercise outlines
+
+The lab supplies immediate corrective feedback. Use its current saved trace for the live calculation; the fixed examples below remain fixed after edits.
+
+1. **`token-wise`: Shared parameters and locality.** One MLP with W1[2,3] and W2[3,2] is reused per row. Neither B nor T is a summed axis, so sharing parameters does not average tokens.
+2. **`ffn-shapes`: Shape and expansion.** The first affine maps two features to three; ReLU preserves `[B,T,3]`; the second affine contracts back to `[B,T,2]`. M counts hidden features, not attention heads.
+3. **`live-ffn`: Live output arithmetic.** Use `ffn_output_0_0_0` for the fixed coordinate F[0,0,0] and its saved products. Accumulate all three products in m order from zero and add b2 last; at reset F[0,0,0]=3/2+0+1/2+0=2.
+4. **`token-edit`: Edit only x010 while T is at least two.** This changes feature zero of batch zero, token one. F[0,0,:] stays unchanged because token zero does not read token one; only the edited token's output row can change. Shared weights stay fixed. A separate shared-parameter edit would be reused across all rows, though ReLU can hide a numerical effect.
+5. **`equal-outputs`: Equal outputs do not identify equal inputs.** Set every W2 entry and both b2 entries to zero: all rows then give F=(0,0), however different their inputs. With a nonzero b2, they instead all give that same bias vector. Hidden features can remain nonzero; zero output does not establish a zero hidden vector.
+
+## Recap and bridge
+
+The FFN expands two features to three, applies ReLU and projects back to two. Every token uses the same 17 parameters, while its forward computation remains independent of other rows. A nonnegative hidden vector can produce signed outputs, and ReLU can erase input distinctions. <PrerequisiteLink id="IV-33" /> now places this exact component after attention and a second normalization, with a separate residual addition around each branch.
