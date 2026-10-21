@@ -1,0 +1,11 @@
+---
+import BaseLayout from '../../shell/BaseLayout.astro';
+import { available, chapters, plan, href, prerequisite, lessonModule } from '../../curriculum/registry';
+export function getStaticPaths() { return available.map(chapter=>({params:{slug:chapter.slug},props:{chapter}})); }
+const { chapter } = Astro.props;
+const { Content, frontmatter } = lessonModule(chapter) as any;
+const part=plan.parts.find(p=>p.id===chapter.part)!;
+const ordinal=chapters.findIndex(c=>c.id===chapter.id);
+const previous=chapters[ordinal-1];const next=chapters[ordinal+1];
+---
+<BaseLayout title={chapter.title} description={frontmatter.description} part={`Part ${part.numeral} / ${chapter.id}`}><article class="chapter-page"><header class="chapter-heading"><a href={`${import.meta.env.BASE_URL}contents/`}>← All chapters</a><p class="eyebrow">{chapter.id} / Part {part.numeral} · {part.title}</p><h1>{chapter.title}</h1><p class="lede">{frontmatter.description}</p><details><summary>Review the ideas this chapter uses</summary><ul>{chapter.prerequisites.map(id=>{const item=prerequisite(id);return <li>{item.url?<a href={item.url}>{item.id} — {item.title}</a>:<span>{item.id} — {item.title} (planned)</span>}</li>;})}</ul></details></header><div class="lesson-prose"><Content/></div><nav class="chapter-navigation" aria-label="Chapter sequence">{previous?.status==='source-available'?<a rel="prev" href={href(previous.slug)}>← {previous.id} {previous.title}</a>:<span/>}{next?.status==='source-available'?<a rel="next" href={href(next.slug)}>{next.id} {next.title} →</a>:next?<span>Next: {next.id} (planned)</span>:<a href={`${import.meta.env.BASE_URL}contents/`}>Return to contents</a>}</nav></article></BaseLayout>

@@ -1,0 +1,89 @@
+{
+  "chapterId": "IV-08",
+  "status": "HAND_AUTHORED_NOT_EXECUTED",
+  "source": "documentation/parts/p02/IV08_MATH_REVIEW.md",
+  "arithmetic": "Exact dyadic inputs; expected values are rational strings. No fixture generator or oracle was executed.",
+  "parameterOrder": ["w1", "b1", "w2", "b2"],
+  "cases": [
+    {
+      "id": "canonical",
+      "reluRegion": "active",
+      "state": {"x": 2, "y": 1, "w1": 1, "b1": 0, "w2": -0.5, "b2": 0.25, "eta": 0.125},
+      "expected": {
+        "z1": "2", "a1": "2", "prediction": "-3/4", "error": "-7/4", "loss": "49/32",
+        "dPrediction": "-7/4", "dW1": "7/4", "dB1": "7/8", "dW2": "-7/2", "dB2": "-7/4", "dA1": "7/8", "dZ1": "7/8",
+        "nextW1": "25/32", "nextB1": "-7/64", "nextW2": "-1/16", "nextB2": "15/32",
+        "nextZ1": "93/64", "nextPrediction": "387/1024", "nextLoss": "405769/2097152"
+      }
+    },
+    {
+      "id": "inactive",
+      "reluRegion": "inactive",
+      "state": {"x": 2, "y": 1, "w1": 1, "b1": -3, "w2": -0.5, "b2": 0.25, "eta": 0.125},
+      "expected": {
+        "z1": "-1", "a1": "0", "prediction": "1/4", "error": "-3/4", "loss": "9/32",
+        "dPrediction": "-3/4", "dW1": "0", "dB1": "0", "dW2": "0", "dB2": "-3/4", "dA1": "3/8", "dZ1": "0",
+        "nextW1": "1", "nextB1": "-3", "nextW2": "-1/2", "nextB2": "11/32",
+        "nextZ1": "-1", "nextPrediction": "11/32", "nextLoss": "441/2048"
+      }
+    },
+    {
+      "id": "kink",
+      "reluRegion": "kink-selected-zero",
+      "state": {"x": 2, "y": 1, "w1": 1, "b1": -2, "w2": -0.5, "b2": 0.25, "eta": 0.125},
+      "expected": {
+        "z1": "0", "a1": "0", "prediction": "1/4", "error": "-3/4", "loss": "9/32",
+        "dPrediction": "-3/4", "dW1": "0", "dB1": "0", "dW2": "0", "dB2": "-3/4", "dA1": "3/8", "dZ1": "0",
+        "nextW1": "1", "nextB1": "-2", "nextW2": "-1/2", "nextB2": "11/32",
+        "nextZ1": "0", "nextPrediction": "11/32", "nextLoss": "441/2048"
+      }
+    },
+    {
+      "id": "eta-zero",
+      "reluRegion": "active",
+      "state": {"x": 2, "y": 1, "w1": 1, "b1": 0, "w2": -0.5, "b2": 0.25, "eta": 0},
+      "expected": {
+        "z1": "2", "a1": "2", "prediction": "-3/4", "error": "-7/4", "loss": "49/32",
+        "dPrediction": "-7/4", "dW1": "7/4", "dB1": "7/8", "dW2": "-7/2", "dB2": "-7/4", "dA1": "7/8", "dZ1": "7/8",
+        "nextW1": "1", "nextB1": "0", "nextW2": "-1/2", "nextB2": "1/4",
+        "nextZ1": "2", "nextPrediction": "-3/4", "nextLoss": "49/32"
+      }
+    },
+    {
+      "id": "eta-too-large",
+      "reluRegion": "active",
+      "state": {"x": 2, "y": 1, "w1": 1, "b1": 0, "w2": -0.5, "b2": 0.25, "eta": 2},
+      "expected": {
+        "z1": "2", "a1": "2", "prediction": "-3/4", "error": "-7/4", "loss": "49/32",
+        "dPrediction": "-7/4", "dW1": "7/4", "dB1": "7/8", "dW2": "-7/2", "dB2": "-7/4", "dA1": "7/8", "dZ1": "7/8",
+        "nextW1": "-5/2", "nextB1": "-7/4", "nextW2": "13/2", "nextB2": "15/4",
+        "nextZ1": "-27/4", "nextPrediction": "15/4", "nextLoss": "121/32"
+      }
+    },
+    {
+      "id": "other-active",
+      "reluRegion": "active",
+      "state": {"x": -1, "y": 0, "w1": -2, "b1": 1, "w2": 0.5, "b2": -0.25, "eta": 0.125},
+      "expected": {
+        "z1": "3", "a1": "3", "prediction": "5/4", "error": "5/4", "loss": "25/32",
+        "dPrediction": "5/4", "dW1": "-5/8", "dB1": "5/8", "dW2": "15/4", "dB2": "5/4", "dA1": "5/8", "dZ1": "5/8",
+        "nextW1": "-123/64", "nextB1": "59/64", "nextW2": "1/32", "nextB2": "-13/32",
+        "nextZ1": "91/32", "nextPrediction": "-325/1024", "nextLoss": "105625/2097152"
+      }
+    }
+  ],
+  "unavailableCandidates": [
+    {"id": "negative-eta", "patch": {"eta": -0.125}, "reason": "The teaching update rejects negative learning rates."},
+    {"id": "forward-overflow-or-bound", "patch": {"x": 1e308, "w1": 2}, "reason": "Reject the finite input bound or overflowing w1*x."},
+    {"id": "loss-overflow-or-bound", "patch": {"w2": 1e200}, "reason": "Reject the input bound or nonfinite squared error."},
+    {"id": "huge-eta-or-bound", "patch": {"eta": 1e308}, "reason": "Reject the rate bound or nonfinite update/recomputation."}
+  ],
+  "gradientCheck": {
+    "caseIds": ["canonical", "inactive", "other-active"],
+    "parameters": ["w1", "b1", "w2", "b2"],
+    "epsilonPowersOfTwo": [-8, -12, -16, -20],
+    "absoluteTolerance": 1e-8,
+    "relativeTolerance": 1e-8,
+    "precondition": "Baseline and both perturbations have strictly nonzero preactivations with the same sign; exclude kink-crossing rather than claiming agreement."
+  }
+}

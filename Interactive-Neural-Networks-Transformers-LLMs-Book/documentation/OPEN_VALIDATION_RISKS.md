@@ -1,7 +1,7 @@
 # Open validation risks
 
 - All application code, mathematics implementations, tests, oracles, UI, build and PWA behavior are unexecuted. Static review cannot establish runtime correctness.
-- Remote main tip and live prerequisite URLs not reverified: GitHub DNS unavailable; network probing otherwise deferred. Local source baseline is known.
+- Live prerequisite URLs remain unprobed under the hold. Read-only remote-main verification succeeded after initial DNS failures and matches the local baseline 1e2f2ba.
 - Dependencies declared from Book III source; installation/lock resolution, exact compatibility and vulnerability audit deferred.
 - IV-08 and IV-25 may be source-protected, but cannot be called accepted or frozen before genuine independent V0–V6 evidence.
 - All viewport, keyboard/touch, screen-reader, theme, overflow and reduced-motion checks deferred. No screenshots captured or reviewed.
@@ -10,3 +10,6 @@
 - Final validation must audit all 66 substantive chapters, Python display parity, physical manifest ownership and pristine protected-book trees. Source count alone is insufficient.
 - Licensing and publication require a separate user decision; no external corpus, weights, API or inferred public license.
 - M0 review clarifies IV-34 mask-equivariance, IV-10 VJP orientation and IV-27 index permutations; those exact conditions must be carried into future Part dispatches.
+- M0 static Git diff check reported one preserved historical dossier trailing blank line; it is retained verbatim. This was not a runtime check or a clean-whitespace claim for that original attachment.
+- IV-08 updates may exceed the allowed next-input range: the computed update is un-clamped, while starting a new trace from it requires valid bounded inputs.
+- IV-08 finite-difference residuals are a displayed numerical diagnostic of the original pre-update loss, not independent proof; kink/sign-crossing perturbations must be excluded. Acceptance still requires the separate exact polynomial oracle and authored epsilon sweep.

@@ -54,3 +54,23 @@ Manual count: `5+10+3+3+5+3+4+3+3+4+4+3+4+4+8=66`. No row is thereby claimed imp
 6. **Reference/validation status:** the new static gate permits further implementation, never a runtime freeze. IV-08/IV-25 changes propagate downstream and need an owner risk entry. No automatic license/publication grant follows from source reuse patterns.
 
 These are bounded semantic clarifications; no new engine, activation family, dependency or curriculum expansion is needed. Assignment B cannot edit owner-wide decision/risk documents and requests the owner carry these findings there. There is no independent finished-source review yet: wait for the owner's later request before inspecting Agent A's implementation.
+
+## Owner adoption and subsequent bounded source review
+
+The owner explicitly adopted the IV-34 mask-equivariance, IV-10 VJP/JVP, IV-27 reshape/permutation and kink/composition refinements and stated they are being recorded in the global ADR. This reviewer did not modify that owner-owned ADR.
+
+**SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED.** After independently locking IV-08 mathematics and fixtures, and after the owner's later authorization, reviewed A's model/lab/MDX/NumPy and the shared numerics/trace/LessonLab/registry sources. Exact findings and manual counterexamples are in `documentation/parts/p02/IV08_MATH_REVIEW.md`, under “Authorized adversarial source review.”
+
+Two source-gate findings remain for owner/A: (1) seeking to an updated parameter frame leaves unlabelled original-state exercises/summary beside updated controls; (2) hole-skipping JavaScript array methods allow sparse tensors/masks/trace arrays past the adopted dense-data boundary. The current scalar IV-08 arithmetic has no additional identified mathematical blocker. No A/shared file was fixed by Assignment B; no runtime evidence or acceptance follows from this review.
+
+The earlier proposed test-specific UI instrumentation is **superseded**. Authored E2E uses existing accessible controls, `data-lesson`, `data-output`, status announcements and the corrected separately labelled trace selector. The seven-file packet includes a hand-authored six-case rational fixture, exact Fraction/polynomial/local-factor assertions, invalid cases, a kink-excluding four-epsilon V3 specification and actual UI interaction test source. None was executed.
+
+## Required IV-08 derivative diagnostic: assignment, not closure
+
+The standalone IV-08 contract requires visible derivative-check residuals. The owner assigned A a bounded TS/NumPy trace diagnostic for four parameters at `h=2^-12`, fresh pre-update perturbed losses, explicit zero/sign-crossing ReLU exclusions, unchanged core 19 outputs and no pass claims. This is a third source coverage finding in `documentation/parts/p02/IV08_MATH_REVIEW.md`; the final addition has not been inspected by Assignment B. The earlier suggestion to treat the residual display as optional/deferred presentation is superseded.
+
+The seven owned files were re-read without execution. No new arithmetic blocker was identified; three unit metadata predicates were tightened to detect sparse returned arrays. Prior findings 1 and 2 await separate closure review. Status remains **SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED**, with the diagnostic assigned and unreviewed, not accepted.
+
+## Final M1 bounded review closure
+
+**SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED.** The latest final closure in `documentation/parts/p02/IV08_MATH_REVIEW.md` supersedes earlier open/pending entries: findings 1/2/3 are closed by source inspection. Reviewed the explicit trace-root labels and exercise hiding/return path, dense own-index rejection plus owner-authored regression sources, four TS/NumPy pre-update diagnostic stencils with kink exclusions, and the final true-record IV-08 graph/parameter-table projection. No remaining blocker was identified in that bounded source scope. Owned E2E/unit regression sources were extended without execution. Runtime acceptance, parity, rendering/accessibility, root/subpath/offline and the complete V0–V6 campaign remain deferred; this is not a reference freeze.

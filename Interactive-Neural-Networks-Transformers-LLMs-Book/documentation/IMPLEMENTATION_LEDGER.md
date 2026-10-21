@@ -2,16 +2,20 @@
 
 Updated: 2026-10-21 (Europe/Berlin). Source implementation active. Runtime validation deferred until the user confirms FluxGeo M4/M5 completion AND authorizes Book IV machine use. Heavy validation campaigns executed: **0**. No publication authorization.
 
-Branch: feature/book-iv-implementation. Baseline: 1e2f2ba48b86a12033e1c16e2cb8bb2c4b2c46ae. One locked durable linked worktree: ../interactive-books-worktrees/book-iv-development. Canonical main initially clean; protected Book I/II/III tree IDs match original dossier. Remote-tip lookup attempted; DNS unavailable.
+Branch: feature/book-iv-implementation. Baseline: 1e2f2ba48b86a12033e1c16e2cb8bb2c4b2c46ae. One locked durable linked worktree: ../interactive-books-worktrees/book-iv-development. Canonical main initially clean; protected Book I/II/III tree IDs match original dossier. Read-only remote-tip lookup initially failed DNS, then succeeded with authorized network access: remote main remains 1e2f2ba.
 
 | Milestone | Source status | Runtime status | Commit / contribution |
 |---|---|---|---|
-| M0 | Owner design adopted; independent review in progress | DEFERRED | Owner + Plato (Sol Extra High) |
-| M1 / IV-08 | In progress | DEFERRED | Owner platform; Avicenna (Sol High) reference; Plato independent oracle/tests |
+| M0 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED (9781e58) | DEFERRED | Owner + Plato (Sol Extra High) |
+| M1 / IV-08 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Owner platform; Avicenna (Sol High) reference; Plato independent oracle/tests |
 | p01–p15 | Not started | DEFERRED | Sequential packets after M1 source review |
 
-Actual substantive chapters complete: **0/66**. Part source checkpoints complete: **0/15**. Planned registrations do not count as lessons.
+Substantive chapter sources authored and source-reviewed: **1/66** (IV-08). Part source checkpoints complete: **0/15**. Planned registrations do not count as lessons.
 
-Current packet: M0 independent review and M1 IV-08 authoring. Next packet: p01 IV-01–IV-05 implementation and independent mathematics/test source, only after M1 source gate. Future packets follow exact dossier order; p02/p15 divided into small packets.
+Current checkpoint: M1/IV-08 source gate complete. Next packet: documentation/dispatch/p01.md — IV-01–IV-05 implementation and independent mathematics/test source, dispatched only after the M1 local source commit. Future packets follow exact dossier order; p02/p15 divided into small packets.
 
 Validation evidence: none. No tests, oracle programs, fixture generators, typechecks, builds, installations, browsers, scans, benchmarks or training executed. Static source reading is not runtime evidence.
+
+M0 source checkpoint: `9781e58` — owner adopted independently reviewed architecture and exact 15/66 curriculum. Plato (Sol Extra High) independently derived the curriculum/shape refinements without reading implementation. Both initial subagent executions encountered connection/DNS interruption; the same two assignments were resumed after the user restored connectivity, without additional worktrees or expanded ownership.
+
+M1 independent closure: Plato source-reviewed the full reference and shared boundaries after independent polynomial expectations. Findings closed in source: dense-array holes; selected-state versus starting-state exercise ambiguity; missing numerical residual presentation. Avicenna authored/finalized the real graph, simultaneous-update table and kink-excluding diagnostic traces in TS/NumPy. Owner reviewed every core arithmetic step and all shared integration fixes. No reference is runtime-accepted or frozen. Detailed owned paths and oracle/test entrypoints are in IV08_AUTHOR_NOTES.md, IV08_MATH_REVIEW.md and references/IV08_SOURCE_FOOTPRINT.json.

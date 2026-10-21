@@ -1,0 +1,230 @@
+---
+chapterId: IV-08
+title: "One Training Step: Hand-Derived Backpropagation"
+description: "Follow every local derivative through a tiny ReLU network, update all four parameters together, and recompute the loss by hand."
+prerequisites:
+  - IV-07
+  - IV-03
+  - III-41
+---
+
+import IV08Lab from '../IV08Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import python from '../../../../code/python/p02/iv08.py?raw';
+
+A prediction is a calculation. Learning adds a second job: deciding how to change the numbers that control that calculation. We will do both jobs for one tiny network, with arithmetic small enough to inspect completely. Nothing here calls an automatic differentiation system.
+
+The interaction starts with a solved example. Its initial prediction is $-3/4$ for a target of $1$. One update with learning rate $1/8$ changes the prediction to $387/1024$ and reduces the half-squared loss from $49/32$ to $405769/2097152$. These are results for these particular settings, not a promise about every edit.
+
+<IV08Lab client:load />
+
+Start by selecting the first trace step and moving forward. Each backward step shows an incoming loss sensitivity and the local derivative that multiplies it. Reset restores the example used below. Change only the learning rate to zero to see a complete no-op; later, try the deliberately excessive rate of two.
+
+The network path labels its actual operands and highlights the operation selected in the trace with text and a border. It always shows the original complete forward calculation. The parameter table places each original value beside its gradient and updated value; a separate fresh-forward summary shows the recomputed hidden values, prediction and loss. Both displays read the same numerical record as the detailed trace.
+
+## Give every number a job
+
+Our authored toy has one input, one hidden unit and one output. A **parameter** is a number we allow the update to change. A **weight** multiplies an incoming value; a **bias** adds an adjustable offset. The four parameters are $w_1,b_1,w_2,b_2$. The input $x$, target $y$ and learning rate $\eta$ stay fixed during this training step.
+
+| Symbol / code name | Meaning | Default |
+| --- | --- | --- |
+| $x$ / `x` | Observed input | $2$ |
+| $y$ / `y` | Desired output, or target | $1$ |
+| $w_1,b_1$ / `w1,b1` | First layer's weight and bias | $1,0$ |
+| $z_1$ / `z1` | First weighted sum, before activation | $2$ |
+| $a_1$ / `a1` | Hidden value after activation | $2$ |
+| $w_2,b_2$ / `w2,b2` | Output layer's weight and bias | $-1/2,1/4$ |
+| $\hat y$ / `prediction` | Computed output | $-3/4$ |
+| $e$ / `error` | Prediction minus target | $-7/4$ |
+| $L$ / `loss` | Half-squared error | $49/32$ |
+| $\eta$ / `eta` | Learning rate, or step size | $1/8$ |
+
+A **tensor** is a collection of numbers with a declared shape. Each quantity here contains one number, stored as a $[1,1]$ tensor with row and column axes. The input, hidden activation and output each have one feature row and one sample column. Each weight is a one-by-one matrix; each bias is a one-entry column. Thus $[1,1]$ times $[1,1]$ gives $[1,1]$, and adding the bias is legal without broadcasting. Scalar notation keeps that same computation readable.
+
+The learning rate and loss also use one-element inspector records; their row and column labels do not introduce extra samples. We have one sample throughout, so there is no hidden batch average. For more background, revisit [matrix–vector multiplication](https://interactive-math-foundations.pages.dev/chapters/matrix-vector/) and [composition and learned representations](https://interactive-machine-learning.pages.dev/chapters/composition-learned-representations/).
+
+## First, make the prediction
+
+An **affine** operation means multiply by a weight and add a bias. The hidden layer starts with
+
+$$
+z_1=w_1x+b_1=(1)(2)+0=2.
+$$
+
+An **activation** transforms that weighted sum. ReLU, short for rectified linear unit, keeps positive values and replaces negative ones by zero:
+
+$$
+a_1=\max(0,z_1)=\max(0,2)=2.
+$$
+
+The second layer has a linear output, with no second ReLU. A negative prediction is therefore allowed:
+
+$$
+\hat y=w_2a_1+b_2=\left(-\frac12\right)(2)+\frac14
+=-1+\frac14=-\frac34.
+$$
+
+The signed error says which side of the target we reached. The **loss** turns its magnitude into a nonnegative objective:
+
+$$
+e=\hat y-y=-\frac34-1=-\frac74,
+\qquad
+L=\frac{e^2}{2}=\frac{(-7/4)^2}{2}=\frac{49}{32}.
+$$
+
+The factor $1/2$ is a convention that simplifies the derivative. Removing it would double every gradient for the same prediction. We must keep the chosen loss definition consistent with the update.
+
+## Why derivatives travel backward
+
+A **derivative** describes how quickly one quantity changes when another changes nearby. The notation $\partial L/\partial w_1$ asks how loss changes when only $w_1$ changes. The four parameter derivatives together form the **gradient**. They are local sensitivities, not new parameter values.
+
+The problem is that $w_1$ does not appear directly in the final loss formula. It affects $z_1$, which affects $a_1$, which affects the prediction, which affects loss. The **chain rule** multiplies the sensitivities along that path. A local derivative belongs to one operation; an accumulated derivative includes the path from that operation to loss.
+
+For example, if changing an intermediate by a small amount changes the prediction by twice that amount, and changing the prediction changes loss by three times that amount, their combined local effect is six times the original change. Signs multiply too. This is why a negative output weight matters even when the hidden activation is positive.
+
+We start at loss, where $\partial L/\partial L=1$. Differentiating the half-square and then the subtraction gives
+
+$$
+\frac{\partial L}{\partial e}=e=-\frac74,
+\qquad
+\frac{\partial e}{\partial\hat y}=1,
+\qquad
+\frac{\partial L}{\partial\hat y}=\left(-\frac74\right)(1)=-\frac74.
+$$
+
+The trace calls this last value `dPrediction`. Its negative sign means a sufficiently small increase in prediction would lower loss at the current point. It does not mean loss itself is negative.
+
+## Every backward multiplication
+
+Consider the output equation $\hat y=w_2a_1+b_2$. Holding the other inputs fixed, its local derivatives with respect to $w_2$, $b_2$ and $a_1$ are $a_1$, $1$ and $w_2$. Multiply each by the same incoming sensitivity `dPrediction`:
+
+$$
+\frac{\partial L}{\partial w_2}
+=\frac{\partial L}{\partial\hat y}\frac{\partial\hat y}{\partial w_2}
+=\left(-\frac74\right)(2)=-\frac72,
+$$
+
+$$
+\frac{\partial L}{\partial b_2}
+=\left(-\frac74\right)(1)=-\frac74,
+\qquad
+\frac{\partial L}{\partial a_1}
+=\left(-\frac74\right)\left(-\frac12\right)=\frac78.
+$$
+
+The output weight and bias already have their complete gradients. We also send `dA1` back toward the hidden layer. These are three consequences of one output equation, not three separate losses. In particular, we must use the original $w_2=-1/2$ in `dA1`.
+
+At $z_1=2$, ReLU is on its positive branch, where $a_1=z_1$. Its local derivative is therefore one:
+
+$$
+\frac{\partial L}{\partial z_1}
+=\frac{\partial L}{\partial a_1}\frac{\partial a_1}{\partial z_1}
+=\frac78\cdot1=\frac78.
+$$
+
+Finally, the local derivatives of $z_1=w_1x+b_1$ with respect to $w_1$ and $b_1$ are $x$ and one:
+
+$$
+\frac{\partial L}{\partial w_1}=\frac78\cdot2=\frac74,
+\qquad
+\frac{\partial L}{\partial b_1}=\frac78\cdot1=\frac78.
+$$
+
+We have now reached every trainable number. The input and target are held fixed, so we do not update them. Read code names such as `dW1` as “derivative of loss with respect to w1,” rather than “a new weight.” Every gradient has the same one-by-one shape as its parameter.
+
+## Update the four parameters together
+
+**Stochastic gradient descent**, or SGD, subtracts learning rate times gradient. Here one sample supplies the gradient; we have no momentum, weight decay or optimizer history. Write $\theta$ for any one parameter and a prime for its updated value:
+
+$$
+\theta'=\theta-\eta\frac{\partial L}{\partial\theta}.
+$$
+
+At $\eta=1/8$, every subtraction is explicit:
+
+| Parameter | Original minus learning rate times gradient | Updated |
+| --- | --- | --- |
+| $w_1$ | $1-(1/8)(7/4)=1-7/32$ | $25/32$ |
+| $b_1$ | $0-(1/8)(7/8)$ | $-7/64$ |
+| $w_2$ | $-1/2-(1/8)(-7/2)=-8/16+7/16$ | $-1/16$ |
+| $b_2$ | $1/4-(1/8)(-7/4)=8/32+7/32$ | $15/32$ |
+
+**Simultaneous** means all gradients describe the same original parameter state. We can store the four new values in any order after computing all gradients. We cannot update $w_2$, use that new value to calculate `dA1`, and still call the result this same SGD step. That would mix two different evaluation points.
+
+The update frame stores all four new parameters together. Earlier trace frames store the original state. Editing a control from a later frame starts from its displayed parameter state rather than silently returning to the old weights.
+
+## Measure the new loss from scratch
+
+A derivative is a local prediction about change. To find the actual outcome of a finite step, run the network again:
+
+$$
+z_1'=\frac{25}{32}\cdot2-\frac7{64}
+=\frac{100}{64}-\frac7{64}=\frac{93}{64},
+\qquad a_1'=\frac{93}{64}.
+$$
+
+$$
+\hat y'=\left(-\frac1{16}\right)\left(\frac{93}{64}\right)+\frac{15}{32}
+=-\frac{93}{1024}+\frac{480}{1024}=\frac{387}{1024}.
+$$
+
+$$
+e'=\frac{387}{1024}-1=-\frac{637}{1024},
+\qquad
+L'=\frac{(-637/1024)^2}{2}=\frac{405769}{2097152}.
+$$
+
+The final loss is approximately $0.19348573684692383$, compared with $1.53125$ initially. The fractional equalities are exact. These particular fractions also have finite binary representations, so they are useful reference values for binary64 arithmetic. Arbitrary decimal edits generally involve floating-point rounding. Display precision never feeds back into the model.
+
+## Three instructive ways intuition can fail
+
+First, a larger step need not improve more. Reset and set $\eta=2$. The same original gradients now produce
+
+$$
+(w_1',b_1',w_2',b_2')=
+\left(-\frac52,-\frac74,\frac{13}{2},\frac{15}{4}\right).
+$$
+
+Then $z_1'=-27/4$, so ReLU returns zero. The prediction becomes $15/4$ and loss is $(11/4)^2/2=121/32$, greater than $49/32$. This is an actual overshoot, not an error that the interface should hide. At $\eta=0$, by contrast, all deltas are zero and the fresh loss is unchanged.
+
+Second, an inactive hidden unit does not stop every update. Reset and set $w_1=-1$. Now $z_1=-2$, $a_1=0$, and the local ReLU derivative is zero. Both first-layer gradients vanish. The output weight gradient also vanishes because it multiplies $a_1$, but the output bias gradient is $-3/4$. Its update can still change the prediction.
+
+Third, at exactly $z_1=0$, ReLU has left slope zero and right slope one. There is no unique derivative. Our declared backward convention chooses **subgradient zero**, so `dZ1`, `dW1` and `dB1` use zero. Set $w_1=b_1=0$ to inspect that branch. A central finite difference crossing the kink is not evidence for a unique ReLU derivative.
+
+Controls accept finite inputs and parameters with absolute value at most 100, and rates from zero through two. Invalid values produce an unavailable result with a reason. Intermediate values and updated parameters are checked for finiteness, not clamped; a large valid step can leave the input bounds. Starting another calculation from such a frame requires returning its parameters to the allowed range.
+
+## Optional numerical diagnostic: compare nearby losses
+
+The final four trace entries inspect the **original, pre-update parameters**, one at a time. They do not change the training step. For a parameter $\theta$, fresh forward passes evaluate losses with only that parameter replaced by $\theta-h$ and $\theta+h$, where the fixed dyadic spacing is $h=2^{-12}=1/4096$. The trace shows those operands, nearby predictions and losses, then computes
+
+$$
+g_{\mathrm{central}}=\frac{L(\theta+h)-L(\theta-h)}{2h},
+\qquad
+r=\left|g_{\mathrm{central}}-\frac{\partial L}{\partial\theta}\right|.
+$$
+
+Here $r$ is an **absolute residual**, a numerical difference between two derivative calculations. Smaller residuals alone do not prove correctness: both calculations could share a mistake. No pass/fail threshold or independent-oracle authority is attached to these diagnostics.
+
+In general, smooth central differences have truncation error proportional to $h^2$, while subtracting nearby floating-point losses can amplify roundoff. In this particular network, holding a ReLU branch fixed makes each one-parameter loss quadratic, so that truncation term cancels in exact arithmetic; floating-point cancellation still matters. A fixed spacing is not a full gradient-validation campaign.
+
+If the baseline or either perturbed hidden preactivation is zero or changes sign, that parameter's entry explicitly skips comparison and has no numeric outputs. It never presents agreement at a kink. These diagnostic sources are authored only; their numerical parity and browser presentation remain unexecuted pending owner validation.
+
+## Read the same computation in Python
+
+The source below uses explicit NumPy float64 scalars. `firstProduct`, `z1` and `a1` name the first three forward quantities. Each backward assignment multiplies an incoming sensitivity by a named local factor. All deltas precede all `next` parameters, and the final block recomputes the prediction and loss. The JSON result uses the browser model's output names and trace operation IDs.
+
+<PythonSource source={python} />
+
+The validation helpers reject invalid inputs and nonfinite arithmetic instead of manufacturing a number. Tensor records include dimensions, axes, provenance and precision; trace states are detached copies. The CLI accepts a complete JSON state or the default example. This is reference source for later owner-run comparison, not an independent oracle or evidence of executed parity checks. An independent exact-fraction derivation and gradient checks away from kinks are separate validation tasks.
+
+Use the five questions in the lab after changing a parameter: explain a gradient's meaning, compute the hidden weighted sum, multiply a backward chain factor, predict an update's direction, and interpret the fresh loss. Feedback uses your current values. If a prediction fails, locate the first trace step where your arithmetic and the computation disagree.
+
+## Carry these ideas forward
+
+- A forward pass evaluates a model; learning additionally changes its parameters.
+- Backpropagation multiplies local derivatives by accumulated loss sensitivities.
+- One simultaneous SGD update uses gradients from one original state.
+- Fresh evaluation establishes what a finite update actually did, including overshoot.
+- ReLU's zero convention is explicit; it does not create a unique mathematical derivative.
+
+The next chapter, **Backpropagation Through a Multi-Neuron Layer**, gives the hidden layer several neurons. The same local rules remain, while shared paths require adding contributions and gradients acquire larger matrix shapes.
