@@ -3,7 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { unavailable, type NumericalResult, type StepRecord } from '../platform/numerics';
 import { snapshot, traceFrom } from '../platform/trace';
 export interface Exercise { id: string; prompt: string; options: string[]; answer: number; explanation: string }
-export interface NumericControl { key: string; label: string; min: number; max: number; step?: number }
+export interface NumericControl { key: string; label: string; min: number; max: number; step?: number; choices?: {value:number;label:string}[] }
 interface Props {
   id: string; title: string; initial: Record<string, number>; controls: NumericControl[];
   derive: (state: Record<string, number>) => NumericalResult;
@@ -28,7 +28,7 @@ export function LessonLab({id,title,initial,controls,derive,exercises,projection
     const values: Record<string,number> = {};
     for (const control of controls) {
       const text = next[control.key]?.trim(); const value = text ? Number(text) : NaN;
-      if (!Number.isFinite(value) || value < control.min || value > control.max) {
+      if (!Number.isFinite(value) || value < control.min || value > control.max || (control.choices && !control.choices.some(choice => choice.value === value))) {
         setInvalid(`${control.label}: enter a finite number from ${control.min} to ${control.max}.`); return;
       }
       values[control.key] = value;
@@ -45,7 +45,7 @@ export function LessonLab({id,title,initial,controls,derive,exercises,projection
     <header class="lab-heading"><div><span class="eyebrow">Compute it yourself</span><h2 id={`${id}-lab-title`}>{title}</h2></div><button type="button" onClick={reset}>Reset example</button></header>
     <p>These controls recompute the actual example. Trace navigation shows saved calculation steps; editing starts a new trace from the displayed inputs.</p>
     <div class="lab-controls">{controls.map(control => <label key={control.key} for={`${id}-${control.key}`}>
-      {control.label}<input id={`${id}-${control.key}`} name={control.key} type="number" min={control.min} max={control.max} step={control.step ?? 'any'} value={drafts[control.key]} onInput={event => edit(control.key,event.currentTarget.value)} aria-invalid={!!invalid} aria-describedby={invalid ? `${id}-error` : undefined}/>
+      {control.label}{control.choices ? <select id={`${id}-${control.key}`} name={control.key} value={drafts[control.key]} onChange={event => edit(control.key,event.currentTarget.value)} aria-invalid={!!invalid} aria-describedby={invalid ? `${id}-error` : undefined}>{control.choices.map(choice=><option key={choice.value} value={choice.value}>{choice.label}</option>)}</select> : <input id={`${id}-${control.key}`} name={control.key} type="number" min={control.min} max={control.max} step={control.step ?? 'any'} value={drafts[control.key]} onInput={event => edit(control.key,event.currentTarget.value)} aria-invalid={!!invalid} aria-describedby={invalid ? `${id}-error` : undefined}/>}
     </label>)}</div>
     {invalid ? <p role="alert" id={`${id}-error`}>{invalid}</p> : result.status === 'unavailable' ? <p role="alert" id={`${id}-error`}><strong>{result.code}</strong>: {result.reason}</p> : null}
     {defined && <>
