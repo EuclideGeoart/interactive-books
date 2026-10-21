@@ -1,0 +1,160 @@
+---
+chapterId: IV-06
+title: "Computational Graphs and Local Derivatives"
+description: "Follow one stored quantity through three operand edges, then distinguish local sensitivities from a total loss gradient."
+prerequisites: [IV-05, III.10]
+---
+
+import IV06Lab from '../IV06Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p02/iv06.py?raw';
+import helpers from '../../../../code/python/p02/dag_reference.py?raw';
+
+A calculation can use the same number more than once. Suppose you multiply an input by a weight, then use that product both in a sum and in a square. If you change the original product, all its uses change together. A drawing that forgets one use will later give the wrong answer about how the final loss changes.
+
+We will turn this small calculation into a **computational graph**: a record of which values each operation reads. Start with the solved example, then inspect the two square operands separately. The graph is the real calculation behind the displayed numbers.
+
+<IV06Lab client:load />
+
+Choose **Inspect operand edge** to compare `s_left` and `s_right`. Use **Calculation step** to walk from `forward_q` to `forward_loss`, then through the local derivative steps. Changing **Weight w** recomputes every dependent value; **Reset example** restores the hand example. Graph nodes show the completed forward values, while the selected trace explains one operation at a time.
+
+## Name the values before tracing them
+
+An input $x$ is the number supplied to the model. A weight $w$ multiplies it, and a bias $b$ supplies an offset. The target $y$ is the desired answer. Only $w$ and $b$ are model parameters, although all four numbers are editable here so that you can investigate dependencies.
+
+A **node** is one stored value. An **edge** connects a stored value to an operation that reads it. An **operand** is one input slot of an operation: multiplication has a left slot and a right slot. We give those slots separate names even when they read the same node.
+
+Here is the entire model, in evaluation order:
+
+$$
+q=wx,\qquad r=q+b,\qquad s=q\,q,
+$$
+
+$$
+p=r+s,\qquad e=p-y,\qquad L=\frac{e^2}{2}.
+$$
+
+The temporary names $q,r,s$ label intermediate values. The prediction $p$ is called `prediction` in code. Signed error $e$ is called `error`; loss $L$ is called `loss`. Loss scores disagreement with the target; it is not another prediction. The factor one half is our declared half-squared-error convention, with one example and no averaging.
+
+Every node contains one scalar, meaning one real number. Its logical tensor shape is `[1,1]`: one scalar row and one scalar column, not one batch of many features. The inspector also stores scalar local factors in this shape. There are no implicit transposes or hidden batches in this lesson.
+
+The graph is **directed** because an edge points from an input value toward its consumer. It is **acyclic** because following those arrows never returns to an earlier node. The abbreviation **DAG** means directed acyclic graph. This lets us evaluate each operation after its inputs are ready.
+
+## Calculate every forward node by hand
+
+Defaults are $x=2,w=1/2,b=1,y=1$. First form the shared product:
+
+$$
+q=\frac12\cdot2=1.
+$$
+
+Store that one result. The linear branch adds bias, while the square branch multiplies two reads of $q$:
+
+$$
+r=1+1=2,\qquad s=(1)(1)=1.
+$$
+
+Combine the branches, compare with the target, then score the error:
+
+$$
+p=2+1=3,\qquad e=3-1=2,
+$$
+
+$$
+e^2=2\cdot2=4,\qquad L=4/2=2.
+$$
+
+The loss happens to equal the error here, but they mean different things. Set the target to four: prediction remains three, error becomes negative one, and loss becomes one half. The target cannot change $q,r,s$ or prediction because none of those operations reads it.
+
+The outgoing uses of $q$ are called **fan-out**. There are three operand edges: `r_q`, `s_left`, and `s_right`. We have not calculated three independent products $wx$. We stored $q$ once and read it three times. That distinction is essential when we later combine sensitivities.
+
+## What a local derivative asks
+
+A **derivative** is a rate of change at the current values. A **partial derivative** varies one operand while holding the other operands fixed. The symbol $\partial$ in $\partial q/\partial w$ signals that held-fixed condition. “Local” means that we ask about one operation, before following consequences through the rest of the graph.
+
+For $q=wx$, imagine increasing $w$ by a small amount $h$, while keeping $x$ fixed. The new product is $(w+h)x=wx+hx$. Its change is $hx$, so its change per unit $h$ is $x$. Thus
+
+$$
+\frac{\partial q}{\partial w}=x=2,
+\qquad
+\frac{\partial q}{\partial x}=w=\frac12.
+$$
+
+The symbol $h$ denotes a hypothetical small increment; it is not an extra state variable or an executed numerical experiment. In the local trace you can see the actual named operands `w` and `x`, so the factor two has an inspectable origin.
+
+For addition, increasing either operand by $h$ increases the sum by $h$. Therefore both edges into $r=q+b$ have local factor one. Both edges into $p=r+s$ do too. Subtraction behaves differently for its second operand: increasing $y$ decreases $e=p-y$, giving factor negative one.
+
+| Edge ID | Local derivative | At the default |
+| --- | --- | --- |
+| `q_w` | $\partial q/\partial w=x$ | $2$ |
+| `q_x` | $\partial q/\partial x=w$ | $1/2$ |
+| `r_q`, `r_b` | each addition operand has factor $1$ | $1,1$ |
+| `s_left` | other square operand, $q$ | $1$ |
+| `s_right` | other square operand, $q$ | $1$ |
+| `prediction_r`, `prediction_s` | each addition operand has factor $1$ | $1,1$ |
+| `error_prediction`, `error_y` | prediction factor $1$, target factor $-1$ | $1,-1$ |
+| `loss_error` | $\partial L/\partial e=e$ | $2$ |
+
+The half-square is a single unary operation: its one input is error. Algebra gives $((e+h)^2-e^2)/(2h)=e+h/2$, which approaches $e$ as $h$ approaches zero. Hence its local derivative is error. We do not create two extra square operand edges for this explicitly unary node.
+
+## Why the two square edges each carry q
+
+Temporarily write a product as $f(a,c)=ac$, with left operand $a$ and right operand $c$. Holding $c$ fixed gives $\partial f/\partial a=c$. Holding $a$ fixed gives $\partial f/\partial c=a$.
+
+Our operation feeds the same stored $q$ into both positions, so `s_left` has factor `q_right` and `s_right` has factor `q_left`. At the default each factor is one. They are separate sensitivities for separate input slots.
+
+<details>
+<summary>Why the combined square derivative is 2q</summary>
+
+If the original stored $q$ changes by $h$, both reads change together:
+
+$$
+(q+h)(q+h)=q^2+qh+hq+h^2.
+$$
+
+Subtracting $q^2$ and dividing by $h$ gives $q+q+h$, which approaches $2q$. The two first-order terms are exactly the two operand-edge contributions. The $h^2$ term vanishes after division and taking the limit. Putting $2q$ on each edge would count both terms twice.
+
+</details>
+
+This is a useful distinction between a **stored variable** and a temporarily independent **operand slot**. Local factors describe each slot separately. A total derivative with respect to the shared stored variable must combine all affected slots. The next chapter performs that combination explicitly for loss.
+
+## Local factors do not yet answer the loss question
+
+At the default, `local_q_w` is two. That says how quickly $q$ changes with $w$. It does not say that loss changes at rate two. Weight also influences the rest of the graph, including three routes from $q$ toward prediction. To obtain a loss gradient we must multiply factors along routes and add contributions where routes share a source.
+
+A **gradient** collects total loss derivatives for specified inputs or parameters. This chapter deliberately shows local factors without calling them that gradient. Inspect the `local_s_left` output: it depends on $q$, so changing bias or target leaves it unchanged even though those edits can change loss. Local and total sensitivity answer different questions.
+
+A counterexample makes the distinction sharp. Set $x=2,w=0,b=0,y=1$. Then $q=0,r=0,s=0,p=0,e=-1,L=1/2$. Both square factors are zero. Nevertheless the linear edge `r_q` still has factor one. It would be wrong to declare the entire graph insensitive to $q$ after looking only at the square.
+
+## Read the actual numerical source
+
+The chapter file below calls `forward_dag`, then appends one local derivative step per declared operand edge. It uses named consumer operands when showing each factor. There is no automatic differentiation library and no optimizer.
+
+<PythonSource source={python} />
+
+The complete sibling helper contains the NumPy binary64 arithmetic, edge declarations, bounded validation, tensor records and JSON entry point. Keep both files together for later use.
+
+<PythonSource source={helpers} />
+
+The authored CLI accepts no argument for defaults, one complete JSON object, or `-` to read that object from standard input. For example, the full-state form is:
+
+```text
+python3 code/python/p02/iv06.py '{"x":2,"w":0.5,"b":1,"y":1}'
+```
+
+A partial object is rejected rather than filled from defaults. Required fields must be finite numbers between negative one hundred and one hundred; extra fields are irrelevant. Browser source also requires own fields, so inherited properties cannot stand in for supplied inputs. Intermediate arithmetic is checked for finiteness. These are source instructions for later execution; no run is claimed here.
+
+## Carry the dependency story forward
+
+The graph is a small, self-authored polynomial example. It is differentiable everywhere; it contains no ReLU kink and requires no chosen subgradient. Binary64 storage can round arbitrary decimal edits, whereas the displayed hand example uses exactly representable binary fractions. Display formatting never feeds later operations.
+
+Use the five graded questions to check the shared-node vocabulary, calculate a current forward value and local factor, predict a target edit, and investigate the zero-square counterexample. Each explanation points back to a particular dependency.
+
+- A stored node can supply several distinct operand edges.
+- Forward order evaluates consumers only after their operands exist.
+- A local partial derivative holds the other operand slots fixed.
+- The two square edges each carry $q$; their combined effect is $2q$.
+- A zero factor on one route says nothing by itself about another route.
+
+Revisit <PrerequisiteLink id="IV-05">losses and targets</PrerequisiteLink> and <PrerequisiteLink id="III.10">computational graphs and automatic differentiation</PrerequisiteLink> if needed. Next we traverse these same edges backward, adding all contributions to the shared node before continuing toward its inputs.

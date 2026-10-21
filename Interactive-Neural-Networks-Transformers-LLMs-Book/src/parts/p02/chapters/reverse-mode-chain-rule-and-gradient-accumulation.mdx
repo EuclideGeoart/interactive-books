@@ -1,0 +1,190 @@
+---
+chapterId: IV-07
+title: "Reverse-Mode Chain Rule and Gradient Accumulation"
+description: "Trace loss sensitivities backward, accumulate all three q contributions, and distinguish a row VJP from a column gradient."
+prerequisites: [IV-06, III.6, III.8]
+---
+
+import IV07Lab from '../IV07Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p02/iv07.py?raw';
+import helpers from '../../../../code/python/p02/dag_reference.py?raw';
+
+The forward calculation tells us the loss at the current inputs. To improve a model later, we also need to know how that loss responds to each parameter. Repeating a complete calculation for every possible tiny change would hide the useful structure already present in our graph.
+
+Instead, start from loss and carry sensitivities backward through each operation. At a shared node, several contributions arrive. They must be added before anything travels farther upstream. This small bookkeeping rule is the heart of the example, including the case where nonzero contributions cancel.
+
+<IV07Lab client:load />
+
+The primary summary shows loss and the completed adjoints for $q,w,x$. Seek **seed_loss**, then the reverse edges. In particular, compare **reverse_r_q**, **reverse_s_left**, and **reverse_s_right**. The selected trace and reverse table show the partial accumulators; the graph labels clearly summarize the completed reverse pass. Editing an input starts a fresh trace, and **Reset example** restores the worked numbers.
+
+## Keep forward values and backward sensitivities separate
+
+The model is unchanged:
+
+$$
+q=wx,\quad r=q+b,\quad s=q\,q,\quad
+p=r+s,\quad e=p-y,\quad L=e^2/2.
+$$
+
+Here $x$ is input, $w$ weight, $b$ bias, $y$ target, $p$ prediction and $e$ signed error. Code names the last two `prediction` and `error`. All these stored values are scalars with logical shape `[1,1]`. A backward number is not a replacement value for any forward node.
+
+An **adjoint** of a node $v$, written $\bar v$, means $\partial L/\partial v$: the total loss derivative with respect to that stored value. The bar is notation for sensitivity, not an average. Code calls it `adjV`, for example `adjQ`. An **accumulator** is the running sum used to build that adjoint as its contributions arrive.
+
+At defaults $x=2,w=1/2,b=1,y=1$, the forward values are $q=1$, $r=2$, $s=1$, $p=3$, $e=2$, and $L=2$. Save those operands first: local derivative factors in the backward pass use the values from this same forward calculation. No learning rate, parameter update or second model evaluation is involved.
+
+## The chain rule supplies one backward message
+
+Suppose a node $u$ is an operand of a later node $v$. If a change in $u$ changes $v$ at rate $\partial v/\partial u$, and loss changes with $v$ at rate $\bar v$, their composed effect is the product
+
+$$
+\text{contribution to }\bar u
+=\bar v\,\frac{\partial v}{\partial u}.
+$$
+
+This is the scalar **chain rule**. For several operand edges leaving $u$, add one such contribution per edge. The symbol `+=` in the trace means “add the right-hand value to the existing accumulator.” It must not be replaced by assignment that discards earlier messages.
+
+First **seed** loss with $\bar L=1$, since loss changes with itself at rate one. All other accumulators begin at zero. This seed is an instruction about which output we differentiate; it does not assert that the numerical loss equals one. Our loss is two.
+
+For the half-square, the local factor is $e=2$. Therefore
+
+$$
+\bar e=\bar L\,e=(1)(2)=2.
+$$
+
+Error subtracts target from prediction, so its two local factors are $1$ and $-1$:
+
+$$
+\bar p=\bar e\cdot1=2,\qquad
+\bar y=\bar e\cdot(-1)=-2.
+$$
+
+Prediction adds $r$ and $s$. Each receives the full prediction adjoint, not half of it:
+
+$$
+\bar r=\bar p\cdot1=2,\qquad
+\bar s=\bar p\cdot1=2.
+$$
+
+The forward addition is not an averaging operation, so dividing the backward sensitivity by two would change the derivative.
+
+## Accumulate the three q contributions
+
+The linear branch $r=q+b$ sends $2\cdot1=2$ to bias. It also sends $2\cdot1=2$ to $q$. Starting from zero, the $q$ accumulator becomes two.
+
+The square has two distinct operand slots, `s_left` and `s_right`. Each slot's local derivative is the other operand, currently $q=1$. Each therefore sends $\bar s q=(2)(1)=2$ to the same stored $q$. The declared accumulation order is linear branch, left square slot, right square slot:
+
+| Arrival at q | Downstream adjoint | Local factor | Contribution | Before | After |
+| --- | --- | --- | --- | --- | --- |
+| `r_q` | $2$ | $1$ | $2$ | $0$ | $2$ |
+| `s_left` | $2$ | $1$ | $2$ | $2$ | $4$ |
+| `s_right` | $2$ | $1$ | $2$ | $4$ | $6$ |
+
+Only now is $\bar q=6$ ready. Sending the first partial sum upstream would miss later contributions. Sending the last contribution alone would discard the earlier ones. Putting the already combined square factor $2q$ on each square edge would count the square twice.
+
+Finally $q=wx$ has local factors $x=2$ toward $w$ and $w=1/2$ toward $x$:
+
+$$
+\bar w=\bar q x=(6)(2)=12,\qquad
+\bar x=\bar q w=(6)\frac12=3.
+$$
+
+The complete result is $\bar w=12$, $\bar x=3$, $\bar b=2$, $\bar y=-2$. Input and target derivatives are useful for understanding dependencies, even though a future optimizer normally updates parameters $w,b$ rather than the observed data $x,y$.
+
+## Why the order is backward
+
+A **topological order** evaluates each node after all its inputs. A **reverse topological pass** processes a node's backward rule after all its consumers have contributed to that node. It is a dependency requirement, not a visual animation preference.
+
+Here we first seed loss, then process `loss_error`, `error_prediction`, `error_y`, `prediction_r`, and `prediction_s`. Both branch adjoints are ready. Next come `r_b`, `r_q`, `s_left`, and `s_right`. Only after those do `q_w` and `q_x` use the completed $q$ accumulator.
+
+The two independent branches could be visited in another mathematically valid order. This lesson declares one exact order so you can inspect every partial sum. Floating-point addition may depend on order for other inputs; the trace never silently substitutes a different reduction. Every arrow, local factor and reverse-table row reads the same numerical result that supplied the selected operation.
+
+## Cancellation does not mean the model fits
+
+Change to $x=2,w=-1/4,b=1,y=1$. Work forward without borrowing the default's adjoints:
+
+$$
+q=-\frac12,\quad r=-\frac12+1=\frac12,\quad
+s=\left(-\frac12\right)^2=\frac14,
+$$
+
+$$
+p=\frac12+\frac14=\frac34,\quad
+e=\frac34-1=-\frac14,\quad
+L=\frac{(-1/4)^2}{2}=\frac1{32}.
+$$
+
+Thus $\bar e=\bar p=\bar r=\bar s=-1/4$. The linear contribution to $q$ is $-1/4$. Each square contribution multiplies two negatives:
+
+$$
+\bar s q=\left(-\frac14\right)\left(-\frac12\right)=\frac18.
+$$
+
+The running accumulator is $0\to-1/4\to-1/8\to0$. Consequently $\bar w=0\cdot2=0$ and $\bar x=0\cdot(-1/4)=0$. But bias receives $\bar b=-1/4$, and target receives $\bar y=1/4$. Loss remains positive. A zero derivative in some directions does not establish zero loss or a minimum in all directions.
+
+This example is a smooth polynomial everywhere. Its zero derivative is cancellation, not a nondifferentiable corner and not an excuse to omit any edge.
+
+## Check the result by a separate algebraic route
+
+Substitute the graph into its error to obtain
+
+$$
+e=(wx)^2+wx+b-y=q^2+q+b-y.
+$$
+
+The derivative of error with respect to the stored $q$ is $2q+1$. The half-square contributes $e$, so
+
+$$
+\bar q=e(2q+1),\quad
+\bar w=e(2q+1)x,\quad
+\bar x=e(2q+1)w,\quad
+\bar b=e,\quad\bar y=-e.
+$$
+
+At $q=1,e=2$, this gives $\bar q=2(3)=6$. At $q=-1/2$, the factor $2q+1$ is zero. This algebra explains the same cancellation without assuming any trace implementation is correct. It is a hand derivation, not a report of executed validation.
+
+For another edge case set $x=2,w=0,b=0,y=1$. Then $q=r=s=p=0$, $e=-1$ and $L=1/2$. Square contributions are zero, but the linear contribution is negative one. Therefore $\bar q=-1$, $\bar w=-2$, $\bar x=0$, $\bar b=-1$ and $\bar y=1$. A flat square branch leaves the direct linear path intact.
+
+## Row VJP and column gradient describe the same sensitivities
+
+Collect inputs in a column $u=[x,w,b,y]^T$, shape `[4,1]`. The superscript $T$ means transpose: exchange rows and columns. The **Jacobian** records output derivatives with respect to input components. For our scalar loss it is the row
+
+$$
+J=\begin{bmatrix}\partial L/\partial x&\partial L/\partial w&\partial L/\partial b&\partial L/\partial y\end{bmatrix}
+=\begin{bmatrix}3&12&2&-2\end{bmatrix}
+$$
+
+at the default, shape `[1,4]`. A **vector-Jacobian product**, abbreviated VJP, multiplies a seed row by this Jacobian. Our seed row is `[1]`, shape `[1,1]`. Its product with $J$ has shape `[1,4]`. Transposing that row gives the input gradient column $\nabla_u L$, shape `[4,1]`.
+
+Rows enumerate input components in the column gradient; columns enumerate those same components in the Jacobian and VJP row. The declared order is always $x,w,b,y$. These are four differentiated inputs, not four samples. The inspector exposes `inputJacobian`, `seedRow`, `vjpRow`, and `inputGradient` so the orientation is visible. No matrix engine is needed for four scalar derivatives.
+
+## Read the explicit reverse program
+
+The reference initializes accumulators, iterates over the declared reverse operand edges, multiplies a downstream adjoint by its local factor, and adds the result. Forward values and parameters remain unchanged. Comments identify the seed and shared-node bookkeeping.
+
+<PythonSource source={python} />
+
+The actual sibling helper is shown too; it supplies the same forward operations, edge definitions, finite checks and JSON serialization. NumPy provides binary64 scalars rather than autograd.
+
+<PythonSource source={helpers} />
+
+For later execution, keep both files together. The default CLI has no state argument; a complete JSON argument replaces all four inputs. A dash reads a complete JSON object from stdin. For example:
+
+```text
+python3 code/python/p02/iv07.py '{"x":2,"w":-0.25,"b":1,"y":1}'
+```
+
+Missing required fields, nonfinite values or inputs outside `[-100,100]` make the result unavailable. Extra fields do not affect the model. Numerical operations use their full stored precision; presentation rounding is never fed back into arithmetic. These entry points are authored for later validation, with no execution claim.
+
+## What to remember before an update
+
+The five questions distinguish an adjoint from a parameter value, add the current contributions, propagate the current weight derivative, explain the target sign, and interpret cancellation. If the arithmetic surprises you, inspect the first edge whose contribution differs rather than changing several inputs at once.
+
+- Seed the loss derivative with one, independently of the loss value.
+- Multiply a downstream adjoint by one local operand factor per edge.
+- Add every incoming contribution before propagating a shared node upstream.
+- Keep the Jacobian/VJP row distinct from its transposed gradient column.
+- Zero sensitivity in one direction can coexist with positive loss.
+
+For background, revisit <PrerequisiteLink id="IV-06">computational graphs</PrerequisiteLink>, <PrerequisiteLink id="III.6">the chain rule</PrerequisiteLink> and <PrerequisiteLink id="III.8">gradients and directional derivatives</PrerequisiteLink>. Next, a complete training-step lesson uses hand-derived gradients to propose and apply a simultaneous parameter update; the backward pass alone has not yet changed this model.

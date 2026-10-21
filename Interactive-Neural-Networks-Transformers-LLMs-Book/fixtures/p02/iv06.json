@@ -1,0 +1,16 @@
+{
+  "chapterId":"IV-06","status":"HAND_AUTHORED_NOT_EXECUTED","source":"documentation/parts/p02/PACKET_A_MATH_REVIEW.md",
+  "defaultState":{"x":2,"w":0.5,"b":1,"y":1},
+  "localConstants":{"r_q":"1","r_b":"1","prediction_r":"1","prediction_s":"1","error_prediction":"1","error_y":"-1"},
+  "cases":[
+    {"id":"default","patch":{},"expected":{"q":"1","r":"2","s":"1","prediction":"3","error":"2","loss":"2"},"locals":{"q_w":"2","q_x":"1/2","s_left":"1","s_right":"1","loss_error":"2"}},
+    {"id":"cancellation","patch":{"w":-0.25},"expected":{"q":"-1/2","r":"1/2","s":"1/4","prediction":"3/4","error":"-1/4","loss":"1/32"},"locals":{"q_w":"2","q_x":"-1/4","s_left":"-1/2","s_right":"-1/2","loss_error":"-1/4"}},
+    {"id":"zero-q","patch":{"w":0,"b":0},"expected":{"q":"0","r":"0","s":"0","prediction":"0","error":"-1","loss":"1/2"},"locals":{"q_w":"2","q_x":"0","s_left":"0","s_right":"0","loss_error":"-1"}},
+    {"id":"changed-b","patch":{"b":0},"expected":{"q":"1","r":"1","s":"1","prediction":"2","error":"1","loss":"1/2"},"locals":{"q_w":"2","q_x":"1/2","s_left":"1","s_right":"1","loss_error":"1"}},
+    {"id":"changed-y","patch":{"y":4},"expected":{"q":"1","r":"2","s":"1","prediction":"3","error":"-1","loss":"1/2"},"locals":{"q_w":"2","q_x":"1/2","s_left":"1","s_right":"1","loss_error":"-1"}},
+    {"id":"zero-error","patch":{"b":-1},"expected":{"q":"1","r":"0","s":"1","prediction":"1","error":"0","loss":"0"},"locals":{"q_w":"2","q_x":"1/2","s_left":"1","s_right":"1","loss_error":"0"}},
+    {"id":"negative-q","patch":{"x":-2,"w":0.75},"expected":{"q":"-3/2","r":"-1/2","s":"9/4","prediction":"7/4","error":"3/4","loss":"9/32"},"locals":{"q_w":"-2","q_x":"3/4","s_left":"-3/2","s_right":"-3/2","loss_error":"3/4"}}
+  ],
+  "badPatches":[{"x":100.001},{"w":-100.001},{"b":101},{"y":-101}],
+  "invalidRequiredKinds":["missing","NaN","+Infinity","-Infinity","string","null","inherited"]
+}

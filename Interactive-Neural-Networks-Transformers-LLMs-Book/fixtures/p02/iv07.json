@@ -1,0 +1,17 @@
+{
+  "chapterId":"IV-07","status":"HAND_AUTHORED_NOT_EXECUTED","source":"documentation/parts/p02/PACKET_A_MATH_REVIEW.md",
+  "defaultState":{"x":2,"w":0.5,"b":1,"y":1},
+  "inputOrder":["x","w","b","y"],"jacobianShape":[1,4],"columnGradientShape":[4,1],
+  "contributionOrder":["r","s_left","s_right"],
+  "cases":[
+    {"id":"default","patch":{},"expected":{"loss":"2","adjLoss":"1","adjError":"2","adjPrediction":"2","adjR":"2","adjS":"2","adjQ":"6","adjX":"3","adjW":"12","adjB":"2","adjY":"-2"},"contributions":["2","2","2"],"accumulators":["2","4","6"]},
+    {"id":"cancellation","patch":{"w":-0.25},"expected":{"loss":"1/32","adjLoss":"1","adjError":"-1/4","adjPrediction":"-1/4","adjR":"-1/4","adjS":"-1/4","adjQ":"0","adjX":"0","adjW":"0","adjB":"-1/4","adjY":"1/4"},"contributions":["-1/4","1/8","1/8"],"accumulators":["-1/4","-1/8","0"]},
+    {"id":"zero-q","patch":{"w":0,"b":0},"expected":{"loss":"1/2","adjLoss":"1","adjError":"-1","adjPrediction":"-1","adjR":"-1","adjS":"-1","adjQ":"-1","adjX":"0","adjW":"-2","adjB":"-1","adjY":"1"},"contributions":["-1","0","0"],"accumulators":["-1","-1","-1"]},
+    {"id":"changed-b","patch":{"b":0},"expected":{"loss":"1/2","adjLoss":"1","adjError":"1","adjPrediction":"1","adjR":"1","adjS":"1","adjQ":"3","adjX":"3/2","adjW":"6","adjB":"1","adjY":"-1"},"contributions":["1","1","1"],"accumulators":["1","2","3"]},
+    {"id":"changed-y","patch":{"y":4},"expected":{"loss":"1/2","adjLoss":"1","adjError":"-1","adjPrediction":"-1","adjR":"-1","adjS":"-1","adjQ":"-3","adjX":"-3/2","adjW":"-6","adjB":"-1","adjY":"1"},"contributions":["-1","-1","-1"],"accumulators":["-1","-2","-3"]},
+    {"id":"zero-error","patch":{"b":-1},"expected":{"loss":"0","adjLoss":"1","adjError":"0","adjPrediction":"0","adjR":"0","adjS":"0","adjQ":"0","adjX":"0","adjW":"0","adjB":"0","adjY":"0"},"contributions":["0","0","0"],"accumulators":["0","0","0"]},
+    {"id":"negative-q","patch":{"x":-2,"w":0.75},"expected":{"loss":"9/32","adjLoss":"1","adjError":"3/4","adjPrediction":"3/4","adjR":"3/4","adjS":"3/4","adjQ":"-3/2","adjX":"-9/8","adjW":"3","adjB":"3/4","adjY":"-3/4"},"contributions":["3/4","-9/8","-9/8"],"accumulators":["3/4","-3/8","-3/2"]}
+  ],
+  "badPatches":[{"x":100.001},{"w":-100.001},{"b":101},{"y":-101}],
+  "invalidRequiredKinds":["missing","NaN","+Infinity","-Infinity","string","null","inherited"]
+}
