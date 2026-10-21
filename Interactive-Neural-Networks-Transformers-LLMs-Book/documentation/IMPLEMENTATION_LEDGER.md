@@ -12,11 +12,12 @@ Branch: feature/book-iv-implementation. Baseline: 1e2f2ba48b86a12033e1c16e2cb8bb
 | p02 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Four packets + IV-08 M1; commit recorded in next checkpoint |
 | p03 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Ptolemy implementation; Socrates independent assurance |
 | p04 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Noether + Huygens/Beauvoir implementation; Halley independent assurance; incident recorded |
-| p05–p15 | Not started | DEFERRED | Sequential packets |
+| p05 | Packet A22–24 source-reviewed;25–26 pending | DEFERRED | Four bounded roles plus fresh E2E-source handoff |
+| p06–p15 | Not started | DEFERRED | Sequential Parts |
 
-Substantive chapter sources authored and source-reviewed: **21/66** (IV-01–IV-21). Part source checkpoints complete: **4/15**. Planned registrations do not count as lessons.
+Substantive chapter sources authored and source-reviewed: **24/66** (IV-01–IV-24). Part source checkpoints complete: **4/15**. Planned registrations do not count as lessons.
 
-Current checkpoint: Part IV Sequence Models source gate complete,3/3 chapters. Next: Part V Self-Attention (IV-22–IV-26), after the local Part IV checkpoint. 105 corrective exercises source-reviewed. All runtime acceptance remains deferred.
+Current checkpoint: Part V packet A22–24 source gate complete. Next: protected complete trace IV25 and mask comparisons IV26. 120 corrective exercises source-reviewed;4/15 full Parts complete. All runtime acceptance remains deferred.
 
 Validation evidence: none. No tests, oracle programs, fixture generators, typechecks, builds, installations, browsers, scans, benchmarks or training executed. Static source reading is not runtime evidence.
 
@@ -59,3 +60,7 @@ Coordination incident, Part IV: Noether spawned Huygens (01a15ea4-d57e-70e1-8af8
 Part IV closure: all 3 chapters/15 corrective exercises and actual TS/Python computations independently source-reviewed. Owner closed trace/key/order, exercise alignment and Decimal zero-power findings; exact cancellation and signed-zero assertions are covered in authored source. Halley reviewed all final sources and owner V3/V5; zero nested agents for B. Owner audited both child command histories read-only: source reads/Git status/text writes, no runtime math. Historical delegation breach remains recorded. 21/66 chapters,4/15 Parts,105 exercises; zero runtime campaigns.
 
 Latest human update: FOUR concurrent subagents globally, only lead dispatches, no nested delegation. Prefer fresh bounded agents before context compaction, with explicit handoff and closed predecessor before ownership transfer.
+
+Part IV source commit: **f10fa84dc94a86f2e08a8550f810de5c1494c269**. Part V packet A22–24 now dispatched under the four-agent lead-only policy.
+
+p05a closure: three substantive chapters/15gradedexercises, actualprojection/score/keymask-softmax computations and canonicalPython independently source-reviewed. Planck authored36manualcases, exactpolynomial/expandedbilinear/Decimalreciprocal-ratio authorities and units; freshMcClintock authored8E2Ecases after acknowledgedscope transfer. Allstaticfindings closed; allagentsclosedwith0nested/0heavyexecution. Owner correctedparityorder/exactfields/shiftconditioning and browser-source selector/signedzero issues byinspection. Workdirincident relocated7exactnewfiles; canonicalmain andprotectedBooks unchanged. Source24/66,120exercises,4/15completeParts; runtimevalidationdeferred.

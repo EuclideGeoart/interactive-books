@@ -1,0 +1,155 @@
+---
+chapterId: IV-22
+title: "Queries, Keys and Values as Projections"
+description: "Compute three distinct projections of the same token rows, inspect every product, and connect feature-last storage to column-vector mathematics."
+prerequisites: [IV-16, II.9]
+---
+
+import IV22Lab from '../IV22Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p05/iv22.py?raw';
+import helpers from '../../../../code/python/p05/attention_reference.py?raw';
+
+A sequence supplies several small vectors, one for each position. We want a position to compare itself with other positions and, eventually, combine information from them. The comparison and the information being combined need not use the same coordinates. Our first step is to calculate three different representations of each input, using three weight matrices.
+
+**Learning objective:** Compute Q, K and V from the same token representations with distinct weights.
+
+Review <PrerequisiteLink id="IV-16" /> for how token IDs select embedding rows, and <PrerequisiteLink id="II.9" /> for matrix–vector multiplication. An **embedding** is a numerical representation of an item. This lesson begins with supplied numerical rows; it does not tokenize text, update an embedding table, or train the projection weights.
+
+## Start with a calculation you can edit
+
+<IV22Lab client:load />
+
+Reset supplies one sequence with three input rows: $(1,0)$, $(0,1)$ and $(1,1)$. The three weight matrices initially equal the two-dimensional identity. Inspect the Q, K and V tensors and the products in the trace. Then change one query weight while leaving the other matrices alone. Only Q should change in this lesson's derived tensors.
+
+The identity is a gentle starting point because every output equals its input. It also hides orientation mistakes. After understanding reset, enter the nonsymmetric matrices worked below. Read a coordinate's two products before reading its final sum. Editing numbers changes the actual projection calculation; selecting a trace step explains that calculation rather than supplying a different learned model.
+
+## Three names for three roles
+
+A **query**, abbreviated Q, will describe a position on the asking side of a comparison. A **key**, K, will describe a position on the candidate side. A **value**, V, will carry the coordinates combined after the comparison weights have been calculated. These names describe computational roles. A query is not an English question, and a key is not a symbolic label looked up by exact equality.
+
+Each representation is a **linear projection**: multiply input coordinates by weights and add. Here “projection” means a linear mapping to another feature representation; it need not be a perpendicular geometric projection, preserve lengths, or reduce the number of coordinates. There is no bias or activation in this particular operation.
+
+All three maps receive the same input row. They may produce different numbers because their weights differ. Reset makes their numbers coincide only because their weights happen to coincide. The names alone do not cause semantic specialization. In a trained model, optimization can change these weights; here you explicitly set them.
+
+## Name every axis before multiplying
+
+A **tensor** is an array with named axes. B counts separate sequences in a batch, T counts positions within each sequence, and D counts input features. This lab fixes D=2. Dk counts query/key features; Dv counts value features. Indices start at zero: b selects a batch, t a position, d an input feature, and f an output feature.
+
+<div class="table-scroll" role="region" aria-label="Projection tensor shapes and axes" tabindex="0">
+
+| Tensor | Shape | Axis meanings |
+| --- | --- | --- |
+| X | `[B,T,2]` | batch, position, input feature |
+| WQ and WK | `[2,Dk]` | input feature, query/key feature |
+| WV | `[2,Dv]` | input feature, value feature |
+| Q and K | `[B,T,Dk]` | batch, position, query/key feature |
+| V | `[B,T,Dv]` | batch, position, value feature |
+
+</div>
+
+Q and K require the same width so their corresponding features can later be multiplied in a dot product. V can have another width because its later job is different. B is integer 1 or 2, T is integer 1 through 3, and both output widths are integer 1 or 2. A second batch adds another independent sequence; it does not let the first sequence compare with that sequence.
+
+## Derive one coordinate from its two contributions
+
+For a fixed batch b, position t and query feature f, the rule is
+
+$$
+Q[b,t,f]=X[b,t,0]W_Q[0,f]+X[b,t,1]W_Q[1,f].
+$$
+
+Brackets select array coordinates. The subscript Q labels the query matrix, rather than multiplying W by Q. Compute the first product, compute the second product, then add them. K and V use the same rule with their respective weight matrices. Since D=2, every output has exactly two input-feature contributions, even when its output width is one.
+
+For a whole sequence we abbreviate these repeated coordinate calculations as $Q=XW_Q$, $K=XW_K$, $V=XW_V$, understood separately within each batch. Each input row has shape $[1,2]$, so multiplying by $[2,Dk]$ gives a $[1,Dk]$ query row. The matching inner dimensions explain why the multiplication is legal.
+
+This is the row-feature convention. Earlier column-vector mathematics writes $q_{\rm col}=W_{\rm col}x_{\rm col}$. The same transformation here is
+
+$$
+x_{\rm row}=x_{\rm col}^{\mathsf T},\qquad
+W_{\rm row}=W_{\rm col}^{\mathsf T},\qquad
+q_{\rm row}=x_{\rm row}W_{\rm row}.
+$$
+
+The superscript $\mathsf T$ means **transpose**, exchanging rows and columns; it is different from the plain letter T counting positions. Transposing the column equation gives $(W_{\rm col}x_{\rm col})^{\mathsf T}=x_{\rm col}^{\mathsf T}W_{\rm col}^{\mathsf T}$, which reverses multiplication order. Keeping the old weights unchanged while moving them to the other side generally changes the map.
+
+## Work through the identity reset
+
+The identity matrix has ones on its diagonal and zeros elsewhere. For each of Q, K and V, all six output calculations in batch zero are
+
+$$
+\begin{aligned}
+(0,0):&\quad 1(1)+0(0)=1+0=1,\\
+(0,1):&\quad 1(0)+0(1)=0+0=0,\\
+(1,0):&\quad 0(1)+1(0)=0+0=0,\\
+(1,1):&\quad 0(0)+1(1)=0+1=1,\\
+(2,0):&\quad 1(1)+1(0)=1+0=1,\\
+(2,1):&\quad 1(0)+1(1)=0+1=1.
+\end{aligned}
+$$
+
+The pair before each calculation means `(position, output feature)`. Thus all three projected matrices equal $[[1,0],[0,1],[1,1]]$. No normalization has taken place. A negative input would remain negative under these identity maps, and an output row need not sum to one.
+
+## Use weights that expose orientation
+
+Keep reset X, B=1, T=3 and both output widths two. Enter
+
+$$
+W_Q=\begin{bmatrix}1&2\\0&1\end{bmatrix},\qquad
+W_K=\begin{bmatrix}0&1\\1&0\end{bmatrix},\qquad
+W_V=\begin{bmatrix}1&-1\\2&0\end{bmatrix}.
+$$
+
+Each table cell below shows both products and their sum. Rows follow position order; columns are output features.
+
+<div class="table-scroll" role="region" aria-label="Every nonsymmetric projection product and sum" tabindex="0">
+
+| Input row | Q feature 0 | Q feature 1 | K feature 0 | K feature 1 | V feature 0 | V feature 1 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `(1,0)` | `1·1+0·0=1` | `1·2+0·1=2` | `1·0+0·1=0` | `1·1+0·0=1` | `1·1+0·2=1` | `1·(-1)+0·0=-1` |
+| `(0,1)` | `0·1+1·0=0` | `0·2+1·1=1` | `0·0+1·1=1` | `0·1+1·0=0` | `0·1+1·2=2` | `0·(-1)+1·0=0` |
+| `(1,1)` | `1·1+1·0=1` | `1·2+1·1=3` | `1·0+1·1=1` | `1·1+1·0=1` | `1·1+1·2=3` | `1·(-1)+1·0=-1` |
+
+</div>
+
+Therefore
+
+$$
+Q=\begin{bmatrix}1&2\\0&1\\1&3\end{bmatrix},\quad
+K=\begin{bmatrix}0&1\\1&0\\1&1\end{bmatrix},\quad
+V=\begin{bmatrix}1&-1\\2&0\\3&-1\end{bmatrix}.
+$$
+
+For example, Q's first row is $(1,2)$. Multiplying the same numerical WQ by the input **column** $(1,0)^{\mathsf T}$ would instead give $(1,0)^{\mathsf T}$. That counterexample explains why “the matrices are square” is not a reason to ignore orientation.
+
+## Smaller widths and honest boundaries
+
+Dk=1 retains the first column of WQ and WK, including **both input-feature rows**. It does not keep just the first input coordinate. In the nonsymmetric example, the surviving Q coordinates are $1,0,1$ and the K coordinates are $0,1,1$. Dv=1 similarly keeps WV's first column and gives value coordinates $1,2,3$. Reducing T selects the active position prefix; increasing B activates the separately supplied second batch.
+
+All twelve input slots and twelve weight slots remain validated, including inactive slots. Each must be a finite number in $[-4,4]$: an ordinary numerical value, excluding infinity and undefined numerical results. Missing or extra fields, invalid dimensions and nonnumeric entries are rejected rather than silently repaired. The complete base state has these twenty-four numbers plus B, T, Dk and Dv. There is no editable D field. Numeric tensors use binary64, also called double precision or float64: a finite-precision format that approximates real numbers. The tables expose stored values; formatting is not an extra projection operation.
+
+Changing WV can change V but cannot change Q or K in this calculation. Changing an input row can change all three projections of that row. A zero input row produces three zero rows because there is no bias. Distinct inputs can also map to the same output when a projection discards a direction. These are linear-algebra facts, not evidence that the demonstration has learned which words mean the same thing.
+
+## Read the actual Python and its helper
+
+<PythonSource source={python} />
+
+<PythonSource source={helpers} />
+
+The chapter source calls the shared projection machinery; the helper exposes validation and the explicit coordinate products. Match `product0`, `product1` and `value` to the two multiplication terms and their sum above. The projection trace names Q, then K, then V, with batch, position and feature indices identifying each output. Arrays hold actual active shapes; inactive coordinates are not invented outputs.
+
+The helper also supports the next lessons' scores and normalization. Those later functions do not make them part of IV-22's projection-only result. The displayed code is imported from the actual files, with comments, rather than rewritten as a disconnected teaching snippet. Execution and cross-language verification remain deferred.
+
+## Five exercises matched to the lab
+
+1. **What are Q, K and V in this lab?** They are three linear projections of the same input rows using separate weight matrices. Q uses WQ, K uses WK, and V uses WV. They are not probabilities or outputs learned by moving controls. They equal X at the two-feature identity reset because of those particular weights, rather than because their roles require equality.
+2. **For the current controls, which shapes are correct?** Q has shape `[B,T,Dk]` and V has shape `[B,T,Dv]`; substitute the current four dimension controls. Reset gives `[1,3,2]` for both. For B=2, T=1, Dk=1 and Dv=2, the shapes would instead be `[2,1,1]` and `[2,1,2]`. A query tensor is not the later `[B,T,T]` comparison tensor. Taking one output column still keeps both input-feature rows in its weight matrix.
+3. **Use the current operands: what is Q[0,0,0]?** Compute `x000*wq00 + x001*wq10`, forming both products before adding. These fields are batch zero, token zero's two input features and output column zero of WQ. At reset, $1(1)+0(0)=1+0=1$. The current answer is `q000`, also `value` in trace `project_Q_0_0_0`; its `product0` and `product1` supply the corrective arithmetic after any edit. Do not substitute WQ's first row for its first column.
+4. **Change only WV while holding X, WQ, WK and all dimensions fixed. Which projected tensor can change?** Only V. Neither Q nor K has WV as an operand. “Can change” does not mean every weight edit must alter V: changing a weight multiplied by zero can leave the output unchanged. Changing WV cannot make Q or K change through an undeclared connection.
+5. **Transfer to row x=[1,0] and WQ=[[1,2],[0,1]]. What is xWQ?** The query row is $[1,2]$: feature zero is $1(1)+0(0)=1$, and feature one is $1(2)+0(1)=2$. The answer $[1,0]$ would result from using the unchanged numerical matrix on the input column instead. The equivalent column-vector map uses transposed weights, $q_{\rm col}=W_Q^{\mathsf T}x_{\rm col}$. Load the nonsymmetric example to inspect that distinction.
+
+## Recap and bridge
+
+Three matrices map the same token rows into three computational roles. Each output adds two explicit products. Shapes distinguish positions from features, and row-feature weights are the transpose of the equivalent column-vector weights. Identity matrices are useful for a first example but insufficient for checking orientation.
+
+Next, <PrerequisiteLink id="IV-23" /> compares each query with each key, then scales those comparisons by the query/key feature width.

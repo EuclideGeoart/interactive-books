@@ -1,0 +1,171 @@
+---
+chapterId: IV-23
+title: "Dot-Product Attention Scores and Scaling"
+description: "Expand all query–key dot products, derive their key-width scaling, and distinguish signed attention scores from probabilities."
+prerequisites: [IV-22, II.4]
+---
+
+import IV23Lab from '../IV23Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p05/iv23.py?raw';
+import helpers from '../../../../code/python/p05/attention_reference.py?raw';
+
+We have three representations of each position, but no rule yet for comparing positions. A query–key dot product supplies one number for each possible pair. Multiplying corresponding features and adding lets positive contributions reinforce one another and opposite-signed contributions cancel. We will inspect these contributions before dividing by a feature-width scale.
+
+**Learning objective:** Compute each query-key dot product and its 1/sqrt(d_k) scaling.
+
+The prerequisites are <PrerequisiteLink id="IV-22" /> for the projected Q and K arrays and <PrerequisiteLink id="II.4" /> for the dot product. Keep the distinction between a position and a feature close at hand: this lesson compares positions by summing over their features.
+
+## Follow one query across the keys
+
+<IV23Lab client:load />
+
+Reset uses the same three rows and identity projections as IV-22, with B=1, T=3 and Dk=Dv=2. Inspect a query row and its comparison with every active key. For each cell, read both feature products, their raw sum and the scaling divisor. Compare the raw and scaled tensors rather than treating either as an attention probability.
+
+Try changing a query weight, then a key weight, then a value weight. The first two can change the comparisons; the third does not enter any score. Also try Dk=1. That edit changes both the number of dot-product terms and the divisor, so it is a different scoring calculation rather than a display zoom.
+
+## Which row compares with which column?
+
+Write $q_{b,i,f}=Q[b,i,f]$ and $k_{b,j,f}=K[b,j,f]$. Lowercase q and k name individual coordinates of the projected tensors. b selects a batch, i a **query position**, j a **key position**, and f a query/key feature. Every index starts at zero. The widths Dk and Dv count query/key and value features respectively; D=2 remains the input width.
+
+The **raw score** $R[b,i,j]$ is
+
+$$
+R[b,i,j]=\sum_{f=0}^{Dk-1}q_{b,i,f}k_{b,j,f}.
+$$
+
+The summation sign means add the feature products for all active f. At Dk=2 the implementation first forms $q_0k_0$, then $q_1k_1$, then their sum. Subscripts 0 and 1 here abbreviate features of the currently chosen pair, not two different positions.
+
+The **scaled score** is
+
+$$
+S[b,i,j]=\frac{R[b,i,j]}{\sqrt{Dk}}.
+$$
+
+The square root $\sqrt{Dk}$ is the positive number whose square equals Dk. Since Dk is either one or two, the divisor is positive and never zero. Both R and S have shape `[B,T,T]`, with axes `B,Query,Key`. Equal sizes of the last two axes do not make their meanings interchangeable.
+
+In matrix notation, within one batch, $R=QK^{\mathsf T}$. Q has shape `[T,Dk]`, and transposing K changes `[T,Dk]` to `[Dk,T]`. Their matching Dk dimensions are summed out, leaving query rows and key columns. The transpose symbol $\mathsf T$ exchanges axes; the unsuperscripted T still counts positions. Multiplying $KQ^{\mathsf T}$ would reverse the pair roles.
+
+## Expand all nine reset comparisons
+
+At reset, both Q and K have rows $(1,0)$, $(0,1)$ and $(1,1)$. The first query compares with all three keys:
+
+$$
+\begin{aligned}
+R[0,0,0]&=1(1)+0(0)=1+0=1,\\
+R[0,0,1]&=1(0)+0(1)=0+0=0,\\
+R[0,0,2]&=1(1)+0(1)=1+0=1.
+\end{aligned}
+$$
+
+The second query gives
+
+$$
+\begin{aligned}
+R[0,1,0]&=0(1)+1(0)=0+0=0,\\
+R[0,1,1]&=0(0)+1(1)=0+1=1,\\
+R[0,1,2]&=0(1)+1(1)=0+1=1.
+\end{aligned}
+$$
+
+The third query gives
+
+$$
+\begin{aligned}
+R[0,2,0]&=1(1)+1(0)=1+0=1,\\
+R[0,2,1]&=1(0)+1(1)=0+1=1,\\
+R[0,2,2]&=1(1)+1(1)=1+1=2.
+\end{aligned}
+$$
+
+Therefore the complete raw and scaled matrices are
+
+$$
+R=\begin{bmatrix}1&0&1\\0&1&1\\1&1&2\end{bmatrix},\qquad
+S=\begin{bmatrix}
+1/\sqrt2&0/\sqrt2&1/\sqrt2\\
+0/\sqrt2&1/\sqrt2&1/\sqrt2\\
+1/\sqrt2&1/\sqrt2&2/\sqrt2
+\end{bmatrix}.
+$$
+
+Let $a=1/\sqrt2$. Then the score rows are $(a,0,a)$, $(0,a,a)$ and $(a,a,2a)$. These are exact real expressions; the inspector stores finite binary64 approximations to the square-root divisions. Binary64, also called double precision, represents real values with a limited number of binary digits. The third raw self-comparison is two because **two feature products** contribute one each. There are three keys, but three is not the divisor.
+
+## Why this dot product, and what it does not measure
+
+For a fixed query, the score is a weighted sum of key coordinates, with query coordinates supplying the weights. A query feature equal to zero removes that feature's contribution. A negative query feature reverses the sign of its corresponding key contribution. This is one precise sense in which a dot product measures feature agreement.
+
+It is not a universal semantic similarity measure. Larger vector lengths can increase a dot product even when the directions match equally well. At reset, the third row's dot product with itself is two, whereas the first row's self-dot product is one. That difference does not prove the third position is more meaningful. A cosine comparison would additionally divide by vector lengths; this lab does not do that.
+
+Opposite-signed features provide a counterexample to “all scores must be positive.” For $q=(1,-1)$ and $k=(1,2)$, the products are $1(1)=1$ and $(-1)(2)=-2$, giving $R=-1$ and $S=-1/\sqrt2$. Negative results are valid comparisons, not invalid probabilities needing clipping. A zero query gives zero against every key, however large those keys are.
+
+Identical key rows produce identical scores for a fixed query. The scoring operation cannot distinguish those keys by their positions alone. This lesson has no added positional representation. If you change the order of key rows, the corresponding score columns move with them; the dot-product rule does not secretly assign a position preference.
+
+## Why divide by the key-feature width's square root?
+
+Adding many feature contributions can increase the spread of raw scores. In the next lesson, exponentiation will turn score differences into ratios. Very large differences can concentrate nearly all probability on one allowed key and reduce sensitivity to other candidates. The scaling factor moderates this width effect before that nonlinear operation.
+
+A useful derivation needs explicit assumptions. Suppose the products $u_f=q_fk_f$ each have mean zero and variance one, and different feature products have zero covariance. **Mean** is the average across an assumed distribution; **variance** measures average squared deviation from that mean; zero covariance means the paired deviations do not systematically reinforce each other. Then the variance of their sum is
+
+$$
+\operatorname{Var}\!\left(\sum_f u_f\right)=\sum_f\operatorname{Var}(u_f)=Dk.
+$$
+
+Dividing the sum by $\sqrt{Dk}$ divides its variance by Dk, producing variance one under those assumptions. One sufficient idealization is independent, zero-mean, unit-variance query and key coordinates across features and between the two vectors. Actual self-attention projections can be correlated and have different scales. The displayed hand-set inputs are not a random sample promised to satisfy these assumptions.
+
+Thus scaling is a design choice motivated by a conditional statistical argument, not a theorem that every raw attention row has variance Dk. It does not force vector lengths to one, bound scores to $[-1,1]$, or make a row sum to one. It divides every score by the same positive width-based divisor and therefore preserves their ordering in real arithmetic.
+
+## Test the axes with a nonsymmetric case
+
+Enter IV-22's nonsymmetric matrices, keeping both feature widths two. They produce Q rows $(1,2),(0,1),(1,3)$ and K rows $(0,1),(1,0),(1,1)$. For example,
+
+$$
+R[0,0,1]=1(1)+2(0)=1,\qquad
+R[0,1,0]=0(0)+1(1)=1,
+$$
+
+Other comparisons give
+
+$$
+R[0,0,2]=1(1)+2(1)=3,\qquad
+R[0,2,0]=1(0)+3(1)=3.
+$$
+
+Those pairs happen to agree; inspect the whole matrix before assuming symmetry:
+
+$$
+R=\begin{bmatrix}2&1&3\\1&0&1\\3&1&4\end{bmatrix}.
+$$
+
+Even this particular nonsymmetric-projection example yields a symmetric raw matrix. It is therefore not, by itself, a counterexample to score symmetry. To expose the general failure, reset WK to identity while retaining this WQ. Now the raw first-row/second-column entry is $1(0)+2(1)=2$, while the second-row/first-column entry is $0(1)+1(0)=0$. Distinct query and key maps permit asymmetric scores even when the number of query and key positions matches.
+
+## Width, batching and valid inputs
+
+With reset projections and Dk=1, Q and K retain their first output feature: the position coordinates are $1,0,1$. The raw matrix becomes $[[1,0,1],[0,0,0],[1,0,1]]$, and division by $\sqrt1=1$ changes nothing. Dropping a query/key feature can remove a contribution; it does not merely alter the divisor.
+
+Changing Dv affects V's shape, but neither the feature products nor their divisor uses Dv. Changing T changes how many pairs are calculated, not how many features contribute to each pair. B=2 calculates two separate `[T,T]` matrices with no cross-batch comparisons. These distinctions are why the tensor inspector names axes as well as listing sizes.
+
+The base state's twenty-eight fields and bounds remain those of IV-22. Every input and weight slot is validated even when its batch, position or output column is inactive. Invalid widths, missing fields and nonfinite values make the result unavailable. Valid scores remain signed and unnormalized. No mask or softmax is applied in IV-23.
+
+## Read the canonical program
+
+<PythonSource source={python} />
+
+<PythonSource source={helpers} />
+
+The chapter composes projection and scoring. In the helper, follow the feature products to `raw`, then the division by `divisor` to `score`. Each score trace identifies b, i and j; a Dk=1 trace has one actual feature product rather than an invented second term. Raw and scaled tensors preserve the same batch/query/key orientation. The shown source is the actual implementation text; no Python or cross-language execution is claimed here.
+
+## Five exercises matched to the lab
+
+1. **What does one query-key dot product compute?** A sum of products of matching query/key features, before scaling. For two features, multiply $q_0k_0$ and $q_1k_1$, then add. Equal signs give nonnegative contributions and opposite signs give nonpositive ones; a zero factor gives zero. The result is neither a probability restricted to $[0,1]$ nor a sum of value-vector coordinates. No softmax is applied here.
+2. **With T=3, Dk=2 and Dv=1, what divides each raw score?** $\sqrt2$, because Dk counts the two features contributing to the dot product. Three counts positions, so $\sqrt3$ would use the wrong axis; one counts value features, so using one would confuse the value path with scoring. The conditional variance argument motivates this width scale without claiming all dot-product variances must equal Dk.
+3. **For current batch 0, query 0, key 0, what is the scaled score?** Read `raw` and `divisor` from `score_0_0_0`, then divide: `score000 = raw000/sqrt(Dk)`. At Dk=2, the raw sum is `q000*k000 + q001*k001`; at Dk=1, it is just `q000*k000`. Reset therefore gives $(1(1)+0(0))/\sqrt2=(1+0)/\sqrt2=1/\sqrt2$. Use the current stored products after editing; neither the reset answer nor a row-normalization sum replaces that division.
+4. **Two active key rows in the same batch are identical. For a fixed query, what must happen before masking?** They receive equal raw and scaled scores, even if their value rows differ. Every corresponding feature product is the same, as are the sum and divisor. Token indices add no extra score here, and values do not enter scoring. Equal scores need not be $1/2$; later masking can also permit one of these positions and forbid the other.
+5. **Counterexample: a query row is all zeros but the keys are nonzero. What are its scores?** Every raw and scaled score is zero: each product is $0k_f=0$, their sum is zero, and the positive divisor leaves it zero. This is not automatically a uniform probability distribution. IV-24 will normalize over whichever keys are allowed; IV-23 stops at the zero score row.
+
+## Recap and bridge
+
+Each cell compares one query row with one key row by summing feature products. The scale uses Dk, not sequence length or value width. Signed scores describe comparisons and remain distinct from probabilities. Symmetry at reset follows the chosen projections and is not a general attention requirement.
+
+Next, <PrerequisiteLink id="IV-24" /> declares which keys are allowed for each query and converts only those scores into stable, rowwise probabilities.

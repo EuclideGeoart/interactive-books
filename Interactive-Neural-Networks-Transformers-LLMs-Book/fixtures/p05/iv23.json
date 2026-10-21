@@ -1,0 +1,15 @@
+{
+  "provenance":"Hand-expanded bilinear polynomials; scores are each exact raw value divided by sqrt(Dk), never softmax.",
+  "cases":[
+    {"id":"identity Gram","patch":{},"raw":[1,0,1,0,1,1,1,1,2]},
+    {"id":"nonsymmetric projections","patch":{"wq01":2,"wk00":0,"wk01":1,"wk10":1,"wk11":0,"wv01":-1,"wv10":2,"wv11":0},"raw":[2,1,3,1,0,1,3,1,4]},
+    {"id":"both batches","patch":{"B":2},"raw":[1,0,1,0,1,1,1,1,2,2,-1,2,-1,1,0,2,0,4]},
+    {"id":"Dk1 no second feature","patch":{"Dk":1},"raw":[1,0,1,0,0,0,1,0,1]},
+    {"id":"Dv does not scale","patch":{"Dv":1},"raw":[1,0,1,0,1,1,1,1,2]},
+    {"id":"both batches T1","patch":{"B":2,"T":1},"raw":[1,2]},
+    {"id":"T2 negative scores","patch":{"T":2,"wk00":-1,"wk11":-1},"raw":[-1,0,0,-1]},
+    {"id":"zero query and corresponding key","patch":{"x000":0,"x001":0},"raw":[0,0,0,0,1,1,0,1,2]},
+    {"id":"identical zero keys","patch":{"wk00":0,"wk11":0},"raw":[0,0,0,0,0,0,0,0,0]},
+    {"id":"signed two feature products","patch":{"T":1,"x000":-0.5,"x001":0.25,"wq00":2,"wq01":0.5,"wq10":-1,"wq11":-2},"raw":[0.4375]}
+  ]
+}

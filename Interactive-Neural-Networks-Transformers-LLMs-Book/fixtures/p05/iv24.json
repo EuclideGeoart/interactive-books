@@ -1,0 +1,24 @@
+{
+  "provenance":"Hand-literal raw scores and per-row exponential powers. For r=exp(1/sqrt(Dk)), allowed weight is r^power; null means forbidden. Unit/oracle probability authority uses reciprocal ratios, not stable softmax. Real common shifts cancel.",
+  "cases":[
+    {"id":"default causal","patch":{},"raw":[1,0,1,0,1,1,1,1,2],"powers":[[0,null,null],[0,1,null],[0,0,1]],"hand":"[1,0,0]; [1,r,0]/(1+r); [1,1,r]/(2+r)"},
+    {"id":"all keys","patch":{"mode":0},"raw":[1,0,1,0,1,1,1,1,2],"powers":[[1,0,1],[0,1,1],[0,0,1]]},
+    {"id":"padding keys only retains query1","patch":{"mode":2,"valid1":0},"raw":[1,0,1,0,1,1,1,1,2],"powers":[[0,null,0],[0,null,1],[0,null,1]],"hand":"[1,0,1]/2; [1,0,r]/(1+r); [1,0,r]/(1+r)"},
+    {"id":"causal and padding","patch":{"mode":3,"valid2":0},"raw":[1,0,1,0,1,1,1,1,2],"powers":[[0,null,null],[0,1,null],[0,0,null]]},
+    {"id":"all validity ignored by all-key mode","patch":{"mode":0,"valid0":0,"valid1":0,"valid2":0},"raw":[1,0,1,0,1,1,1,1,2],"powers":[[1,0,1],[0,1,1],[0,0,1]]},
+    {"id":"all validity ignored by causal-only mode","patch":{"mode":1,"valid0":0,"valid1":0,"valid2":0},"raw":[1,0,1,0,1,1,1,1,2],"powers":[[0,null,null],[0,1,null],[0,0,1]]},
+    {"id":"large positive shift","patch":{"shift":10000},"raw":[1,0,1,0,1,1,1,1,2],"powers":[[0,null,null],[0,1,null],[0,0,1]]},
+    {"id":"large negative shift","patch":{"shift":-10000},"raw":[1,0,1,0,1,1,1,1,2],"powers":[[0,null,null],[0,1,null],[0,0,1]]},
+    {"id":"both batches causal","patch":{"B":2},"raw":[1,0,1,0,1,1,1,1,2,2,-1,2,-1,1,0,2,0,4],"powers":[[0,null,null],[0,1,null],[0,0,1],[0,null,null],[0,2,null],[2,0,4]]},
+    {"id":"B2 T1 Dk1 Dv1","patch":{"B":2,"T":1,"Dk":1,"Dv":1},"raw":[1,1],"powers":[[0],[0]]},
+    {"id":"T2 Dk1 bidirectional","patch":{"T":2,"Dk":1,"mode":0},"raw":[1,0,0,0],"powers":[[1,0],[0,0]]},
+    {"id":"zero query uniform over keys","patch":{"mode":0,"x000":0,"x001":0},"raw":[0,0,0,0,1,1,0,1,2],"powers":[[0,0,0],[0,1,1],[0,1,2]]},
+    {"id":"identical tokens remain three keys","patch":{"mode":0,"x010":1,"x011":0,"x020":1,"x021":0},"raw":[1,1,1,1,1,1,1,1,1],"powers":[[0,0,0],[0,0,0],[0,0,0]]},
+    {"id":"negative scores","patch":{"mode":0,"wk00":-1,"wk11":-1},"raw":[-1,0,-1,0,-1,-1,-1,-1,-2],"powers":[[0,1,0],[1,0,0],[1,1,0]]},
+    {"id":"nonsymmetric causal","patch":{"wq01":2,"wk00":0,"wk01":1,"wk10":1,"wk11":0,"wv01":-1,"wv10":2,"wv11":0},"raw":[2,1,3,1,0,1,3,1,4],"powers":[[0,null,null],[1,0,null],[2,0,3]]},
+    {"id":"representable tiny tails use relative error","patch":{"mode":0,"T":2,"Dk":1,"x000":4,"x001":4,"x010":-4,"x011":-4,"wq10":1,"wk10":1},"raw":[64,-64,-64,64],"powers":[[64,-64],[-64,64]]},
+    {"id":"allowed binary64 underflow distinct from mask","patch":{"mode":0,"x000":4,"x001":4,"x010":-4,"x011":-4,"x020":0,"x021":0,"wq00":4,"wq01":4,"wq10":4,"wq11":4,"wk00":4,"wk01":4,"wk10":4,"wk11":4},"raw":[2048,-2048,0,-2048,2048,0,0,0,0],"powers":[[2048,-2048,0],[-2048,2048,0],[0,0,0]],"underflow":true,"binaryP":[1,0,0,0,1,0,0.3333333333333333,0.3333333333333333,0.3333333333333333]}
+  ],
+  "fullyMasked":[{"mode":2,"valid0":0,"valid1":0,"valid2":0},{"mode":3,"valid0":0},{"T":1,"mode":2,"valid0":0,"valid1":1,"valid2":1}],
+  "badPatches":[{"mode":-1},{"mode":4},{"mode":1.5},{"valid0":-1},{"valid1":2},{"valid2":0.5},{"shift":10000.001},{"shift":-10000.001},{"T":1,"mode":0,"valid2":2}]
+}

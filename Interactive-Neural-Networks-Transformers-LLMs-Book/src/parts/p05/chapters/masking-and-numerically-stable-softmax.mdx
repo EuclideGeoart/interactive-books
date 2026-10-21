@@ -1,0 +1,186 @@
+---
+chapterId: IV-24
+title: "Masking and Numerically Stable Softmax"
+description: "Derive causal and padding key masks, compute every stable-softmax intermediate, and separate exact mask zeros from roundoff and allowed-key underflow."
+prerequisites: [IV-23, VII.7]
+---
+
+import IV24Lab from '../IV24Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p05/iv24.py?raw';
+import helpers from '../../../../code/python/p05/attention_reference.py?raw';
+
+A score answers how one query compares with one key. It does not say whether that key may be used. A prediction made at the start of a sequence should not consult a future position, and a padding position should not receive weight merely because storage reserved a slot for it. We will first declare allowed keys, then turn each valid row's allowed scores into probabilities.
+
+**Learning objective:** Apply causal/padding masks then rowwise stable softmax.
+
+Review <PrerequisiteLink id="IV-23" /> for the signed scaled scores and <PrerequisiteLink id="VII.7" /> for stable softmax. This lesson repeats the normalization derivation locally, including the empty-row failure case. A **probability** here is a nonnegative relative weight over allowed key positions for one query, not a measured probability that a word is true or meaningful.
+
+## Inspect the allowed row before its weights
+
+<IV24Lab client:load />
+
+Reset uses the same identity projections and three input rows, a causal mask, all three key-validity flags set to one, and common score shift zero. Inspect the Boolean allowed table alongside the probability table. A forbidden key has probability exactly zero and remains identifiable as forbidden independently of its color or number.
+
+Change the mask mode before editing the matrices. Then try turning one key-validity flag off in a padding mode. Finally add a common shift of +10000 or −10000. Compare the row maximum, subtracted logits, exponent terms and denominator. Restore reset before doing the worked example below. The arithmetic comes from the current result; this chapter still stops before combining the value vectors.
+
+## Axes and four allowed-key rules
+
+B counts batches, T active positions, Dk query/key features and Dv value features. The input width is two. A score cell $S[b,i,j]$ belongs to batch b, query position i and key position j, with zero-based indices. Scores, allowed flags, logits and probabilities each have shape `[B,T,T]` and axes `B,Query,Key`. Softmax will run along **Key**, separately for every batch/query row.
+
+A **mask** is a rule for permitting or forbidding individual pairs. Here a true Boolean allowed flag permits a key; false forbids it. The four mode codes are:
+
+<div class="table-scroll" role="region" aria-label="Mask modes and allowed-key conditions" tabindex="0">
+
+| Code | Mode | Key j is allowed for query i when… |
+| --- | --- | --- |
+| 0 | Bidirectional / all keys | every active key is allowed |
+| 1 | Causal | j is at most i |
+| 2 | Padding only | key-validity flag j equals one |
+| 3 | Causal and padding | j is at most i, and flag j equals one |
+
+</div>
+
+**Causal** means a query can use its own position and earlier positions, including equality in $j\leq i$. **Padding** means a position is present in storage but declared invalid as a key for this computation. Mode 3 takes the intersection of the two conditions; passing either condition alone is insufficient.
+
+The three flags `valid0`, `valid1` and `valid2` are shared across batches deliberately. They mask **keys only**. Turning `valid1` off does not delete query row one, shorten T, or remove the input from projection. Modes 0 and 1 ignore those flags when constructing allowed pairs, although every flag is still validated as exactly zero or one. There is no inferred padding rule based on a zero embedding.
+
+At reset, allowed rows are `[true,false,false]`, `[true,true,false]` and `[true,true,true]`. In compact form these are 100, 110 and 111. A causal mask is about positions, not score size: a forbidden future key stays forbidden even if it has the row's highest score.
+
+## Softmax turns differences into ratios
+
+For a particular row, write $s_j$ for key j's score. A **logit** is an input number to softmax; it may be signed and need not be bounded by one. Here the logits are $\ell_j=s_j+c$, where c is the common `shift` control. Logits are calculated for every active key, including forbidden ones, but forbidden keys do not enter normalization.
+
+The exponential function $\exp(z)=e^z$ raises the constant e to a real power. It maps every finite real number to a positive real number, with $\exp(0)=1$ and $\exp(u-v)=\exp(u)/\exp(v)$. The ideal probability of an allowed key is
+
+$$
+p_j=\frac{\exp(\ell_j)}{\sum_{k\ \mathrm{allowed}}\exp(\ell_k)}.
+$$
+
+The index k runs over allowed keys in this row. Forbidden keys have $p_j=0$ by the mask rule. Every allowed numerator appears in the denominator, so the allowed probabilities sum to one in real arithmetic. For two allowed keys j and k,
+
+$$
+\frac{p_j}{p_k}=\exp(\ell_j-\ell_k).
+$$
+
+Thus equal allowed logits receive equal probabilities; a larger logit receives a larger probability. The denominator makes these weights relative to the other allowed choices. Removing an allowed competitor can change surviving probabilities even when their scores are unchanged.
+
+Computing the exponentials of large positive logits directly can overflow a machine number. Large negative logits can all exponentiate to machine zero. Either failure can spoil the division, despite perfectly well-defined real ratios. We can cancel a shared exponential factor before asking the machine to form it.
+
+## Derive the maximum subtraction
+
+Let $m=\max_{j\ \mathrm{allowed}}\ell_j$, the maximum over this row's allowed logits. Multiply numerator and denominator by $\exp(-m)$:
+
+$$
+p_j=
+\frac{\exp(\ell_j)\exp(-m)}{\sum_{k\ \mathrm{allowed}}\exp(\ell_k)\exp(-m)}
+=\frac{\exp(\ell_j-m)}{\sum_{k\ \mathrm{allowed}}\exp(\ell_k-m)}.
+$$
+
+For each allowed j, define its shifted logit $z_j=\ell_j-m$ and exponential term $u_j=\exp(z_j)$. Every such $z_j$ is at most zero, and at least one is zero. Consequently each real term is at most one, at least one term is one, and the denominator $d=\sum_j u_j$ is at least one and at most the number of allowed keys. The lab sums terms in ascending key order and divides each term by d.
+
+A forbidden key contributes term zero and probability zero. It has no shifted-logit entry in the trace: a fabricated shifted zero would imply an exponential of one and misdescribe the mask. The allowed flags, finite logits, row maximum, actual shifted entries, terms and probabilities are separately inspectable. No numeric infinity is needed as a mask sentinel.
+
+## Work through the reset rows completely
+
+Let $a=1/\sqrt2$ and $r=\exp(a)$. IV-23 gives score rows $(a,0,a)$, $(0,a,a)$ and $(a,a,2a)$. With shift c=0, the logits equal those scores.
+
+For query zero, only key zero is allowed. Its maximum is $m=a$, subtraction is $a-a=0$, and allowed term is $\exp(0)=1$. The complete term row is $(1,0,0)$, denominator $1+0+0=1$, and divisions give $(1/1,0/1,0/1)=(1,0,0)$. The two forbidden scores cannot affect that denominator.
+
+For query one, keys zero and one are allowed. Their maximum is a. The allowed subtractions are $0-a=-a$ and $a-a=0$. Because $\exp(-a)=1/r$, the term row is $(1/r,1,0)$ and
+
+$$
+d=1/r+1+0=(1+r)/r.
+$$
+
+The three divisions give
+
+$$
+p_0=\frac{1/r}{(1+r)/r}=\frac1{1+r},\qquad
+p_1=\frac1{(1+r)/r}=\frac r{1+r},\qquad p_2=0.
+$$
+
+The simplified fractions describe the same real ratios; the implementation forms the exponent terms, adds them, then divides in its declared floating-point order.
+
+For query two, every key is allowed. Write out **every** step:
+
+$$
+\begin{aligned}
+m&=\max(a,a,2a)=2a,\\
+z_0&=a-2a=-a,\quad z_1=a-2a=-a,\quad z_2=2a-2a=0,\\
+u_0&=\exp(-a)=1/r,\quad u_1=\exp(-a)=1/r,\quad u_2=\exp(0)=1,\\
+d&=(1/r+1/r)+1=2/r+1=(2+r)/r,\\
+p_0&=(1/r)/d=1/(2+r),\\
+p_1&=(1/r)/d=1/(2+r),\\
+p_2&=1/d=r/(2+r).
+\end{aligned}
+$$
+
+The complete default probability matrix is therefore
+
+$$
+P=\begin{bmatrix}
+1&0&0\\
+1/(1+r)&r/(1+r)&0\\
+1/(2+r)&1/(2+r)&r/(2+r)
+\end{bmatrix}.
+$$
+
+The third row's first two weights are equal because their scores are equal. Their shared denominator includes all three allowed terms. No averaging across query rows occurs.
+
+## A missing choice is not a uniform choice
+
+With causal-and-padding mode, turn `valid0` off. Query zero has no allowed key, regardless of the other flags: the future keys remain forbidden. The maximum over allowed keys is undefined and there is no positive denominator to normalize. The entire result becomes unavailable with reason `FULLY_MASKED_ROW`, identifying the offending batch/query. It does not return a mixture of apparently valid rows and a fabricated empty row.
+
+Returning zeros would give a row sum of zero. Returning a uniform distribution would assign mass to forbidden keys. Both would misrepresent the requested operation. All flags zero in padding-only mode is another invalid example. By contrast, all flags zero in causal mode still leaves the causal allowed rows intact because that mode ignores padding flags.
+
+An all-zero **query vector** is a different case. It gives equal zero scores to all keys. If n keys are allowed, maximum subtraction gives n terms of one and each allowed probability $1/n$. Under default causal mode, a zero query at position one has two allowed keys and probabilities $(1/2,1/2,0)$. Valid uniformity follows equal allowed scores; it is not a repair for an empty allowed set.
+
+## Common shifts, rounding and two meanings of zero
+
+In real arithmetic, adding any common finite c cancels:
+
+$$
+\frac{\exp(s_j+c)}{\sum_k\exp(s_k+c)}
+=\frac{\exp(c)\exp(s_j)}{\exp(c)\sum_k\exp(s_k)}
+=\frac{\exp(s_j)}{\sum_k\exp(s_k)}.
+$$
+
+This explains the shift control. It adds the same scalar to scores before the allowed maximum is taken; it is not a learned bias, a position-specific preference, or a mask sentinel. At c=+10000 or −10000, stable subtraction avoids directly exponentiating those enormous-magnitude logits.
+
+Binary64 stores a finite set of numbers. Adding a large common shift can round small score differences before subtraction. Subtracting the maximum cannot recover information already rounded away. Thus shifted and unshifted probabilities may differ slightly in stored arithmetic even though real softmax is shift invariant. A row sum may likewise differ slightly from one. The owner's deferred comparisons account for the shifted logits' magnitude; bit-for-bit equality with an unshifted real expression is not promised.
+
+There is another boundary: an allowed shifted logit can be so negative that its exponential **underflows**, rounding to zero. Score differences of roughly 745 or more in magnitude can reach this region, and the permitted inputs can create such differences. The real exponential is still positive. Stable softmax protects the denominator through a maximum term of one, but cannot represent every tiny real tail.
+
+Therefore a numeric zero alone does not prove masking. A forbidden flag with probability zero is an exact structural exclusion. A true allowed flag with stored probability zero can instead be numerical underflow. Read the Boolean table, trace and annotations together. The heatmap uses actual probabilities; its table provides the same numbers without requiring color perception.
+
+## What causal isolation actually guarantees
+
+With earlier input embeddings and projection weights fixed, changing a future position cannot affect an earlier query's allowed projections, allowed scores or probabilities in this mechanism. The future score may change in the full score table, but its forbidden key still contributes zero to that earlier normalization. Merely inspecting a future score is different from using it in the probability denominator.
+
+This statement assumes no preceding operation has already mixed future information into the earlier embeddings. It also keeps the weights fixed. Causal masking at this layer cannot undo leakage introduced upstream, and changing shared projection weights can change earlier results. A causal attention map alone is not proof that an entire model or data pipeline is causal.
+
+## Read the actual reference files
+
+<PythonSource source={python} />
+
+<PythonSource source={helpers} />
+
+The chapter source composes projections, scores and normalization. In the helper, follow the allowed predicate before the row maximum, then the allowed shifted entries, all key terms, denominator and probabilities. The row trace's allowed inputs use numeric zero/one for finite scalar records; the allowed tensor exposes Boolean values. Both encode the same predicate.
+
+The full state adds mode, three flags and shift to IV-22's twenty-eight fields. Shift must be finite in $[-10000,10000]$, and inactive flags remain validated. The V projection is present for continuity, but IV-24 does not multiply P by V. No reference, numerical test or browser execution is claimed during the resource hold.
+
+## Five exercises matched to the lab
+
+1. **What does a true entry in the allowed mask mean?** That key may contribute to that query. Padding removes key columns from the allowed set but retains query rows, and its validity flags are shared across batches. Causal mode additionally requires $j\leq i$. True does not mean probability one: the score and all other allowed keys determine the eventual weight.
+2. **Reset to the causal default. With a=1/sqrt(2) and r=exp(a), what is query row 1 over keys [0,1,2]?** It is $[1/(1+r),r/(1+r),0]$. The scores are $[0,a,a]$, but key two is forbidden. Subtract the allowed maximum a to obtain $[-a,0]$ for keys zero and one, giving terms $[\exp(-a),1,0]$ and denominator $\exp(-a)+1$. Dividing yields the stated ratios. Equal halves would ignore the unequal allowed scores; $[0,1,0]$ would discard a positive allowed term.
+3. **Read the current batch 0, query 0 row. What is the denominator of its displayed terms?** Start at zero and add `term0` through `term(T-1)` in ascending key order from trace `row_0_0`. The result is that step's `denominator`, also exposed as `row_0_0_denominator`. At reset the arithmetic is $((0+1)+0)+0=1$. After mask or score edits, use the actual current terms, including exact zeros for forbidden keys. At least one allowed maximum contributes $\exp(0)=1$, so the denominator is at least one. An allowed term can also underflow to zero; its Boolean flag distinguishes that cause from masking.
+4. **Keep scores and mask fixed, then add a common shift of +10000. Which statement is correct?** Real probabilities are unchanged, while binary64 results can differ slightly. In real arithmetic $(s_j+c)-\max_k(s_k+c)=s_j-\max_k s_k$, with both maxima over allowed keys, so exponential ratios agree. Stored additions and subtractions round and may lose low bits. Probabilities do not increase by 10000, and a shared translation is neither a learned per-key bias nor a mask sentinel.
+5. **Transfer: choose causal + padding mode, T=3, valid0=0 and valid1=valid2=1. What happens?** The entire result is unavailable with `FULLY_MASKED_ROW`, identifying batch zero, query zero. Causality permits query zero only key zero, and padding forbids that key, leaving no maximum or denominator. Later queries having valid keys cannot repair this row. Zeros would not sum to one, and uniform weights would use forbidden keys. Restore valid0, use causal mode to ignore padding flags, or choose padding-only mode with another active valid key to define a different, valid calculation.
+
+## Recap and bridge
+
+A mask specifies allowed query–key pairs. Stable softmax subtracts each row's allowed maximum, exponentiates allowed differences, sums along Key and divides. Forbidden probabilities are exactly zero; a fully forbidden row is unavailable. Real shift invariance, floating-point roundoff and allowed exponential underflow are distinct facts.
+
+Next, <PrerequisiteLink id="IV-25" /> uses these probabilities to weight the value rows and completes the self-attention calculation.
