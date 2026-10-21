@@ -1,0 +1,24 @@
+{
+  "chapter": "IV-40",
+  "provenance": "Handwritten from signed p10a and independent D derivations; no program-generated values. Runtime deferred.",
+  "defaultState": {"T":3,"x0":97,"x1":98,"x2":97,"e00":1,"e01":0,"e10":0,"e11":1,"u00":1,"u01":0,"u02":0,"u10":0,"u11":1,"u12":0,"b0":0,"b1":0,"b2":0},
+  "identities": {"Z":"exp(1)+2","finalProbability":"exp(1)/Z","likelihood":"1/(Z*Z)","conditionalNLL":"2*ln(Z)","T1":"empty product1 and sum0, not predictive success"},
+  "cases": [
+    {"id":"default","patch":{},"logits":[1,0,0,0,1,0,1,0,0],"nextID":97},
+    {"id":"T1","patch":{"T":1},"logits":[1,0,0],"nextID":97,"likelihood":1,"conditionalNLL":0},
+    {"id":"T2","patch":{"T":2},"logits":[1,0,0,0,1,0],"nextID":98},
+    {"id":"future-x2","patch":{"x2":98},"logits":[1,0,0,0,1,0,0,1,0],"nextID":98},
+    {"id":"older-outside-field","patch":{"x0":98},"logits":[0,1,0,0,1,0,1,0,0],"nextID":97},
+    {"id":"all-a","patch":{"x1":97},"logits":[1,0,0,1,0,0,1,0,0],"nextID":97},
+    {"id":"all-zero-tie","patch":{"u00":0,"u11":0},"logits":[0,0,0,0,0,0,0,0,0],"nextID":97},
+    {"id":"eos-prediction-only","patch":{"b2":4},"logits":[1,0,4,0,1,4,1,0,4],"nextID":512},
+    {"id":"nonidentity-affine","patch":{"e00":0.5,"e01":-0.25,"e10":-1,"e11":0.5,"u00":2,"u01":-1,"u02":0.5,"u10":-2,"u11":0.25,"u12":1,"b0":0.25,"b1":-0.5,"b2":1},"logits":[1.75,-1.0625,1,-2.75,0.625,1,1.75,-1.0625,1],"nextID":97},
+    {"id":"min-subnormal-logit-order","patch":{"T":1,"e00":0,"e01":0,"b1":5e-324},"logits":[0,5e-324,0],"nextID":98},
+    {"id":"signed-zero","patch":{"e01":-0.0,"u01":-0.0,"b2":-0.0},"logits":[1,0,0,0,1,0,1,0,0],"nextID":97}
+  ],
+  "badPatches": [
+    {"patch":{"T":0},"code":"INVALID_INPUT"},{"patch":{"T":4},"code":"INVALID_INPUT"},{"patch":{"T":1.5},"code":"INVALID_INPUT"},
+    {"patch":{"x0":512},"code":"INVALID_INPUT"},{"patch":{"T":1,"x2":768},"code":"INVALID_INPUT"},{"patch":{"T":1,"e10":2.5},"code":"INVALID_INPUT"},
+    {"patch":{"T":1,"u12":3},"code":"INVALID_INPUT"},{"patch":{"b2":4.25},"code":"INVALID_INPUT"}
+  ]
+}

@@ -1,0 +1,178 @@
+---
+chapterId: IV-42
+title: "Cross-Entropy, NLL and Perplexity"
+description: "Derive factored stable target NLL, valid-token means, perplexity and every weighted logit gradient, with complete hand examples and honest floating-point limits."
+prerequisites: [IV-41, VII.4, VII.7]
+---
+
+import IV42Lab from '../IV42Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p10/iv42.py?raw';
+import languageSource from '../../../../code/python/p10/language_reference.py?raw';
+
+Two predictors can choose the same next token while assigning very different probabilities to the observed answer. We need a score that notices this difference, combines several observations and remains computable when probabilities are very small. We will derive that score directly from three editable logit rows, then show exactly how each score changes when a logit moves.
+
+**Learning objective:** Compute token NLL, sequence loss, average and perplexity.
+
+<IV42Lab client:load />
+
+Reset gives each of three targets its row's largest logit: rows (1,0,0), (0,1,0), (0,0,1), with target IDs97,98,512. The mean NLL is ln(1+2/e), where e=exp(1), and perplexity is 1+2/e. Change a target while keeping logits fixed: probabilities stay fixed but the selected target probability and loss change. Toggle a mask to compare a row's real NLL with its weighted contribution.
+
+Review <PrerequisiteLink id="IV-41" /> for shifted targets and the count denominator. The direct Book II prerequisites are <PrerequisiteLink id="VII.4" /> and <PrerequisiteLink id="VII.7" />: their authoritative source-map slugs are `cross-entropy-nll` and `stable-logsumexp`. Book III's <PrerequisiteLink id="III-16" /> connects these ideas to multiclass softmax regression. This lab isolates an objective; it does not run an optimizer, train a Transformer or independently validate its own analytic derivatives.
+
+## Vocabulary and the axes you are editing
+
+A **logit** is a real score before probability normalization. **Softmax** converts a row of scores into positive class probabilities summing to one. A **target** identifies the class that actually occurred. **Negative log-likelihood (NLL)** is the negative natural logarithm of its assigned probability. A smaller NLL rewards assigning more probability to the observed outcome; it is not the same quantity as the fraction of correct argmax choices.
+
+A **natural logarithm**, ln, reverses exp: ln(exp(v))=v. Here exp(v) means $e^v$, with e=exp(1). A loss measured using ln has units called **nats**. A base-two logarithm would use bits instead and would require a correspondingly different inverse when converting to perplexity. All formulas in this lesson use natural logs.
+
+There are three rows, indexed t=0,1,2, and three prediction classes, indexed c=0,1,2. The public target IDs a/97,b/98,EOS/512 map to these compact classes. Each `yt` control stores a public ID; write $k_t$ for its compact class index. There is no PAD in this lesson. Logits z, probabilities P and the final logit gradient each have shape `[3,3]`, axes Row and Class. A **shape** gives the length along each axis, so this means three position rows of three class values. Targets, masks and row NLLs each have shape `[3]`. Real arrays are float64; IDs, class indices and numeric 0/1 masks use int32.
+
+The control `z01`, for example, is row0's class1 score, not token ID1. `y0=98` selects compact class1 in that row. The mask `m0` chooses whether row0 contributes to the objective; it never removes class0 from any softmax. All three probability rows and their NLLs are computed even when a row's mask is0.
+
+The **Direct logits row 0**, **Direct logits row 1** and **Direct logits row 2** groups contain all nine score controls. The **Observed target** selectors edit `y0,y1,y2`; **Requested target mask** selectors edit `m0,m1,m2`. **Reset example** restores all three rows, targets and masks. Trace navigation selects a saved operation; an edit starts a new calculation and clears graded answers. The tensor inspector gives the full stored `Logits`, `P`, `NLL`, `Weights`, `Contributions` and `dLogits` values.
+
+## Derive stable probabilities and NLL one operation at a time
+
+For one row, temporarily suppress t and write its scores as $z_0,z_1,z_2$. Let k be the compact target class. The mathematical probability and loss are
+
+$$
+P_c=\frac{\exp(z_c)}{\sum_{j=0}^{2}\exp(z_j)},\qquad
+\ell=-\ln P_k=\ln\!\left(\sum_{j=0}^{2}\exp(z_j)\right)-z_k.
+$$
+
+Here j is just an index visiting all classes in the sum; ℓ is this row's NLL. Direct exponentiation is unnecessary. Find the largest score m, subtract it from every score, exponentiate those differences and sum:
+
+$$
+m=\max(z_0,z_1,z_2),\quad d_c=z_c-m,\quad
+v_c=\exp(d_c),\quad S=\sum_{c=0}^{2}v_c,\quad P_c=v_c/S.
+$$
+
+Why is this the same distribution? Write exp($z_c$)=exp(m)exp($z_c-m$). Every numerator and the complete denominator share exp(m), so it cancels. At least one d is0 and all are nonpositive, making 1≤S≤3. Taking the log of the factored sum gives **log-sum-exp**, abbreviated LSE:
+
+$$
+\mathrm{LSE}=m+\ln S,\qquad
+\boxed{\ell=(m-z_k)+\ln S}.
+$$
+
+The helper records LSE but computes NLL in the boxed, **factored** order. It first forms the score gap m−$z_k$, then adds lnS. Subtracting a large rounded $z_k$ from a separately rounded LSE can lose a small result through cancellation. Taking −ln of a printed rounded P can be worse: a display may print zero for a positive tiny probability. This calculation needs neither clipping nor an artificial epsilon.
+
+**Cross-entropy** compares a target probability distribution with a predicted one. A **one-hot** target distribution $Q_c$ is1 for c=k and0 elsewhere. Its cross-entropy $-\sum_c Q_c\ln P_c$ retains only −ln$P_k$, precisely this row's NLL. The word “distribution” for a one-hot target does not mean the model's probabilities are one-hot. The model keeps all three probabilities.
+
+## Work all three default rows by hand
+
+Let e=exp(1), Z=e+2 and S=1+2/e=Z/e. Let r=e/Z and q=1/Z be the large and small **predicted** probabilities; this scalar q is not the one-hot target distribution $Q_c$.
+
+<div class="table-scroll" role="region" aria-label="All stable default row operations and target losses" tabindex="0">
+
+| t; target ID→class | Logits | m; all shifts | All exponentials | Ordered sum; probabilities | Target score; LSE; NLL |
+| --- | --- | --- | --- | --- | --- |
+| 0; 97→0 | (1,0,0) | 1; (0,−1,−1) | (1,1/e,1/e) | ((0+1)+1/e)+1/e=S; (r,q,q) | 1; 1+lnS; (1−1)+lnS=lnS |
+| 1; 98→1 | (0,1,0) | 1; (−1,0,−1) | (1/e,1,1/e) | ((0+1/e)+1)+1/e=S; (q,r,q) | 1; 1+lnS; (1−1)+lnS=lnS |
+| 2; 512→2 | (0,0,1) | 1; (−1,−1,0) | (1/e,1/e,1) | ((0+1/e)+1/e)+1=S; (q,q,r) | 1; 1+lnS; (1−1)+lnS=lnS |
+
+</div>
+
+Each probability is an actual division by S: for example 1/S=e/Z=r and (1/e)/S=1/Z=q. The one-hot target picks the r in each row. Since lnS=lnZ−1, all three losses have that exact symbolic value. No decimal evaluation is being claimed.
+
+Let $w_t=m_t$ be the numeric 0/1 mask at position t; C the included target count; L the weighted loss sum; μ the mean NLL; and PP the perplexity. For C>0:
+
+$$
+C=\sum_{t=0}^{2}w_t,\quad L=\sum_{t=0}^{2}w_t\ell_t,\quad
+\mu=L/C,\quad \mathrm{PP}=\exp(\mu).
+$$
+
+At reset each weighted contribution is 1·lnS=lnS. C=1+1+1=3, L=(0+lnS)+lnS+lnS=3lnS, μ=3lnS/3=lnS and PP=exp(lnS)=S=1+2/e. These are validCount, lossSum, meanNLL and perplexity. exp(L) would be S³, a sequence-length-dependent quantity rather than this per-target perplexity.
+
+## What perplexity says, and what it does not
+
+For binary masks, exp(mean negative log probability) is the reciprocal **geometric mean** of the included target probabilities. A geometric mean multiplies C values and takes the C-th root. Thus a constant probability 1/3 on every observed target gives PP3. A small perplexity says this predictor assigned high probabilities to these observations under this tokenization and mask policy. It does not measure comprehension, factual truth, safety or percentage accuracy.
+
+Set all nine logits to0. Each row has m=0, shifts (0,0,0), terms (1,1,1), S=3 and P=(1/3,1/3,1/3). Every target score is0, so NLL=(0−0)+ln3=ln3. With any nonempty choice of masks, μ=ln3 and PP3, regardless of which valid targets you select. Different targets can matter greatly for nonuniform rows; equality here follows from equal probabilities.
+
+Perplexities from different tokenizers are not directly comparable: one token can represent one byte, several bytes or a larger piece, changing the number and difficulty of prediction events. Comparing models also requires the same evaluated data, conditioning, vocabulary and masking conventions. Changing which hard examples count can lower an average without changing any parameter.
+
+## An edited target and a complete masked example
+
+Reset, then change only `y0` from97 to98. Row0's P remains (r,q,q), but its selected target probability changes from r to q. Its NLL becomes (1−0)+lnS=1+lnS=lnZ. Rows1 and2 keep NLLlnS. With all masks1, C=3, L=(lnS+1)+lnS+lnS=3lnS+1, μ=lnS+1/3 and PP=S·exp(1/3).
+
+Now set `m1=m2=0`, keeping m0=1. All three real NLLs still exist. Their contributions are lnS+1, 0·lnS=0 and 0·lnS=0. C=1+0+0=1, L=lnS+1, μ=lnS+1 and PP=exp(lnZ)=Z. Dividing by three would incorrectly report (lnS+1)/3. Masked real rows have true zero contribution, not an uncomputed PAD loss.
+
+Set m0=0 too: C=0 makes the whole result unavailable with code UNAVAILABLE and a no-valid-target reason. There is no mean0, PP1 or defined mean gradient. This is a denominator failure, not perfect certainty.
+
+## Derive every logit derivative
+
+A **gradient** lists the rate of change of a scalar quantity with respect to each adjustable number, holding other inputs fixed. Here the scalar is μ, and we differentiate with respect to logits, not embeddings or matrix parameters. The notation $\partial\mu/\partial z_{t,c}$ means how μ changes for a tiny change in the score at position t, class c.
+
+Differentiate the unfactored smooth real expression LSE−targetLogit. For a row, derivative of exp($z_c$) is exp($z_c$); derivative of ln A is1/A times the derivative of A. Therefore the LSE derivative is exp($z_c$)/sum exp($z_j$)=$P_c$. Subtracting the target score contributes−1 for the target class and0 for the others. Define $I(c=k_t)$ to be that **indicator**, equal to1 when the class matches and0 otherwise. Fixed masks and targets make C constant with respect to logits, so
+
+$$
+\frac{\partial\mu}{\partial z_{t,c}}
+=\frac{w_t}{C}\bigl(P_{t,c}-I(c=k_t)\bigr).
+$$
+
+The factor w/C is the row's objective weight, the difference P−I is its class correction, and their product is the stored derivative. The use of max in stable evaluation does not make this underlying softmax loss nonsmooth at tied logits; it is an algebraically equivalent evaluation of smooth log-sum-exp. Argmax selection itself is a different, discrete operation.
+
+At reset, each factor is1/3. All nine differences and derivatives are
+
+$$
+P-I=\begin{pmatrix}r-1&q&q\\q&r-1&q\\q&q&r-1\end{pmatrix},\qquad
+\mathrm{dLogits}=\begin{pmatrix}
+(r-1)/3&q/3&q/3\\q/3&(r-1)/3&q/3\\q/3&q/3&(r-1)/3
+\end{pmatrix}.
+$$
+
+For row0: (1/3)·(r−1), (1/3)·(q−0), (1/3)·(q−0); row1 moves the −1 correction to class1, and row2 to class2. Each row total is (r−1+2q)/3=0 because r+2q=(e+2)/Z=1. The target derivative is negative: raising its logit locally lowers NLL. Other class derivatives are positive: raising a competing score locally increases NLL.
+
+In the edited example with y0=98 and only m0=1, C=1. Row0's indicator is (0,1,0), differences (r,q−1,q), factor1 and gradient (r,q−1,q). Rows1 and2 have factor0 and gradients (0,0,0) exactly, although their probabilities/NLLs remain computed. No gradient is taken with respect to the discrete mask or target ID. Computing an analytic gradient and explaining it is not independent numerical validation, and no optimization step follows here.
+
+## Common shifts, bounds and honest numerical limits
+
+Add10 to every logit of default row0: (11,10,10). Its new maximum11 gives the same shifts (0,−1,−1), S and P. Its target score11 yields NLL=(11−11)+lnS=lnS, and its gradient is unchanged. More generally, adding a common real constant a to a row gives (m+a)−($z_c$+a)=m−$z_c$. All ratios, NLLs and logit derivatives stay invariant in exact real arithmetic.
+
+Floating-point storage adds a qualification: a shift can round away a score difference if it is too small relative to the new magnitude. Maximum subtraction cannot recover a difference already lost during input representation. Values printed to a few decimals can also hide distinctions still present in stored logits. The inspector's precision and the exact algebra answer different questions.
+
+Each logit must be finite and lie in [−40,40], each target must be97,98 or512, each mask numeric0 or1. All fields validate, even a masked row's logits. Since any maximum-to-target gap is at most80 and lnS≤ln3, 0≤NLL≤80+ln3. The mean obeys the same bound for a positive count, so PP≤3exp(80), finite in binary64. Shifted exponents range from−80 through0 and their terms stay positive in this domain. An invalid target, mask2, an out-of-range logit or all-zero masks cannot be repaired with clipping or an arbitrary epsilon.
+
+Finite values do not guarantee perfect relative precision in every result. For a very dominant target, adding tiny exponential terms to 1 can round S to exactly 1. The computed winning NLL and its target-class derivative can then round to zero even while off-target probabilities remain positive. That is a binary64 precision limit, not deliberate clipping or evidence of mathematical certainty. Exact row-sum and shift identities above describe real arithmetic; stored results can differ through rounding.
+
+Use **Physical position / loss row to inspect** and **Compact prediction class to inspect** to select one saved derivative factor, indicator and product. The full derivative table still contains all nine entries. These view selectors do not change logits, targets, masks or graded questions. The trace picker remains a separate choice of saved operation.
+
+For the concrete domain-edge case, set row0 logits to **(40,−40,−40)**, target `y0=97`, and masks `m0=1,m1=0,m2=0`. The maximum is40 and shifts are (0,−80,−80), giving terms (1,exp(−80),exp(−80)). Both small terms are strictly positive. In binary64, each sequential addition of exp(−80) to1 can nevertheless round back to1. The stored S can therefore be1, the stored target probability1 and the computed NLL=(40−40)+ln(1)=0. With only this target included, C=1 and the computed mean0 gives PP=exp(0)=1. The target gradient P−1 can be0 while each off-target probability and gradient remains the positive represented exp(−80).
+
+The exact real denominator is1+2exp(−80), so the exact NLL is ln(1+2exp(−80))>0. This example exposes lost tiny denominator additions and near-one subtraction; it does not use clipping, and it is not an observed test result. It has one real target, unlike the unavailable zero-target case. The exact gradient row sums to zero, but these individually rounded stored components need not do so exactly.
+
+## Read the maintained calculation and its trace
+
+The actual chapter wrapper is displayed directly:
+
+<PythonSource source={python} />
+
+The actual shared source includes the stable probability/NLL calculations, reduction and weighted analytic gradient:
+
+<PythonSource source={languageSource} />
+
+Follow the row maximum, every shift and exponential, denominator, lnS and target score before the row loss. Then follow effective weights into count and loss sum, and finally the factor, P−indicator difference and product for each gradient cell. Tables, summaries and saved operation operands use the same derived result. Independent oracle, parity, derivative and browser checks are authored separately for later owner execution; none has run under the current hold.
+
+The Python wrapper `derive_iv42` calls `derive42`. It builds actual float64 `logits` and int32 `ids`/`masks`, calls `distribution` and then `target_loss` for each complete row, and calls `reduce_loss` before forming derivatives. In the nested position/class loops, `indicator`, `factor`, `difference` and `value` implement the four parts of the derivative above. `gradient[t,c]` saves each result; mask0 explicitly stores positive zero. `target_nll` uses gap plus log-sum rather than probability logs. `distribution_tensors` and `target_tensors` expose the same working values as detached row-major records. The wrapper loads its adjacent helper relative to its own file, accepts defaults or one complete JSON state or JSON standard input, and leaves its separate self-check uncalled.
+
+## Five corrective checks matched to the lab
+
+These outlines follow the five actual graded questions in order. The live derivative question always uses row0/class0, independently of view selectors.
+
+1. **What do NLL and perplexity measure?** NLL is −ln of the target probability in nats; perplexity is exp of the mean over effective target rows. Neither is an argmax accuracy count, the largest raw score or an arithmetic mean of inverse probabilities. One-hot cross-entropy retains exactly the target NLL.
+2. **At reset, with S=1+2/exp(1), what are mean NLL and perplexity?** The target has maximum score1, so its factored gap is0 and NLLlnS. Three contributions give sum3lnS and count3, hence meanlnS and perplexityS. ln(exp(1)+2) forgets the target score subtraction; 3lnS mistakes the sum for the mean.
+3. **Which derivative matches the current saved row0/class0 record?** Inspect `gradient_0_0`: its indicator is1 only if the current target class is0. The factor is weight/validCount, the difference is the actual class0 probability minus that indicator, and their product is the derivative. With weight1, the factor uses the current count, which can be1 rather than3. With weight0, the real NLL remains computed but the factor and derivative are exactly0. Subtracting a public target ID instead of the one-hot indicator would be a different, incorrect formula.
+4. **What should adding the same constant to all logits of one row preserve?** Probabilities, factored NLL and weighted mean-loss derivatives are invariant in real arithmetic with fixed masks/targets. LSE itself increases by the constant; that increase cancels the target score increase. Staying within bounds does not guarantee bitwise floating invariance if input additions round away tiny differences. Argmax uses highest computed logits rather than apparently tied rounded probabilities.
+5. **With every logit0 and masks [0,1,0], what denominator, loss and perplexity follow?** Every row still has P=(1/3,1/3,1/3) and NLLln3. Only the middle target contributes: count1, lossSumln3, meanln3 and perplexity3. Its gradient is P−oneHot with factor1; the excluded rows have exact zero gradients. Turning the remaining mask off makes the result unavailable, not mean0 or perplexity1.
+
+## Recap and bridge
+
+- Stable NLL uses the target gap plus ln of shifted exponential terms.
+- One-hot cross-entropy equals target NLL; mean loss counts only included targets.
+- Perplexity is exp(mean NLL), with comparisons tied to data and tokenization.
+- Each logit derivative is mask/count times probability minus the target indicator.
+- Common shifts preserve real results, subject to representability and rounding.
+
+The next planned chapter, <PrerequisiteLink id="IV-43" />, composes tokenization, positions and a real tiny decoder with this objective. The one-token affine predictor used in IV-40/41 is a disclosed stepping stone to that larger computation.

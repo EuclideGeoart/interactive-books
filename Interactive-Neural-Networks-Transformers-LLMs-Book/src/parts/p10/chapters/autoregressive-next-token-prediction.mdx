@@ -1,0 +1,159 @@
+---
+chapterId: IV-40
+title: "Autoregressive Next-Token Prediction"
+description: "Compute a causal next-token distribution from a disclosed one-token affine model, distinguish IDs from rows, and score observed transitions without inventing a first-token probability."
+prerequisites: [IV-26, IV-39]
+---
+
+import IV40Lab from '../IV40Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p10/iv40.py?raw';
+import languageSource from '../../../../code/python/p10/language_reference.py?raw';
+
+Suppose we have already read `aba`. We want three numbers describing what could come next: a, b or the end of the sequence. Those numbers must use information already available when the prediction is made. We will build them from a deliberately small rule, then separately ask how much probability that rule assigned to the transitions we actually observed.
+
+**Learning objective:** Form a causal conditional distribution $p(x_t\mid x_{<t})$.
+
+<IV40Lab client:load />
+
+Reset uses `T=3`, `x0=97`, `x1=98`, `x2=97`, meaning a,b,a. The final next-token choice is a. Change only `x2` to b and compare earlier distributions with their observed-target losses. The distinction matters: a later token can change what an earlier prediction is **scored against** without entering that prediction's calculation.
+
+Start with <PrerequisiteLink id="IV-26" /> for causal information access and <PrerequisiteLink id="IV-39" /> for public token IDs. Book II's <PrerequisiteLink id="II.9" /> explains matrix–vector products; Book III's <PrerequisiteLink id="III-40" /> and <PrerequisiteLink id="III-41" /> explain fixed neurons and composition. Here the new ingredient is a conditional distribution over the next item. Parameters are hand-set and editable; no training takes place.
+
+## What is conditioned on?
+
+A **token** is one item in a sequence. A **prefix** is the part already observed. **Conditional probability**, written $p(v\mid u)$, means the probability assigned to outcome v when u is supplied. The vertical bar reads “given.” **Autoregressive** prediction repeatedly uses an observed prefix to predict its next item; it does not authorize reading the answer before computing the prediction.
+
+The learning objective uses $x_t$ as the item being predicted and $x_{<t}$ for all preceding items. The lab instead labels a row by its **current input position** t, starting at zero. Row t predicts $x_{t+1}$ from tokens available through $x_t$. These are the same next-token alignment with indices shifted by one.
+
+This lab's **receptive field**, the set of input positions that can affect a prediction, contains only the current position t. The visible prefix may contain several tokens, but only $x_t$ enters the arithmetic. Earlier tokens are deliberately ignored. This is a one-token affine conditional, not the full Transformer assembled later in IV-43. Causality restricts available information; it does not require a model to use every available item.
+
+## Names, rows and every shape
+
+A **vocabulary** lists possible next items. This authored example has prediction IDs 97=a, 98=b and 512=EOS, where **EOS** means end of sequence. Its prediction-class map is 97→0, 98→1, 512→2. A public ID names an item; a compact row addresses a small array. ID512 does not require 513 rows.
+
+Current inputs can only be a or b. Their **embedding**, a numerical representation obtained by lookup, comes from E with shape `[2,2]`: two content-token rows and two feature columns. There is no EOS input row here. The output matrix U has shape `[2,3]`, axes Feature and Class. Bias b has shape `[3]`, one additive offset per class. A **tensor** is an array with named dimensions; `[2,3]` means two rows of three values. All real arithmetic is binary64, also called float64; IDs and row indices use exact int32 integers.
+
+At reset:
+
+$$
+E=\begin{pmatrix}1&0\\0&1\end{pmatrix},\qquad
+U=\begin{pmatrix}1&0&0\\0&1&0\end{pmatrix},\qquad
+b=(0,0,0).
+$$
+
+Let r be the input's compact content row, h its two-feature embedding, f a feature index 0 or 1, and c a prediction-class index 0,1,2. The **logit** $z_c$ is an unrestricted score before probabilities:
+
+$$
+h_f=E[r,f],\qquad z_c=h_0U[0,c]+h_1U[1,c]+b_c.
+$$
+
+This is **affine** because it combines a linear weighted sum with a bias. A row h with shape `[1,2]` times U `[2,3]` yields logits `[1,3]`; the repeated feature dimension 2 is summed. This is the feature-last row form of the matrix times column-vector notation reviewed in Book II. For T active positions, the collected embeddings have shape `[T,2]` and logits/probabilities `[T,3]`, with position first and class second.
+
+The editable parameter groups are **Content embedding E [2,2]**, **Output weights U [2,3]** and **Output biases [3]**. Controls `e00,e01,e10,e11` address the four E entries; `u00,u01,u02,u10,u11,u12` address the six U entries; `b0,b1,b2` address the class biases. In each two-digit name the first digit selects the row and the second the column. **Reset example** restores the disclosed state. **Calculation step**, **Previous step** and **Next step** select saved operands; they do not generate extra tokens or update weights. **Inspect tensor shapes and full precision** exposes stored values beyond a formatted table.
+
+## Work the affine rule before normalizing
+
+For input a, h=(1,0). Each class records both products, their sum and its bias:
+
+| Class | Feature-0 product | Feature-1 product | Sum plus bias |
+| --- | --- | --- | --- |
+| a | 1·1=1 | 0·0=0 | 1+0+0=1 |
+| b | 1·0=0 | 0·1=0 | 0+0+0=0 |
+| EOS | 1·0=0 | 0·0=0 | 0+0+0=0 |
+
+For input b, h=(0,1): a uses 0·1+1·0+0=0; b uses 0·0+1·1+0=1; EOS uses 0·0+1·0+0=0. Thus the default three input rows a,b,a give logits (1,0,0), (0,1,0), (1,0,0). None reads its next target to obtain these values.
+
+**Softmax** turns three logits into three positive relative weights summing to one. Let exp(v) mean $e^v$, where e=exp(1); let ln be the natural logarithm, which reverses exp. For each row define maximum m, shifted logits d, exponential terms w and denominator S:
+
+$$
+m=\max_c z_c,\quad d_c=z_c-m,\quad w_c=\exp(d_c),\quad
+S=w_0+w_1+w_2,\quad P_c=w_c/S.
+$$
+
+The subscript c selects a class, and max selects the largest of the three scores. At a: m=1, d=(0,−1,−1), w=(1,1/e,1/e). Add terms from zero in class order: 0+1=1, then 1+1/e, then S=1+2/e. Define Z=e+2, so S=Z/e. Dividing gives P=(e/Z,1/Z,1/Z). At b the terms are (1/e,1,1/e) and P=(1/Z,e/Z,1/Z). These symbolic expressions are exact real arithmetic; displayed decimals are rounded views.
+
+Why subtract the maximum? Multiplying all numerator and denominator terms by exp(−m) leaves every ratio unchanged. Shifted logits are nonpositive, so exp never receives a large positive argument. At least one term is exp(0)=1, ensuring a positive denominator. No class is masked in this lesson.
+
+## Score only transitions we observed
+
+The default has two observed transitions and a third distribution ready for an unknown next item:
+
+| Row | Visible prefix | Actual input | Observed next target | Assigned target probability |
+| --- | --- | --- | --- | --- |
+| 0 | a | a | b | 1/Z |
+| 1 | ab | b | a | 1/Z |
+| 2 | aba | a | none | no observed-target score |
+
+The last row still has a full distribution. Its **argmax** is selected using the highest computed logit, which has the highest probability in exact softmax arithmetic: here a with stored probability e/Z. Exact logit ties choose the lowest compact class: a before b before EOS. Argmax selects one class; it does not turn its probability into certainty or sample a generated continuation.
+
+The **likelihood** of the observed continuation, meaning the probability this model assigns to it, is
+
+$$
+p(x_1=b,x_2=a\mid x_0=a)
+=p(b\mid a)\,p(a\mid b)=\frac1Z\frac1Z=\frac1{Z^2}.
+$$
+
+This is explicitly **given the first token**. We have neither a beginning-of-sequence input nor a distribution assigning a probability to $x_0$. Multiplying a fabricated first-token probability would answer a different question. The conditional chain rule factors a continuation into successive next-token probabilities; the one-token model replaces dependence on the entire prefix with its declared current-token dependence.
+
+**Negative log-likelihood (NLL)** is minus the natural log of the assigned target probability. Products become sums because ln(uv)=ln(u)+ln(v). For target class y, compute it stably as
+
+$$
+\ell=(m-z_y)+\ln S.
+$$
+
+Here y is a compact class index, $z_y$ the target's score and ℓ a row's loss. Each default observed target has score0: ℓ=(1−0)+lnS=lnZ. The total is lnZ+lnZ=2lnZ. Do not take the log of a rounded printed probability. The final unobserved distribution has no target loss to add.
+
+The first four summaries are contextLength, nextID, nextProbability and conditionalNLL. Reset gives 3,97,e/Z,2lnZ. The observed likelihood is 1/Z² and receptiveField is 1. With T=1 there are **zero observed transitions**: the empty product is 1 and empty NLL sum is 0, while a genuine next distribution remains. This convention supplies no evidence of predictive success.
+
+## Real edits and useful counterexamples
+
+Change only `x2` from a to b. Rows0 and1 keep logits (1,0,0) and (0,1,0). Row1's **target** becomes b, so its probability becomes e/Z and its loss lnZ−1. Row2's current input becomes b, so its distribution becomes (1/Z,e/Z,1/Z). The observed continuation now has likelihood e/Z² and total NLL2lnZ−1. The unchanged earlier logits demonstrate causality even though one earlier loss changes.
+
+Reset, then change only `x0` to b. Row2 still reads a and retains (1,0,0). A learner expecting the entire earlier story to affect this row has found the toy's limitation: it cannot distinguish longer histories ending in the same token.
+
+Stored probabilities can round to the same value even when computed logits differ. For the binary64 logit row (0, Number.MIN_VALUE, 0), Number.MIN_VALUE is the smallest positive representable value; b is strictly greater than a and EOS. Exponentiation and normalization can nevertheless store three equal probabilities 1/3. Selection compares the actual logits and chooses b, retaining its actual stored probability. A display tie must not create an artificial argmax tie. The argmax trace therefore saves all three logit operands.
+
+For a parameter edit, reset and set `u02=1`. At input a, EOS gains score 1·1+0·0+0=1, so logits are (1,0,1), terms (1,1/e,1), denominator 2+1/e, and P=(e,1,e)/(2e+1). The a/EOS tie selects a. This recomputes probabilities; it is not a learned update.
+
+T is an integer 1..3, every x slot must be 97 or98, E/U entries lie in [−2,2], and biases in [−4,4]. All 13 parameters and even inactive x slots validate before computation. An invalid unused row remains an invalid state. Two products of magnitude at most4 plus bias at most4 give |z|≤12; hence ℓ≤24+ln3. No clipping, epsilon or silent repair is needed within this domain.
+
+At T=1 the inspector omits the empty transition/target tensor block entirely. `InputIDs`, `InputRows`, `ReceptiveStart`, `ReceptiveEnd`, `H`, `Logits` and `P` still describe the real active prediction. Both receptive-field endpoints equal the current position; they are not the beginning and end of the whole visible prefix.
+
+The two view selectors, **Physical position / loss row to inspect** and **Compact prediction class to inspect**, choose which saved row and affine class to explain. They change neither inputs nor predictions. The probability table keeps all three classes visible; the class selector picks the saved two-product calculation. Exercises refer to the starting inputs, independently of these view choices.
+
+## Read the maintained Python calculation
+
+The chapter entry point is the actual wrapper, rather than a second example implementation:
+
+<PythonSource source={python} />
+
+Its shared helper contains the state validation, compact lookup, affine products, stable probabilities and observed-transition reduction:
+
+<PythonSource source={languageSource} />
+
+Follow the input ID to its content row, the two products to each class logit, and the maximum/shift/terms to P. Only afterward follow the observed target to its probability and NLL. The UI, operation trace and tensor inspector consume the same derived record; trace selection explains saved operands rather than introducing another predictor. Source inspection and the exact hand expressions above do not constitute execution or Python/TypeScript parity evidence.
+
+In Python, `derive_iv40` is the wrapper and `derive40` is its shared implementation. `language_state` validates the complete state. `affine_distribution` gathers the content row and records products; `distribution` uses `stable_values` for shifted softmax and logit-based selection. Only then does `target_loss` read the observed next target. The `likelihood` multiplication and `conditional_nll` addition follow the hand chain above. `LanguageTrace` and the tensor helpers detach the displayed record from the working NumPy arrays.
+
+Keep `language_reference.py` beside the wrapper: its loader resolves from `__file__`, the file location, rather than guessing from the current directory. After owner clearance, the wrapper supports defaults with no state argument, one complete replacement JSON state, or `-` for JSON on standard input. A partial object is not a patch. The callable `source_self_check` is declared separately and is not automatically run by importing or querying the wrapper.
+
+## Five corrective checks matched to the lab
+
+These outlines follow the five actual graded questions in order. Live values refer to the starting inputs and update after edits, independently of the inspection selectors.
+
+1. **At position t, which token may this one-token causal conditional use?** The observed current token x(t) is already in the prefix. Its embedding alone enters this affine rule. A printed later target is still future information for this row; the full displayed prefix does not expand the one-token field.
+2. **Which shapes and maps are correct for IDs97,98,512 with two features and a/b current inputs?** E has shape `[2,2]` for a/b content rows, U `[2,3]` for compact a/b/EOS classes0/1/2, and bias `[3]`. Public ID512 does not allocate513 rows. EOS needs no current-input row here and PAD is not a prediction class.
+3. **Which rule matches the current saved transition, or the T=1 empty case?** When T>1, use `transition_0`: multiply its saved previousLikelihood by its actual target probability, and add its saved nll to previousNLL. At reset that first step is 1·(1/Z)=1/Z and 0+lnZ=lnZ; the second observed step completes 1/Z² and 2lnZ. Do not add probabilities, multiply NLLs or invent a first-token probability. When T=1 there is no transition_0: the observed continuation has empty product1 and empty sum0, while a real next-token distribution remains. Neither identity measures successful first-token prediction.
+4. **At T=3, what remains fixed if only x2 changes?** Both row0 and row1 logits stay fixed with parameters held fixed. Row1 subsequently scores its target x2, so its selected probability and NLL may change or may coincide for tied classes. Row2 uses the edited current token. A change in earlier logits would leak future information.
+5. **At T=3, what does changing x0 while holding x2 and all parameters fixed demonstrate?** Final logits stay fixed because the final affine reads only x2. This is the limited receptive field of this toy, not proof that earlier words cannot matter in language. Earlier observed transitions can change while the final distribution stays fixed.
+
+## Recap and bridge
+
+- Public IDs name items; compact rows address arrays, with two input rows and three output classes.
+- Each row predicts the next token from its disclosed one-token receptive field.
+- Softmax normalizes actual affine logits, and target selection occurs afterward.
+- Observed transition probabilities multiply; their NLLs add, conditional on the first token.
+
+Next, <PrerequisiteLink id="IV-41" /> keeps actual sequence inputs aligned with shifted targets and explains which stored positions contribute to the loss.

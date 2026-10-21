@@ -1,0 +1,25 @@
+{
+  "chapter":"IV-41",
+  "provenance":"Handwritten shifted physical rows, masks and EOS/PAD counterexamples; not fixture-generator output. Runtime deferred.",
+  "defaultState":{"s0":97,"s1":98,"s2":512,"s3":768,"m0":1,"m1":1,"m2":1,"e00":1,"e01":0,"e10":0,"e11":1,"u00":1,"u01":0,"u02":0,"u10":0,"u11":1,"u12":0,"b0":0,"b1":0,"b2":0},
+  "identities":{"default":"count2; lossSum2*ln(exp(1)+2); meanln(exp(1)+2); perplexity exp(1)+2","teacherForcing":"argmax row0 is97 but actual row1 input98","PAD":"row2 EOS->PAD uncomputed; no class gather or fakeNLL"},
+  "cases":[
+    {"id":"default","patch":{},"validCount":2,"positions":[0,1],"logits":[1,0,0,0,1,0],"effectiveMask":[1,1,0]},
+    {"id":"mask-first","patch":{"m0":0},"validCount":1,"positions":[0,1],"logits":[1,0,0,0,1,0],"effectiveMask":[0,1,0]},
+    {"id":"mask-second","patch":{"m1":0},"validCount":1,"positions":[0,1],"logits":[1,0,0,0,1,0],"effectiveMask":[1,0,0]},
+    {"id":"pad-request-zero","patch":{"m2":0},"validCount":2,"positions":[0,1],"logits":[1,0,0,0,1,0],"effectiveMask":[1,1,0]},
+    {"id":"changed-future-content","patch":{"s2":97},"validCount":2,"positions":[0,1],"logits":[1,0,0,0,1,0],"effectiveMask":[1,1,0]},
+    {"id":"full-content","patch":{"s2":97,"s3":98},"validCount":3,"positions":[0,1,2],"logits":[1,0,0,0,1,0,1,0,0],"effectiveMask":[1,1,1]},
+    {"id":"eos-last-full","patch":{"s2":97,"s3":512},"validCount":3,"positions":[0,1,2],"logits":[1,0,0,0,1,0,1,0,0],"effectiveMask":[1,1,1]},
+    {"id":"one-transition","patch":{"s1":512,"s2":768},"validCount":1,"positions":[0],"logits":[1,0,0],"effectiveMask":[1,0,0]},
+    {"id":"all-zero-logits","patch":{"u00":0,"u11":0},"validCount":2,"positions":[0,1],"logits":[0,0,0,0,0,0],"effectiveMask":[1,1,0]}
+  ],
+  "badPatches":[
+    {"patch":{"m0":0,"m1":0},"code":"UNAVAILABLE"},{"patch":{"m0":0,"m1":0,"m2":0},"code":"UNAVAILABLE"},
+    {"patch":{"s1":768,"s2":768},"code":"UNAVAILABLE"},{"patch":{"s0":512},"code":"INVALID_INPUT"},
+    {"patch":{"s0":768},"code":"INVALID_INPUT"},{"patch":{"s1":768},"code":"INVALID_INPUT"},
+    {"patch":{"s2":512,"s3":97},"code":"INVALID_INPUT"},{"patch":{"s1":512},"code":"INVALID_INPUT"},
+    {"patch":{"s3":512},"code":"INVALID_INPUT"},{"patch":{"s2":768,"s3":98},"code":"INVALID_INPUT"},
+    {"patch":{"m2":0.5},"code":"INVALID_INPUT"},{"patch":{"s3":513},"code":"INVALID_INPUT"},{"patch":{"u12":2.25},"code":"INVALID_INPUT"}
+  ]
+}

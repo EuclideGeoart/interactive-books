@@ -1,0 +1,135 @@
+---
+chapterId: IV-41
+title: "Teacher Forcing and Shifted Targets"
+description: "Align actual inputs with next-token targets, distinguish ignored PAD rows from computed masked losses, and derive the valid-token mean without target leakage."
+prerequisites: [IV-40]
+---
+
+import IV41Lab from '../IV41Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p10/iv41.py?raw';
+import languageSource from '../../../../code/python/p10/language_reference.py?raw';
+
+A recorded sequence already tells us what followed each token. We can use those observations to score several next-token predictions together. The important bookkeeping is to place each prediction beside the **next** observed token, feed the actual sequence into later positions, and leave unused storage out of the score. This arrangement is called teacher forcing with shifted targets.
+
+**Learning objective:** Align input and target token positions in a causal training example.
+
+<IV41Lab client:load />
+
+Reset stores a,b,EOS,PAD in `s0` through `s3`, with all three requested masks set to1. Two next-token losses contribute. Turn `m0` off: its actual prediction remains computed, but both its loss contribution and its contribution to the denominator disappear. Compare that row with the EOS→PAD row, whose probability and NLL are **not computed at all**.
+
+Review <PrerequisiteLink id="IV-40" /> for the affine conditional and causal scoring order. Book II's <PrerequisiteLink id="VII.4" /> gives the NLL background, and Book III's <PrerequisiteLink id="III-02" /> distinguishes supplied inputs from targets. These are authored toy sequences and hand-set parameters. The lab computes a training **objective**, a quantity training could minimize; it performs no parameter update or generation.
+
+The four **Physical slot** selectors edit `s0,s1,s2,s3`. The three **Requested target mask** selectors edit `m0,m1,m2` for physical rows 0,1,2. The collapsible **Content embedding E [2,2]**, **Output weights U [2,3]** and **Output biases [3]** groups expose the same 13 parameters as IV-40. Use **Reset example** before each worked edit; trace navigation selects saved calculations and clears exercise answers, while editing recomputes the complete result.
+
+## Teacher forcing does not mean feeding the answer early
+
+A **target** is the observed item a prediction is judged against. **Teacher forcing** supplies the actual recorded token as the input at each position rather than feeding the previous prediction's chosen output. At reset, input a makes the model prefer a next, yet the actual following input is b. Row1 therefore receives b, not the earlier argmax a. This keeps scoring aligned with the recorded sequence even when the model would have generated something else.
+
+**Shifting** aligns two views of one stored sequence. With zero-based position t, input is $s_t$ and target is $s_{t+1}$. The shift changes which item is scored; it does not copy $s_{t+1}$ into the arithmetic producing row t's logits. A causal model can compute many rows together while preserving this separation. Here each row still has only a **one-token receptive field**: it uses its current input and ignores older prefix tokens. A full Transformer is deferred to IV-43.
+
+Four physical slots give three possible input/target pairs. **Physical** means their positions remain present in storage even when some do not produce a numerical prediction. The full slot list has shape `[4]`, and alignment columns have shape `[3]` on the physical-position axis. These dimensions count slots and pairs, not independent sequences or vocabulary classes.
+
+## EOS is a target; PAD is unused storage
+
+The public prediction vocabulary is a/97, b/98, EOS/512, mapped to compact classes0,1,2. **EOS**, end of sequence, is a genuine next-token outcome with its own logit and probability. **PAD/768** is a storage sentinel, a reserved marker saying that no further token occupies that slot. PAD is neither a fourth prediction class nor an embedding row.
+
+The sequence must begin with a or b. Non-PAD tokens occupy one contiguous prefix, with PAD only at its tail. EOS is optional, occurs at most once and must be the last non-PAD token. This rejects a,EOS,b,PAD and a,PAD,b,PAD; it never silently trims or rearranges them. A sequence of four a/b tokens is also permitted, with three ordinary targets and no EOS or PAD.
+
+Why are there only two embedding rows? A computed pair has a non-PAD target. Under these sequence rules its current input must be a or b: an EOS could only be the final non-PAD item and therefore could not have a later non-PAD target. A physical EOS→PAD row is uncomputed. Thus E has shape `[2,2]`, U `[2,3]`, biases `[3]`; no EOS input embedding is missing. A later model supporting different sequences would need its own declared input vocabulary.
+
+## Compute a real row before applying its loss weight
+
+Let h=(h0,h1) be the input's two-feature embedding. For class c=0,1,2, the affine score is $z_c=h_0U[0,c]+h_1U[1,c]+b_c$. Both products, their sum and the bias are saved. Then maximum m, shifts d, terms w, sum S, probabilities P and target NLL ℓ are
+
+$$
+m=\max_c z_c,\quad d_c=z_c-m,\quad w_c=\exp(d_c),\quad
+S=\sum_{c=0}^{2}w_c,\quad P_c=w_c/S,\quad
+\ell=(m-z_y)+\ln S.
+$$
+
+Here y is the target's **compact class**, not its public ID. The summation sign means add one term for each class. exp(v) means $e^v$; ln is the natural logarithm. The recorded log-sum-exp is LSE=m+lnS. NLL uses the factored expression above rather than subtracting a large rounded target logit from a large rounded LSE. No rounded probability is logged.
+
+For each physical row the alignment saves inputID, targetID, targetRow, requestedMask, isPadding, computed and effectiveMask. targetRow=−1 is metadata for a PAD target, never a class to gather. requestedMask is the editable numeric 0/1 choice. If the target is PAD, computed=0 and effectiveMask=0 whatever the request. There are no logits, probabilities or NLL for that pair. For a non-PAD target, computed=1 and the entire prediction/NLL is computed even when requestedMask=0; effectiveMask then equals the request.
+
+A **loss mask** chooses which computed rows contribute to the objective. It differs from the attention permissions in <PrerequisiteLink id="IV-26" />: these three vocabulary classes remain available to every computed softmax. Turning a loss mask off does not remove a class, erase a token, or change a row's probabilities.
+
+## Full default alignment and arithmetic
+
+Reset uses E rows (1,0),(0,1), U rows (1,0,0),(0,1,0) and zero biases. For a: a score is 1·1+0·0+0=1, b score1·0+0·1+0=0, EOS score1·0+0·0+0=0. For b: a score0·1+1·0+0=0, b score0·0+1·1+0=1, EOS score0·0+1·0+0=0.
+
+Define e=exp(1), Z=e+2 and S=1+2/e=Z/e. In row0, maximum1 gives shifts (0,−1,−1), terms (1,1/e,1/e) and denominator (0+1)+1/e+1/e=S. P=(e/Z,1/Z,1/Z). Row1 gives shifts (−1,0,−1), terms (1/e,1,1/e), the same S, and P=(1/Z,e/Z,1/Z).
+
+<div class="table-scroll" role="region" aria-label="Default shifted targets and explicit padding metadata" tabindex="0">
+
+| Position t | Input→target | Target class | Requested | Padding | Computed | Effective | Real NLL | Weighted contribution |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | a→b | 1 | 1 | 0 | 1 | 1 | (1−0)+lnS=lnZ | 1·lnZ=lnZ |
+| 1 | b→EOS | 2 | 1 | 0 | 1 | 1 | (1−0)+lnS=lnZ | 1·lnZ=lnZ |
+| 2 | EOS→PAD | −1 metadata | 1 | 1 | 0 | 0 | uncomputed | ignored |
+
+</div>
+
+The PAD row has **no fake zero NLL**. Only the two actual numerical rows enter dense logits, probability and loss tensors. At reset, their computed-position map is [0,1]; their embeddings have shape `[2,2]`, logits/probabilities `[2,3]` and NLL values `[2]`. With four content tokens, the map becomes [0,1,2], logits become `[3,3]` and NLL `[3]`. This explicit map tells you which physical position each compact computed row represents. Dense storage never pads these numerical arrays with invented losses.
+
+## Count exactly the targets included in the sum
+
+For a computed row t let $w_t$ denote its effective numeric 0/1 mask, and $\ell_t$ its real NLL. Let C be the valid target count, L the loss sum, μ the mean NLL and PP the perplexity:
+
+$$
+C=\sum_{t\ \mathrm{computed}}w_t,\qquad
+L=\sum_{t\ \mathrm{computed}}w_t\ell_t,\qquad
+\mu=L/C,\qquad \mathrm{PP}=\exp(\mu),\quad C>0.
+$$
+
+“Computed” restricts the sums to real rows. Ignored PAD contributes neither a term nor a count. At reset C=1+1=2, L=lnZ+lnZ=2lnZ, μ=2lnZ/2=lnZ, PP=exp(lnZ)=Z=e+2. These are the four summaries validCount, lossSum, meanNLL and perplexity. There is no division by four storage slots or three physical pairs.
+
+Set `m0=0`, keeping reset slots. Row0 still has target P=1/Z and NLLlnZ, with **real weighted contribution 0·lnZ=0**. Row1 contributes lnZ. C=0+1=1, L=0+lnZ=lnZ, μ=lnZ/1=lnZ and PP=Z. Equal losses make the mean look unchanged, but both numerator and denominator changed. Dividing by the old count2 would incorrectly halve the remaining row's loss.
+
+For unequal losses, reset and change `s2` to b. The pairs become a→b,b→b,b→PAD. Row0 still has NLLlnZ. Row1 has target score1, P=e/Z and NLL(1−1)+lnS=lnZ−1. With both masks on, C=2, L=2lnZ−1, μ=lnZ−1/2, PP=Z/exp(1/2). Now set `m0=0`: C=1, L=lnZ−1, μ=lnZ−1 and PP=Z/e=S. Removing the harder target changes the average; a lower reported objective after changing a mask is not evidence of learning.
+
+## Causality, invalid states and empty objectives
+
+Reset and change `s2` from EOS to a. Row1 now scores a instead of EOS, but still computes its logits from b. Row0's logits remain unchanged too. The earlier score may change with its target; the earlier predictor never reads that future target. Supplying actual b at row1 is permitted because b is now the current observed input for that row.
+Then set `s3=b` as a separate edit: storage is now a,b,a,b, and the third physical pair a→b becomes computed. With default parameters and all masks1, each of the three target probabilities is1/Z and each NLLlnZ. The computed-position map becomes [0,1,2], count becomes3 and loss sum3lnZ; dividing by3 still gives meanlnZ and perplexityZ. Changing s2 alone had left s3=PAD and therefore only two computed rows.
+
+
+Set all requested masks to0: computed non-PAD rows may be defined individually, but C=0 leaves the **whole lesson result unavailable**, code UNAVAILABLE, with a no-valid-target reason. There is no mean0 or PP1 to invent. Likewise a,PAD,PAD,PAD contains no valid next target even with requested masks1. This differs from IV-40's empty continuation product: an empty product has a definition, while a mean over zero observations has no denominator.
+
+All four slot choices, three numeric masks and 13 parameters validate before computation, including ignored/inactive values. Masks accept0/1 rather than arbitrary weights; E/U entries are bounded [−2,2], biases [−4,4]. Invalid EOS placement, a PAD gap, a bad ID or an out-of-domain parameter makes the state unavailable rather than changing the data. Affine |z|≤12 implies NLL≤24+ln3, so the stated finite-domain mean and perplexity remain finite. Display rounding is separate from calculation.
+
+Use **Physical position / loss row to inspect** to select physical row2 at reset. The view says **Ignored / PAD target**, with no numerical probability/NLL row. Row0 with m0=0 instead keeps its numerical table. **Compact prediction class to inspect** selects a saved affine operation on computed rows; changing either view selector leaves the objective and exercise inputs fixed. The compact-position table shows why physical row numbers and numerical row indices must be kept separate.
+
+## Read the actual wrapper and shared helper
+
+The maintained chapter wrapper supplies this lesson's complete state and entry point:
+
+<PythonSource source={python} />
+
+The actual shared source performs sequence validation, causal affine prediction, shifted target selection and effective-mask reduction:
+
+<PythonSource source={languageSource} />
+
+Read the physical alignment before inspecting the compact numerical arrays. Follow computed/effectiveMask separately: computed answers whether a prediction exists, effectiveMask answers whether it enters this objective. Saved trace operands, tensor values and summaries derive from one result, not a separate display calculation. Runtime execution, rendering and parity checks remain deferred.
+
+The Python wrapper `derive_iv41` calls `derive41`. After `language_state` validates every raw field and the sequence structure, `input_ids=slots[:-1]` takes the first three physical inputs and `target_ids=slots[1:]` takes the last three targets. These slices align existing data; they do not feed targets into prediction. A PAD target sets the numerical `row` and `loss` to `None`. Real rows call `affine_distribution` then `target_loss`, enter `positions` and are finally reduced by `reduce_loss`. Only actual rows are stacked into numerical tensors. This is why `ComputedPositions` includes a manually masked row but excludes PAD. The adjacent-helper loader and complete-state JSON CLI follow IV-40; the declared self-check is deferred.
+
+## Five corrective checks matched to the lab
+
+These outlines follow the five actual graded questions in order. The live question reads physical row0 from the current starting inputs.
+
+1. **At reset, which input does row1 use when row0 predicts a?** Teacher forcing uses observed b from slot s1. It does not feed the previous argmax a, and it does not skip ahead to EOS. Row0 predicts s1 from s0; row1 predicts s2 from the actual s1.
+2. **For [a,b,EOS,PAD] and requested masks [1,1,1], which alignment and denominator are correct?** a→b and b→EOS are computed and counted, giving count2. EOS→PAD is uncomputed despite its requested mask1. EOS is a genuine class2 target; PAD is not a fourth class, embedding row or zero-NLL observation.
+3. **What do the current row0 probability, NLL, weight and contribution mean?** A defined storage prefix always gives row0 a non-PAD target. If its weight is1, its actual contribution enters the sum and its one weight enters the count. If its weight is0, the same real prediction and NLL remain computed but its contribution and count increment are0. Read the saved values and current mean rather than divide by all three physical rows. The compact computed-position map includes this row in either branch.
+4. **Which storage edit must be rejected, and why?** [a,EOS,b,PAD] puts content after EOS and is invalid. [a,b,PAD,PAD] is structurally valid with one computed target; EOS is optional. [a,b,a,EOS] is valid with three targets; EOS may be predicted as the last token. A PAD gap such as [a,PAD,b,PAD] is another error. None is silently trimmed or reordered.
+5. **At reset, what happens with m0=m1=0 but m2=1?** The effective masks are still [0,0,0]: two real losses are excluded and the last target is PAD. The whole result is UNAVAILABLE, with no fabricated mean or perplexity. Requested mask1 cannot rescue a nonexistent PAD observation. This differs from the explicit empty-product identity in IV-40.
+
+## Recap and bridge
+
+- Shifted targets pair current input with the next recorded token, without exposing that token to the predictor.
+- Teacher forcing follows real inputs; it does not follow previous predicted choices.
+- PAD rows are uncomputed; manually masked real rows retain their actual NLL and have zero weighted contribution.
+- The mean divides by included targets, and zero included targets makes it unavailable.
+
+Next, <PrerequisiteLink id="IV-42" /> derives stable cross-entropy, perplexity and the exact analytic derivative with respect to every logit.

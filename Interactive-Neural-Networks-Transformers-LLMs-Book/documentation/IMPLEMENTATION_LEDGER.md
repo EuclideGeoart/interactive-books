@@ -17,11 +17,12 @@ Branch: feature/book-iv-implementation. Baseline: 1e2f2ba48b86a12033e1c16e2cb8bb
 | p07 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Two bounded packets; complete FFN and real pre-norm block |
 | p08 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Three positional mechanisms; supplementary independent precision audit |
 | p09 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Three complete Unicode/vocabulary/learned-BPE chapters; two sequential source packets |
-| p10–p15 | Not started | DEFERRED | Sequential Parts |
+| p10 | IV40–42 SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED; whole Part in progress | DEFERRED | IV43 follows the packet A source checkpoint |
+| p11–p15 | Not started | DEFERRED | Sequential Parts |
 
-Substantive chapter sources authored and source-reviewed: **39/66** (IV-01–IV-39). Part source checkpoints complete: **9/15**. Planned registrations do not count as lessons.
+Substantive chapter sources authored and source-reviewed: **42/66** (IV-01–IV-42). Part source checkpoints complete: **9/15**. Planned registrations do not count as lessons.
 
-Current checkpoint: whole Part IX source gate complete. Registered source count39/66,195 corrective exercises and9/15 full Parts. Part X follows the local Part IX source commit. All runtime acceptance remains deferred.
+Current checkpoint: Part X packet A IV40–42 source gate complete. Registered source count42/66,210 corrective exercises and9/15 full Parts. IV43 follows the local packet A source commit; whole Part X remains incomplete. All runtime acceptance remains deferred.
 
 Validation evidence: none. No tests, oracle programs, fixture generators, typechecks, builds, installations, browsers, scans, benchmarks or training executed. Static source reading is not runtime evidence.
 
@@ -96,3 +97,9 @@ Part IX packet A closure: two substantive text/tokenization chapters, ten correc
 Packet p09a source commit: **6f8aabe589b3258cf2defaf0e5d1fd9a8bc6b9a9**. Fresh packet p09b implements IV39 after this checkpoint; no PartX before wholeIX source integration. Counts remain38/66,190exercises,8/15wholeParts.
 
 Part IX closure: IV39 adds a substantive editable corpus/target BPE lesson and five corrective exercises, actual overlap counts/numeric ties/nonoverlap replacements/rank application/strict reconstructions, canonical NumPy, independent Counter/combinatoric/native-codec authorities,27 handwritten valid literals plus17 invalid patches, full ordered unit/V5 source and32 deferred browser scenarios (30IV39 plus2prior renderer regressions). Owner read every final source and all five actual answers; Bohr independently reviewed A/B/C and the shared local renderer. James completed the recovered browser source; all five contributors CLOSED with0nested/0heavy/0Git. Source findings were corrected before execution. Whole Part IX has74literal valid cases and79declared browser cases, allUNRUN. Exact39 registration completes39/66chapters,195exercises,9/15Parts. IV08/25 source-protected, NOT runtime-frozen.
+
+Part IX source commit: **99694f917fc5c8fa32b125c5e4f87d50f9c4c5b4**. All prior contributors closed before Part X. Source truth39/66chapters,195exercises,9/15wholeParts.
+
+Part X packet A dispatched at IX99694f9 to four fresh bounded roles, explicit signed contract/hand derivations first. No new chapter counted. Existing numeric workbench reused, two shared inspector header scope attributes corrected by lead; D/E later review/regression required, no numerical kernel change. Maximum4 lead-only, no nested delegation.
+
+Part X packet A closure: three substantive editable causal/teacher-forcing/NLL chapters and15corrective exercises; actual affine/shifted/compact/PAD/maskedloss/gradient traces; canonical NumPy and independent Fraction/Decimal90 authorities;31valid/28invalid handwritten fixtures; complete unit/V3/V5/CLI/selfcheck source;30deferred browser scenarios including2protectedreference rendering regressions. Owner read all numerical/teaching/assurance/UI sources and all15actualoptions; Kant independently reviewed A/B/C/E and a separate follow-up primitive-error derivation. Allfivecontributors CLOSED with0nested/0heavy/0Git. Sourcefindings corrected before execution. Exact40–42 registry complete; source42/66,210exercises,9/15wholeParts. IV43 remains required. IV08/25source-protected, NOTruntime-frozen.
