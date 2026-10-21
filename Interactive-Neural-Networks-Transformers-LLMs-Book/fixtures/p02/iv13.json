@@ -1,0 +1,18 @@
+{
+  "chapterId":"IV-13","status":"HAND_AUTHORED_NOT_EXECUTED","source":"documentation/parts/p02/PACKET_C_MATH_REVIEW.md",
+  "defaultState":{"w":1,"eta":0.125,"method":0,"beta":0.5,"beta1":0.5,"beta2":0.5,"epsilon":0.125,"steps":2},
+  "cases":[
+    {"id":"momentum","patch":{},"w":["1","7/8","45/64"],"loss":["1/2","49/128","2025/8192"],"velocity":["1","11/8"]},
+    {"id":"momentum-beta-zero","patch":{"beta":0},"w":["1","7/8","49/64"],"loss":["1/2","49/128","2401/8192"],"velocity":["1","7/8"]},
+    {"id":"momentum-zero-eta","patch":{"eta":0},"w":["1","1","1"],"loss":["1/2","1/2","1/2"],"velocity":["1","3/2"]},
+    {"id":"momentum-memory-overshoot","patch":{"eta":1},"w":["1","0","-1/2"],"loss":["1/2","0","1/8"],"velocity":["1","1/2"]},
+    {"id":"adam-first","patch":{"method":1,"steps":1},"w":["1","8/9"],"loss":["1/2","32/81"],"m":["1/2"],"v":["1/2"],"mHat":["1"],"vHat":["1"],"denominator":["9/8"],"delta":["1/9"]},
+    {"id":"adam-beta-zero","patch":{"method":1,"beta1":0,"beta2":0},"w":["1","8/9","512/657"],"loss":["1/2","32/81","131072/431649"],"m":["1","8/9"],"v":["1","64/81"],"mHat":["1","8/9"],"vHat":["1","64/81"],"denominator":["9/8","73/72"],"delta":["1/9","8/73"]},
+    {"id":"adam-zero-eta","patch":{"method":1,"eta":0},"w":["1","1","1"],"loss":["1/2","1/2","1/2"],"m":["1/2","3/4"],"v":["1/2","3/4"],"mHat":["1","1"],"vHat":["1","1"],"denominator":["9/8","9/8"],"delta":["0","0"]},
+    {"id":"adam-zero-start","patch":{"method":1,"w":0},"w":["0","0","0"],"loss":["0","0","0"],"m":["0","0"],"v":["0","0"],"mHat":["0","0"],"vHat":["0","0"],"denominator":["1/8","1/8"],"delta":["0","0"]},
+    {"id":"adam-epsilon-outside","patch":{"method":1,"epsilon":1,"steps":1},"w":["1","15/16"],"loss":["1/2","225/512"],"m":["1/2"],"v":["1/2"],"mHat":["1"],"vHat":["1"],"denominator":["2"],"delta":["1/16"]}
+  ],
+  "adamSecond":{"m":"25/36","v":"209/324","mHat":"25/27","vHat":"209/243","correction":"3/4","sqrtVHat":["0.9274","0.92741"],"denominator":["1.0524","1.05241"],"delta":["0.10997","0.10998"],"w":["0.77890","0.77893"],"loss":["0.30334","0.30337"]},
+  "badPatches":[{"w":10.001},{"eta":-0.001},{"eta":1.001},{"method":0.5},{"method":2},{"beta":-0.01},{"beta":0.991},{"beta1":1},{"beta2":-0.01},{"epsilon":0},{"epsilon":1e-9},{"epsilon":1.001},{"steps":0},{"steps":1.5},{"steps":7}],
+  "policy":"Rational hand authorities and literal root enclosures; independent Decimal histories authored at 80/110 digits, never executed during the hold."
+}

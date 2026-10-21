@@ -9,12 +9,12 @@ Branch: feature/book-iv-implementation. Baseline: 1e2f2ba48b86a12033e1c16e2cb8bb
 | M0 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED (9781e58) | DEFERRED | Owner + Plato (Sol Extra High) |
 | M1 / IV-08 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Owner platform; Avicenna (Sol High) reference; Plato independent oracle/tests |
 | p01 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Avicenna implementation; Plato independent assurance; owner integration |
-| p02 | IV-06–IV-10 source-reviewed; five chapters pending | DEFERRED | IV-08 in M1 |
+| p02 | IV-06–IV-13 source-reviewed; two chapters pending | DEFERRED | IV-08 in M1 |
 | p03–p15 | Not started | DEFERRED | Sequential packets |
 
-Substantive chapter sources authored and source-reviewed: **10/66** (IV-01–IV-10). Part source checkpoints complete: **1/15**. Planned registrations do not count as lessons.
+Substantive chapter sources authored and source-reviewed: **13/66** (IV-01–IV-13). Part source checkpoints complete: **1/15**. Planned registrations do not count as lessons.
 
-Current checkpoint: p02b IV-09–IV-10 source gate complete. Part II has 5/10 source-reviewed chapters and remains incomplete. Next packet: p02c — IV-11–IV-13, after local checkpoint. All prior numerical sources remain protected. No Part III work has begun.
+Current checkpoint: p02c IV-11–IV-13 source gate complete. Part II has 8/10 source-reviewed chapters and remains incomplete. Next packet: p02d — IV-14–IV-15, after local checkpoint. All prior numerical sources remain protected. No Part III work has begun.
 
 Validation evidence: none. No tests, oracle programs, fixture generators, typechecks, builds, installations, browsers, scans, benchmarks or training executed. Static source reading is not runtime evidence.
 
@@ -31,3 +31,7 @@ p02a closure: Kierkegaard authored two distinct lessons/labs and actual NumPy so
 p02a source commit: **70506516a5aa598042087a28caeacdff0a013f7c**. Packet B (IV-09–IV-10) dispatch authorized at this baseline. All eight prior chapters remain protected from incidental edits.
 
 p02b closure: Pauli authored the hidden-vector/backward outer-product and affine batch/JVP/VJP mechanisms, two substantial lessons, ten corrective exercises and actual NumPy references/helper. Hegel independently expanded the piecewise/per-sample polynomials, authored thirteen literal cases and Fraction/unit/E2E sources, then read all implementation/teaching and parent V3/V5 sources. Owner resolved oracle extra-field alignment, B field-count typo, unsupported PythonSource props and exercise wording. No static blocker remains; runtime validation is deferred.
+
+p02b source commit: **560ac520a321c720e1c6dba986bc0f1b288ae255**. Packet C (IV-11–IV-13) dispatched at this baseline. Canonical main rechecked clean; baseline-to-HEAD changes outside Book IV are only its authorized root README/.gitignore metadata. Protected Books I–III unchanged.
+
+p02c closure: Epicurus authored diagnostics/real epsilon-vs-truncation plot, deterministic full/one-sample updates and full momentum/Adam memory histories, three substantial lessons, fifteen corrective exercises and actual NumPy source/helper. Arendt independently derived expanded rational losses and weighted-gradient Decimal histories, authored 26 literal cases plus hand-root enclosures, unit/E2E source and reviewed all implementation/exercises/owner regressions. Owner fixed selected/last-row and total/last-step collisions, missing old-memory operands, a malformed Python tail, exact h input parsing, plot semantics and two teaching ambiguities. The future oracle runner now protects assertions with -E. All source findings closed; no runtime checks executed.

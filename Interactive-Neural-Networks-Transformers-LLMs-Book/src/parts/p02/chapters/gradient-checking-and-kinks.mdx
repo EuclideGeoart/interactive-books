@@ -1,0 +1,161 @@
+---
+chapterId: IV-11
+title: "Gradient Checking and Kinks"
+description: "Compare independent analytical derivatives with fresh central differences, inspect a real epsilon sweep, and learn when roundoff or a ReLU boundary invalidates the comparison."
+prerequisites: [IV-10, III.14]
+---
+
+import IV11Lab from '../IV11Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p02/iv11.py?raw';
+import helpers from '../../../../code/python/p02/optimizer_reference.py?raw';
+
+A backward calculation can contain a missing factor, a sign mistake, or an incorrectly averaged contribution. One way to investigate is to change a parameter slightly and recompute the loss. Does the observed change agree with the slope predicted by differentiation?
+
+This chapter gives that investigation its own editable workbench. It uses one scalar parameter so every loss evaluation can be followed by hand. The numbers come from the declared formulas, without a framework comparison or a precomputed curve.
+
+<IV11Lab client:load />
+
+The default **Perturbation epsilon (h)** is $1/8$, so you can reproduce the complete fraction example below. Reducing it selects a new real sweep row. Switch **Loss mode** to ReLU and set `theta=0,y=1` to see why a finite difference can be well-defined while a derivative is not. Reset restores all four starting inputs; calculation-step navigation selects stored operations.
+
+Review reverse sensitivities in <PrerequisiteLink id="IV-10" /> and numerical differentiation in <PrerequisiteLink id="III.14" />. We compare two calculations of the same local sensitivity, with their assumptions stated explicitly.
+
+## Define the question before choosing a step
+
+A **loss** is a scalar measure of error. The parameter $\theta$ is the adjustable number; $y$ is a fixed target. In the smooth mode the prediction is $\theta^2$, and the loss is
+
+$$
+L(\theta)=\frac12(\theta^2-y)^2.
+$$
+
+The derivative $g=L'(\theta)$ describes the limiting loss change per unit parameter change. By the chain rule, differentiating the outer half-square produces its signed error, and differentiating the prediction produces $2\theta$:
+
+$$
+g=(\theta^2-y)(2\theta)=2\theta(\theta^2-y).
+$$
+
+The factor one half cancels the factor two from differentiating the outer square. It does not cancel the separate factor two from differentiating the inner square. This is exactly the kind of distinction a numerical comparison can help expose.
+
+Everything here is scalar. The inspector stores sweep values with a named `sweep_row` axis, and valid pairs of step size and residual with two explicitly described columns. No batch or feature averaging is hidden in the loss.
+
+## A central difference uses two fresh forward passes
+
+A **perturbation** is a deliberate small change. Let $h>0$ be its size. A central finite difference evaluates the loss independently to the right and left:
+
+$$
+D_h=\frac{L(\theta+h)-L(\theta-h)}{2h}.
+$$
+
+The denominator is $2h$ because the endpoints are $2h$ apart. It is not the learning rate, and neither endpoint is a training update. The analytical derivative and the central difference must come from separate operations; copying the analytical value into the diagnostic would check nothing.
+
+Our **absolute residual** is $|D_h-g|$, computed from the stored binary64 numbers. A residual is a difference between two estimates, not a certificate that either implementation is universally correct. The workbench deliberately has no automatic pass threshold.
+
+## Reproduce the editable default exactly
+
+Take $\theta=1,y=0,h=1/8$. The baseline prediction is $1$, the loss is $1/2$, and the analytical derivative is $2$. The perturbed parameters are
+
+$$
+\theta+h=9/8,\qquad\theta-h=7/8.
+$$
+
+Compute each prediction first, then its error square, then divide by two:
+
+$$
+L(9/8)=\frac12\left((9/8)^2\right)^2
+=\frac12\left(\frac{81}{64}\right)^2
+=\frac{6561}{8192},
+$$
+
+$$
+L(7/8)=\frac12\left((7/8)^2\right)^2
+=\frac12\left(\frac{49}{64}\right)^2
+=\frac{2401}{8192}.
+$$
+
+Their difference is $(6561-2401)/8192=4160/8192=65/128$. The endpoint spacing is $2h=1/4$, so
+
+$$
+D_{1/8}=\frac{65/128}{1/4}=\frac{65}{32},\qquad
+\left|D_{1/8}-2\right|=\frac1{32}.
+$$
+
+These are dyadic fractions: their denominators are powers of two. All values in this particular arithmetic sequence are exactly representable in binary64. The selected row therefore reproduces this hand example directly. Arbitrary decimal edits do not inherit that exactness.
+
+## Derive the truncation term rather than drawing an ideal curve
+
+A finite interval slope generally differs from the limiting derivative, even in exact arithmetic. That difference is called **truncation error** here. Expand the quartic loss:
+
+$$
+L(\theta)=\frac12\theta^4-y\theta^2+\frac12y^2.
+$$
+
+The constant terms cancel between endpoints. The two needed polynomial differences are
+
+$$
+(\theta+h)^4-(\theta-h)^4=8\theta^3h+8\theta h^3,
+$$
+
+$$
+(\theta+h)^2-(\theta-h)^2=4\theta h.
+$$
+
+Substituting them into the central quotient gives
+
+$$
+D_h=\frac{4\theta^3h+4\theta h^3-4y\theta h}{2h}
+=2\theta(\theta^2-y)+2\theta h^2.
+$$
+
+Thus the real-arithmetic truncation contribution is exactly $2\theta h^2$ for this polynomial. Its magnitude is $|2\theta h^2|$. At the default, $2(1)(1/8)^2=1/32$, agreeing with our hand residual.
+
+The plot overlays circles for the **computed absolute residual** and crosses for the **theoretical truncation magnitude**. Both come from stored rows. The theoretical formula is an exact identity over real numbers; its displayed evaluation at a decimal $h$ still uses binary64 arithmetic. The two series are conceptually different even when their plotted values coincide.
+
+## Why smaller can become worse
+
+Binary64 stores a finite set of representable numbers. Very close losses may round to nearby or equal stored values. Subtracting them can remove most of the significant digits that carried their difference; dividing that result by a tiny $2h$ can amplify the discrepancy.
+
+At sufficiently small $h$, a worse problem appears: `theta+h` or `theta-h` may equal `theta` in storage. Then the requested perturbation was not resolved. The workbench marks that row **Step unresolved** and omits its central estimate and accepted residual. A zero created by losing the perturbation would be misleading evidence of accuracy.
+
+The sweep contains decimal-parsed $10^{-1}$ through $10^{-16}$ plus the selected $h$ when distinct. The plot does not enforce a U shape. Actual residuals can have irregular jumps or stored zeros. Positive magnitudes use a logarithmic scale; a separate labeled lane displays stored zeros without taking their logarithm. A zero marker means equality of stored results, not a proof of equality of exact derivatives. Unavailable actual comparisons remain visible as text in the table.
+
+## A ReLU boundary changes the question
+
+The other prediction is $\operatorname{ReLU}(\theta)=\max(0,\theta)$, so
+
+$$
+L(\theta)=\frac12(\operatorname{ReLU}(\theta)-y)^2.
+$$
+
+For positive $\theta$, the activation derivative is one, so the loss derivative is $\theta-y$. For negative $\theta$, the activation is constant zero and the loss derivative is zero. At the activation boundary $\theta=0$, this book selects backward slope zero for ReLU, while explicitly labeling its nondifferentiability.
+
+Set $y=1$ and evaluate at that boundary. The left endpoint has loss $1/2$, while the right endpoint has loss $(1-h)^2/2$. Hence
+
+$$
+D_h=\frac{(1-h)^2/2-1/2}{2h}
+=\frac{-h+h^2/2}{2h}
+=-\frac12+\frac h4.
+$$
+
+It tends to $-1/2$. But the left derivative of the loss is zero and the right derivative is $-1$. Their disagreement means there is no unique derivative there. The central secant's limiting value cannot reconcile them, and comparing it with the selected backward value zero would not diagnose a bug.
+
+The checker conservatively excludes any interval whose baseline or endpoint is zero, or whose endpoints cross zero. It can still show a resolved secant value, but it omits an accepted smooth residual comparison. A kink flag is a statement about the activation boundary, not automatically about every possible composed loss.
+
+For example, when $y=0$, the composed loss is zero on the negative side and $\theta^2/2$ on the positive side. Both one-sided derivatives at zero are zero: this particular composed loss is differentiable there. The underlying ReLU is still nonsmooth, so our conservative boundary policy continues to flag it. That policy avoids claiming that every composition inherits a kink.
+
+## Read the source and interpret edits honestly
+
+The program below is the actual reference, followed by its actual helper. `loss` recomputes each endpoint separately. Row flags are numeric for inspection, while the explanations state their meaning in words. Missing estimates are absent fields rather than fake zeros. The selected-row keys are separate from the sweep's last-value records.
+
+<PythonSource source={python} />
+<PythonSource source={helpers} />
+
+For later execution, keep both files together. The CLI accepts defaults, a complete JSON state, or `-` for JSON stdin. The helper rejects missing, extra, nonfinite and out-of-bound input fields. Parameter editor bounds apply to starting inputs; diagnostic perturbations may lie just outside them and are evaluated without clamping. No Python or diagnostic validation run is claimed during the source-only hold.
+
+Use the five questions in the lab to separate forward evaluations, analytical rules, arithmetic, precision, and nondifferentiability. A useful investigation changes one assumption at a time: first $h$, then the loss mode, then proximity to the boundary. Matching one selected row never establishes correctness for every parameter, loss reduction or branch.
+
+## What to carry forward
+
+Central differences use fresh losses at two endpoints. Analytical gradients come from differentiation. Truncation and floating-point residuals are different quantities, and an unresolved perturbation is not an accurate zero. ReLU boundary comparisons need explicit exclusions, including an honest account of special smooth compositions.
+
+The next lesson uses gradients to move actual parameters. It will track the loss after each move, rather than assuming that a plausible local slope guarantees improvement at every learning rate.

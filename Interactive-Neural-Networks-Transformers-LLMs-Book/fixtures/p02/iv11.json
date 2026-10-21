@@ -1,0 +1,19 @@
+{
+  "chapterId":"IV-11","status":"HAND_AUTHORED_NOT_EXECUTED","source":"documentation/parts/p02/PACKET_C_MATH_REVIEW.md",
+  "defaultState":{"theta":1,"y":0,"mode":0,"epsilon":0.125},
+  "cases":[
+    {"id":"dyadic-quartic","patch":{},"plusLoss":"6561/8192","minusLoss":"2401/8192","analytic":"2","central":"65/32","truncation":"1/32","smooth":true},
+    {"id":"negative-quartic","patch":{"theta":-1},"plusLoss":"2401/8192","minusLoss":"6561/8192","analytic":"-2","central":"-65/32","truncation":"1/32","smooth":true},
+    {"id":"stationary-quartic","patch":{"y":1},"plusLoss":"289/8192","minusLoss":"225/8192","analytic":"0","central":"1/32","truncation":"1/32","smooth":true},
+    {"id":"symmetric-exact-zero","patch":{"theta":0,"y":1},"plusLoss":"3969/8192","minusLoss":"3969/8192","analytic":"0","central":"0","truncation":"0","smooth":true},
+    {"id":"relu-positive","patch":{"mode":1},"plusLoss":"81/128","minusLoss":"49/128","analytic":"1","central":"1","truncation":null,"smooth":true},
+    {"id":"relu-negative","patch":{"mode":1,"theta":-1,"y":1},"plusLoss":"1/2","minusLoss":"1/2","analytic":"0","central":"0","truncation":null,"smooth":true},
+    {"id":"relu-kink-y1","patch":{"mode":1,"theta":0,"y":1},"plusLoss":"49/128","minusLoss":"1/2","analytic":"0","central":"-15/32","truncation":null,"smooth":false},
+    {"id":"relu-smooth-composition-boundary","patch":{"mode":1,"theta":0,"y":0},"plusLoss":"1/128","minusLoss":"0","analytic":"0","central":"1/32","truncation":null,"smooth":false},
+    {"id":"relu-crossing","patch":{"mode":1,"theta":0.0625,"y":1},"plusLoss":"169/512","minusLoss":"1/2","analytic":"-15/16","central":"-87/128","truncation":null,"smooth":false},
+    {"id":"relu-endpoint-zero","patch":{"mode":1,"theta":0.125,"y":1},"plusLoss":"9/32","minusLoss":"1/2","analytic":"-7/8","central":"-7/8","truncation":null,"smooth":false}
+  ],
+  "badPatches":[{"theta":10.001},{"y":-10.001},{"mode":-1},{"mode":2},{"mode":0.5},{"epsilon":0},{"epsilon":1e-17},{"epsilon":1.001}],
+  "binary64Cases":[{"theta":1,"epsilon":1e-16,"status":"unresolved"},{"theta":10,"epsilon":1e-16,"status":"unresolved"}],
+  "policy":"Exact rational cases are authority for dyadic arithmetic only. Binary64 lost steps are explicit unavailable diagnostics; no accepted residual at an activation boundary or crossing."
+}

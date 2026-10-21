@@ -1,0 +1,174 @@
+---
+chapterId: IV-12
+title: "Gradient Descent, SGD and Mini-Batches"
+description: "Compute deterministic parameter updates from two disclosed examples, distinguish selected-batch loss from full-data loss, and inspect real order effects and overshoot."
+prerequisites: [IV-10, VI.4, VI.7, III-09]
+---
+
+import IV12Lab from '../IV12Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p02/iv12.py?raw';
+import helpers from '../../../../code/python/p02/optimizer_reference.py?raw';
+
+A derivative tells us which way a loss changes locally. Training takes another step: it changes the parameters and evaluates what happened. To understand that step, we must specify which examples supply the derivative, how their contributions are averaged, and how far the parameter moves.
+
+Here the entire dataset contains two authored examples. A single adjustable weight is enough to show why full-batch and single-sample updates can follow different paths, and why an actual gradient does not guarantee that an arbitrary move reduces loss.
+
+<IV12Lab client:load />
+
+Start with both samples and inspect update one. Then choose one-sample batches and reverse their order. The trajectory, detailed sample records and fresh full loss all derive from the same path. **Starting parameter w** always means the beginning of a new calculation; seeking changes the displayed operation, and Reset restores the complete starting setup.
+
+For averaging shared gradients, review <PrerequisiteLink id="IV-10" />. For the update rule and batch language, use <PrerequisiteLink id="VI.4" />, <PrerequisiteLink id="VI.7" /> and <PrerequisiteLink id="III-09" />.
+
+## Disclose the model and the data
+
+Our **predictor** multiplies one input $x$ by one parameter $w$:
+
+$$
+\widehat y=wx.
+$$
+
+There is no bias or hidden layer. The two dataset rows are sample zero $(x_0,y_0)=(1,1)$ and sample one $(x_1,y_1)=(2,0)$. A target $y_i$ is the desired output for sample $i$. These values are hand-authored teaching data, not observations from an external experiment.
+
+For one example, define its signed error $e_i=wx_i-y_i$ and half-square loss $\ell_i=e_i^2/2$. The derivative with respect to the shared weight is
+
+$$
+g_i=\frac{d\ell_i}{dw}=e_i x_i.
+$$
+
+The error comes from differentiating the half-square; $x_i$ comes from differentiating $wx_i$. Sample zero therefore gives $g_0=w-1$, while sample one gives $g_1=(2w)(2)=4w$. That extra input factor is essential: equal prediction errors need not produce equal weight gradients.
+
+The dataset tensor has shape `[sample,x_and_y]=[2,2]`, with rows $[x_i,y_i]$. For scalar single-sample mathematics, the input and output each have one coordinate. Batch storage preserves the sample axis; nothing silently treats the two samples as two features of one prediction.
+
+## Specify one full-data objective
+
+We choose the **mean** of the two sample losses:
+
+$$
+F(w)=\frac{\ell_0(w)+\ell_1(w)}2
+=\frac{(w-1)^2+4w^2}{4}
+=\frac{5w^2-2w+1}{4}.
+$$
+
+There are two separate divisions by two: one belongs to each half-square, and the other averages over samples. Differentiating the objective gives
+
+$$
+F'(w)=\frac{g_0+g_1}{2}
+=\frac{(w-1)+4w}{2}
+=\frac{5w-1}{2}.
+$$
+
+The model materializes raw sample gradients first, adds the selected contributions, and divides by the selected batch count exactly once. Dividing each already averaged gradient by the batch count again would change the learning rule.
+
+The minimum solves $5w-1=0$, so $w_*=1/5$. Completing the square makes both the location and the nonzero minimum visible:
+
+$$
+F(w)=\frac54\left(w-\frac15\right)^2+\frac15.
+$$
+
+The minimum full loss is $1/5$, not zero. Sample zero would prefer $w=1$, while sample one would prefer $w=0$. One shared weight cannot satisfy both targets. A nonzero training loss here is a property of the declared model and data, not necessarily an optimization error.
+
+## A full-batch step, with every denominator visible
+
+The **learning rate** $\eta$ scales the amount subtracted from a parameter. For an update gradient $g$, our rule is
+
+$$
+\delta=\eta g,\qquad w_{\mathrm{next}}=w-\delta.
+$$
+
+`delta` is the signed amount subtracted; `parameterChange` is its negative. A negative gradient produces a negative delta, so subtracting it increases $w$.
+
+Reset to $w=0,\eta=1/4$ and use both samples. Before the move, sample zero predicts zero, has error $-1$, loss $1/2$ and gradient $-1$. Sample one predicts zero, has zero error, zero loss and zero gradient. Thus
+
+$$
+F(0)=\frac{1/2+0}{2}=\frac14,\qquad
+g=\frac{-1+0}{2}=-\frac12.
+$$
+
+The move subtracts $(1/4)(-1/2)=-1/8$, giving $w_{\mathrm{next}}=1/8$. Now recompute both predictions at the new weight:
+
+$$
+\widehat y_0=1/8,\ e_0=-7/8,\ \ell_0=49/128;
+\qquad
+\widehat y_1=1/4,\ e_1=1/4,\ \ell_1=1/32.
+$$
+
+The new full loss is
+
+$$
+F(1/8)=\frac{49/128+4/128}{2}=\frac{53}{256}.
+$$
+
+This is below the starting $1/4=64/256$. That comparison describes this particular move. The second update must evaluate a new gradient at $w=1/8$; repeatedly reusing the initial gradient would define a different algorithm.
+
+## One sample changes the direction estimate
+
+A **batch** is the set of samples used for one update. Full-batch gradient descent uses the entire dataset. A mini-batch uses a smaller subset; the size-one case is commonly called stochastic gradient descent, or SGD.
+
+With only two examples, the only distinct positive batch sizes are one and two. There is no intermediate integer size to simulate. Our size-one path cycles a declared order rather than drawing randomly, so “SGD” here describes the single-sample update mechanism with a deterministic schedule. It carries no claim about an expected random gradient.
+
+Choose sample zero first, still starting at $w=0,\eta=1/4$. Its raw gradient is $-1$, and the divisor is one:
+
+$$
+w_1=0-\frac14(-1)=\frac14.
+$$
+
+Recomputing the full objective uses both samples, even though only one supplied the update. At $w=1/4$, their losses are
+
+$$
+\ell_0=\frac12(-3/4)^2=9/32,\qquad
+\ell_1=\frac12(1/2)^2=1/8.
+$$
+
+Thus $F(w_1)=(9/32+4/32)/2=13/64$. This is a different point and different loss from the full-batch first move.
+
+Next select sample one at the updated $w=1/4$. Its prediction is $1/2$, error is $1/2$, and raw weight gradient is $(1/2)(2)=1$. The second move gives
+
+$$
+w_2=\frac14-\frac14(1)=0,\qquad F(w_2)=\frac14.
+$$
+
+The full loss rises from $13/64$ back to $1/4$. The arithmetic is consistent: improving the objective of the currently selected example need not improve the mean of both objectives.
+
+## Reverse the order and explain the difference
+
+With reverse order, sample one comes first. At starting $w=0$, its gradient is zero, so the first move leaves $w=0$. Sample zero then gives gradient $-1$ and moves to $w=1/4$. After two moves the parameter is $1/4$, whereas the forward order ended at zero.
+
+Both paths have used each example once. They differ because the second sample's gradient was evaluated at a different current weight. “Eventually using the same data” does not make the sequence of parameter updates interchangeable.
+
+For full-batch size two, both examples always appear in sample order zero then one, and the order selector has no effect. The program never silently shuffles or draws a new dataset when an input changes. Trace records disclose selected IDs, both raw sample calculations, the gradient sum and divisor before each move.
+
+## Keep batch loss and full loss separate
+
+`batchLoss` is the mean loss of the selected samples **before** their update. `fullLossBefore` and `fullLossAfter` evaluate both dataset rows at the corresponding weights. They answer different questions and deserve separate labels.
+
+For the first forward-order single-sample update, batch loss before the move is $1/2$, while full loss before is $1/4$. Comparing that $1/2$ directly with the new full loss $13/64$ mixes objectives. To assess the full dataset change, compare $1/4$ with $13/64$. To assess the selected sample change, recompute that same sample's loss after moving. The tables keep enough raw data to reconstruct these distinctions without pretending every displayed loss has identical meaning.
+
+## A large learning rate provides a counterexample
+
+Reset to both samples and set $\eta=1$. The starting gradient is still $-1/2$, but now the move reaches $w=1/2$. The full objective becomes
+
+$$
+F(1/2)=\frac{(1/2-1)^2+4(1/2)^2}{4}
+=\frac{1/4+1}{4}=\frac5{16}>\frac14.
+$$
+
+The move passed beyond the minimum. A local downhill direction is not a guarantee for an arbitrarily long step.
+
+For this specific quadratic, write the distance from its minimum as $r=w-1/5$. Since $F'(w)=(5/2)r$, a full-batch update gives $r_{\mathrm{next}}=(1-5\eta/2)r$. The loss gap is $(5/4)r^2$, so it contracts when $|1-5\eta/2|<1$, or $0<\eta<4/5$. This threshold belongs to this objective and this full-batch rule. It is not a universal recommended learning rate or a guarantee for the alternating single-sample path.
+
+## Read the program and preserve its boundaries
+
+The actual NumPy reference follows the same sample order as the TS model. `samples` computes predictions, errors, half-squares and raw gradients. The update loop selects IDs, adds their contributions, divides once, moves once and calls `objective` again on both examples. `path` includes the initial point and actual post-update points; plotted segments merely connect them.
+
+<PythonSource source={python} />
+<PythonSource source={helpers} />
+
+Keep the helper beside the lesson program for later execution. The CLI supports defaults, a complete JSON argument and JSON stdin via `-`. Bounds apply to starting inputs: $w$ lies in $[-10,10]$, $\eta$ in $[0,2]$, and the update count is an integer from one to eight. Later finite weights may leave the editor range; they remain the actual results rather than being clipped. Invalid fields or nonfinite arithmetic yield an explicit unavailable result. Source, parity, runtime and browser validation remain deferred.
+
+## What to carry forward
+
+A batch identifies the examples supplying an update gradient. Raw sample contributions are averaged once. Each new gradient uses the current parameter, so sample order can change the path. Full-data loss is recomputed after each move and can increase; its nonzero minimum also reflects the model's limitations.
+
+The next lesson adds optimizer memory. The same current gradient can then produce different moves depending on earlier gradients, which makes saving velocity, moments and timestep part of understanding the algorithm.

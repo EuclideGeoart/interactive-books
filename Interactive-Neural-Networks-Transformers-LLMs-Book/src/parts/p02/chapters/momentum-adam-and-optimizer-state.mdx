@@ -1,0 +1,217 @@
+---
+chapterId: IV-13
+title: "Momentum, Adam and Optimizer State"
+description: "Derive classic momentum and standard Adam from zero memory, work through velocity and bias-corrected moments, and inspect actual state-dependent parameter moves."
+prerequisites: [IV-12, VI.6, VI.8]
+---
+
+import IV13Lab from '../IV13Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p02/iv13.py?raw';
+import helpers from '../../../../code/python/p02/optimizer_reference.py?raw';
+
+Plain gradient descent chooses a move from the current gradient. Other optimizers also keep information from earlier gradients. That memory can smooth a direction, change a step's scale, or carry a parameter beyond a minimum even when the current gradient is zero.
+
+We will keep the objective deliberately small so the optimizer itself is visible. The adjustable parameter is one number, and every velocity, moment, correction factor and denominator appears in a saved numerical record.
+
+<IV13Lab client:load />
+
+Reset to inspect the two default classic-momentum moves. Then select **Standard Adam** with the same starting weight and learning rate. Changing a starting control recomputes the full history from zero memory; seeking only selects a stored operation. The controls do not offer a hidden resumed state.
+
+Review parameter moves in <PrerequisiteLink id="IV-12" />, momentum in <PrerequisiteLink id="VI.6" /> and adaptive updates in <PrerequisiteLink id="VI.8" />. Here we declare the precise variants, because the name of an optimizer alone does not fix its arithmetic.
+
+## Separate the objective from the optimizer
+
+Our scalar objective is
+
+$$
+F(w)=\frac12w^2,\qquad g=F'(w)=w.
+$$
+
+The minimum is $w=0$, with loss zero. Starting at $w=1$ gives $F=1/2$ and gradient one. There is no sampled dataset, random gradient or measured benchmark in this example.
+
+The **model parameter** $w$ determines the objective value. **Optimizer state** stores information used to choose the next move: velocity for momentum, or first and second moments plus a timestep for Adam. Two computations at the same $w$ can take different next steps if their optimizer states differ.
+
+The inspector's `path` tensor has a time axis and columns for update number, actual $w$ and freshly evaluated $F(w)$. `optimizerMemory` has the same time axis and columns `t,velocity,m,v`. Inactive method fields remain zero; the visible update number counts either method, while `t` specifically counts Adam moment updates.
+
+## Classic momentum adds a retained direction
+
+Let $u$ denote velocity and $\beta$ its retention factor. The word “velocity” is an analogy for a stored update direction, not a physical measurement. Our exact rule is
+
+$$
+u_{\mathrm{next}}=\beta u+g,
+\qquad \delta=\eta u_{\mathrm{next}},
+\qquad w_{\mathrm{next}}=w-\delta.
+$$
+
+We use classic momentum without dampening or Nesterov lookahead. The fresh gradient is added with coefficient one, not $1-\beta$. The learning rate $\eta$ multiplies velocity only when changing the parameter; it is not already stored inside velocity.
+
+For $0\leq\beta<1$, old contributions decay geometrically. Let $k$ count momentum updates in the next equation; the numerical record's `t` remains reserved for Adam. Repeatedly substituting the recurrence gives, from zero initial velocity,
+
+$$
+u_k=g_k+\beta g_{k-1}+\beta^2g_{k-2}+\cdots+\beta^{k-1}g_1.
+$$
+
+This expression explains both persistence and cancellation. Several gradients with the same sign reinforce the stored direction. Opposite signs can cancel. Velocity is therefore not generally equal to the current gradient, and a zero current gradient need not mean a zero move.
+
+## Compute the default momentum path by hand
+
+Start from $w_0=1,u_0=0$, with $\beta=1/2$ and $\eta=1/8$. First obtain the gradient from the old weight: $g_1=w_0=1$. Then update memory and move:
+
+$$
+u_1=(1/2)(0)+1=1,
+\qquad w_1=1-(1/8)(1)=7/8.
+$$
+
+The objective is evaluated at the new parameter, not copied from the starting point:
+
+$$
+F(w_1)=\frac12(7/8)^2=\frac{49}{128}.
+$$
+
+For step two, the current gradient is $g_2=w_1=7/8$. Retain half of the previous velocity, then add that new gradient:
+
+$$
+u_2=(1/2)(1)+7/8=11/8.
+$$
+
+The second parameter move is
+
+$$
+w_2=7/8-(1/8)(11/8)
+=56/64-11/64=45/64,
+$$
+
+$$
+F(w_2)=\frac12(45/64)^2=\frac{2025}{8192}.
+$$
+
+These default values are dyadic fractions and are exactly representable in the declared binary64 operations. The trace keeps old velocity, retained velocity, current gradient and new velocity separately, so you can locate which addition produced each result.
+
+## Memory can increase loss after reaching the minimum
+
+Keep classic momentum, reset $w=1,\beta=1/2$, and set $\eta=1$. The first gradient is one, so velocity becomes one and the parameter reaches $w=0$. Its objective is now zero.
+
+On step two, the gradient at zero is zero. But the memory is not zero:
+
+$$
+u_2=(1/2)(1)+0=1/2,
+\qquad w_2=0-(1)(1/2)=-1/2,
+\qquad F(w_2)=1/8.
+$$
+
+This is a concrete counterexample to “a zero gradient makes every optimizer stop” and to “loss must decrease at every momentum step.” The current parameter alone was insufficient to predict the move. The state table makes the missing information explicit.
+
+## Adam stores direction and squared magnitude
+
+**Standard Adam** uses two exponentially weighted moment records. The **first moment** $m$ retains signed gradients. The **second moment** $v$ retains squared gradients, which describe magnitude without cancellation between positive and negative signs. Here “moment” names these records; $v$ is not a centered statistical variance estimate.
+
+Let $\beta_1,\beta_2$ be retention factors, both below one. Starting from $m=v=0$ and timestep $t=0$, each update first computes $g$ at the old parameter, then
+
+$$
+m'=\beta_1m+(1-\beta_1)g,
+\qquad
+v'=\beta_2v+(1-\beta_2)g^2,
+\qquad t'=t+1.
+$$
+
+The new contributions now include $1-\beta_i$. This differs deliberately from our undampened momentum convention. For fixed $g$, each recurrence approaches the scale of that gradient or its square rather than accumulating an unnormalized sum.
+
+Squaring means $v'$ is nonnegative in this zero-state construction. A large recent gradient increases the estimated squared magnitude and therefore tends to increase the later denominator. This does not mean Adam always produces a smaller update or a better loss than momentum; its direction, scale and memory interact.
+
+## Explain the zero-start corrections
+
+Starting a moving average at zero attenuates its early values. To see the factor, imagine a constant gradient $g$ for $t$ steps. Expanding the first recurrence yields a geometric sum:
+
+$$
+m_t=(1-\beta_1)g\sum_{j=0}^{t-1}\beta_1^j
+=g(1-\beta_1^t).
+$$
+
+Dividing by $1-\beta_1^t$ recovers $g$ in that constant-gradient example. The corresponding squared-gradient calculation gives $v_t=g^2(1-\beta_2^t)$. This motivates the **bias corrections**
+
+$$
+\widehat m=\frac{m'}{1-\beta_1^{t'}},\qquad
+\widehat v=\frac{v'}{1-\beta_2^{t'}}.
+$$
+
+For changing gradients, these are corrected weighted histories, not predictions of the next gradient. The simple constant-gradient derivation explains zero-initialization attenuation without promising statistical properties under arbitrary data schedules.
+
+Increment the timestep before evaluating the correction powers. Using $t=0$ on the first update would produce denominators $1-\beta^0=0$. Forgetting to preserve the timestep later would use the wrong correction for the saved moments.
+
+## Declare the denominator and perform one update
+
+With $\epsilon>0$, our exact Adam variant computes
+
+$$
+d=\sqrt{\widehat v}+\epsilon,\qquad
+\delta=\frac{\eta\widehat m}{d},\qquad
+w'=w-\delta.
+$$
+
+Epsilon is **outside** the square root. Replacing $\sqrt{\widehat v}+\epsilon$ with $\sqrt{\widehat v+\epsilon}$ changes the algorithm. There is no AMSGrad, weight decay or additional parameter penalty here. Multiplication forms `eta*mHat` before division by the denominator.
+
+Select Adam with the default inputs: $w=1,\eta=1/8,\beta_1=\beta_2=1/2,\epsilon=1/8$, all moments zero. The old gradient is one, so
+
+$$
+m'=(1/2)(0)+(1/2)(1)=1/2,
+\qquad v'=(1/2)(0)+(1/2)(1^2)=1/2.
+$$
+
+Now $t'=1$. Both correction factors are $1-(1/2)^1=1/2$, giving $\widehat m=\widehat v=1$. Therefore
+
+$$
+d=1+1/8=9/8,
+\qquad \delta=\frac{(1/8)(1)}{9/8}=1/9,
+$$
+
+$$
+w'=1-1/9=8/9,\qquad F(w')=\frac12(8/9)^2=32/81.
+$$
+
+These fractions describe exact mathematical expectations. Unlike the dyadic momentum example, $8/9$ and $32/81$ do not have finite binary expansions; the live program stores binary64 approximations. Their derivation still provides an independent first-step authority.
+
+## Continue Adam without replacing its square root
+
+For the second mathematical step, $g_2=8/9$. Retain the first moments and add the new contributions:
+
+$$
+m_2=(1/2)(1/2)+(1/2)(8/9)=1/4+4/9=25/36,
+$$
+
+$$
+v_2=(1/2)(1/2)+(1/2)(64/81)=1/4+32/81=209/324.
+$$
+
+Now $t_2=2$, so both correction factors are $1-(1/2)^2=3/4$. Hence
+
+$$
+\widehat m_2=25/27,\qquad\widehat v_2=209/243,
+\qquad d_2=\sqrt{209/243}+1/8.
+$$
+
+The second move is $\delta_2=(25/216)/d_2$, and $w_2=8/9-\delta_2$. Its objective is freshly evaluated as $w_2^2/2$. The square root generally prevents a rational-only description of later values. The live trace uses its actual stored intermediate values; independent high-precision Decimal expectations belong to later validation, not to invented rounded outputs in this prose.
+
+## Explore the limits of the conventions
+
+Set momentum $\beta=0$. Velocity becomes the current gradient, recovering plain gradient descent. Setting Adam $\beta_1=\beta_2=0$ instead gives $\widehat m=g,\widehat v=g^2$ and update $\eta g/(|g|+\epsilon)$. That is generally not the same as $\eta g$. Matching a retention setting across optimizers does not make their definitions identical.
+
+Set $\eta=0$ and the parameter stays fixed, while gradient-derived memory can still evolve. Set starting $w=0$ and all zero-state gradients and moments remain zero; Adam's denominator is then the positive epsilon. Neither case requires fabricating an unavailable zero denominator.
+
+Every declared field remains finite and bounded even when its method is inactive. Starting $w$ is restricted to $[-10,10]$, retention factors to $[0,0.99]$, epsilon to $[10^{-8},1]$, and update count to integer one through six. These are editor limits, not clipping rules for later parameters. Finite overshoots remain visible.
+
+## Read and replay the actual reference
+
+The reference below stores old memory before changing it. Each record exposes retained and fresh moment contributions, corrected moments, square root, denominator, delta and fresh objective. The helper converts records into detached plain JSON values; it does not run a training framework or resume previous interactions.
+
+<PythonSource source={python} />
+<PythonSource source={helpers} />
+
+Keep the helper with the program for later CLI use: defaults, a full JSON argument, or `-` for JSON stdin. Invalid or incomplete states are rejected. No Python, parity, test, build or browser execution is claimed under the resource hold. The five graded lab exercises distinguish memory, arithmetic, reset semantics and the zero-gradient counterexample.
+
+## What to carry forward
+
+Momentum retains a signed update direction. Adam separately retains signed gradients and squared magnitudes, corrects their zero-start attenuation with the incremented timestep, and places epsilon outside the square root. Parameters and optimizer memory serve different purposes, but both determine an update path. Every displayed loss comes from the actual new parameter.
+
+Next we return to the hand-differentiated neural network and compare its gradients with optional framework output. Later discussions of initialization and regularization add new reasons gradients and parameters change; they must preserve the optimizer conventions declared here.

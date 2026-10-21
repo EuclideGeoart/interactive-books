@@ -41,3 +41,13 @@ IV-14 must not display invented framework numbers. The core manual/NumPy experie
 IV-15 candidate scalar depth chain: h0=x, h_l=w_l*h_(l-1), distinct parameters initialized to a common alpha. At x1,y0,depth3,alpha1/2: activations(1,1/2,1/4,1/8), residual1/8,data loss1/128. Each distinct parameter gradient is1/32 (do not confuse this with a tied-weight summed derivative); input gradient1/64; parameter-gradient Euclidean norm sqrt(3)/32. With coupled L2 lambda1/4, penalty(lambda/2)*sum(w_l²)=3/32,total objective13/128,each total gradient5/32. A larger depth or magnitude changes real chain products; activation slopes must be included for optional tanh/ReLU, including the selected-zero ReLU rule.
 
 Coupled L2 and decoupled decay coincide for plain SGD at the same coefficient, but generally differ with adaptive state. At Adam's first step from zero moments, normalization reduces to g/(abs(g)+epsilon), independently of the nonunit beta choices. For each default weight w1/2,eta=epsilon1/8,lambda1/4,data gradient1/32, coupled gradient5/32: coupled first-Adam weight becomes 1/2-5/72=31/72. Decoupled first-AdamW weight becomes 1/2-1/40-1/64=147/320. These are declared first-step variants, not an unexplained generic weight-decay equivalence. Any new loss must be recomputed from the actual new full parameter vector.
+
+### Additional packet C counterexamples and stability algebra
+
+Complete the dataset square: F(w)=(5/4)(w-1/5)²+1/5. Thus the best possible full loss is1/5; the incompatible targets cannot both be fitted by one scalar w. Full-batch update obeys w_next-1/5=(1-5eta/2)(w-1/5), so this particular quadratic contracts for0<eta<4/5. This is a specific toy-objective threshold, not a neural-network guarantee.
+
+At eta1/4, cyclic sample0 then sample1 has updates w1=(3/4)w0+1/4, then w2=(1-4eta)w1=0. Reverse order ends each pair at1/4. The deterministic order is visible and does not establish stochastic sampling guarantees.
+
+Momentum memory counterexample: F(w)=w²/2, initial w1,velocity0,beta1/2,eta1. Step1 g1,velocity1,w_next0,F0. Step2 current g0 but velocity_next1/2, so w_next=-1/2,F1/8. A zero current gradient does not erase optimizer memory; the second update leaves the minimum. These are hand calculations, not executed optimization.
+
+ReLU-composition nuance: at theta0,y0 the half-square of ReLU is differentiable with derivative0 even though ReLU itself has a kink. The diagnostic deliberately flags the activation boundary conservatively; at theta0,y1 the loss itself has different one-sided derivatives0,-1. Do not claim all ReLU-loss compositions are nondifferentiable at every activation-zero state.
