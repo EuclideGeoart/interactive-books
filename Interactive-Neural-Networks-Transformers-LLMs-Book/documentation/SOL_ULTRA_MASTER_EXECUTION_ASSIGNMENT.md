@@ -96,7 +96,7 @@ Use exact chapter names/slugs/objectives/prerequisites from the 66-entry dossier
 
 ## 3. Sol Ultra ↔ subagent ownership and dispatch
 
-At most **two implementing/review subagents active at any time**, preferably one **Sol High** and one **Sol Extra High**. One current Part owns the development lane; do not dispatch many unrelated Parts in parallel.
+Latest explicit human update on 2026-10-21: at most **FOUR implementing/review subagents active globally at any time**, dispatched only by the lead, with no nested delegation and fresh bounded handoffs before context compaction, preferably one **Sol High** and one **Sol Extra High**. One current Part owns the development lane; do not dispatch many unrelated Parts in parallel.
 
 **Before each Part**, Sol Ultra supplies a compact signed specification from the curriculum: chapter IDs/titles and prerequisites; exact input/shape/output numerical contracts; axis and error semantics; owned files; expected educational story; required fixtures/oracles; UI/trace fields; accessible interaction requirements; acceptance tests to *author*; and explicit no-execution/no-heavy-work rules.
 

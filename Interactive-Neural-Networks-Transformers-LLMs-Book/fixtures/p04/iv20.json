@@ -1,0 +1,15 @@
+{
+  "status":"AUTHORED — UNEXECUTED",
+  "authority":"B independent unrolled polynomial and fixed-boundary suffix polynomial; literal rational expectations",
+  "defaultState":{"x0":1,"x1":2,"x2":-1,"wx":0.5,"wh":0.5,"b":0,"h0":0,"T":3,"activation":0,"order":0,"v":1,"c":0,"y":1,"eta":0.125,"horizon":3},
+  "cases":[
+    {"id":"full default","patch":{},"scalars":{"loss":"49/128","prediction":"1/8","error":"-7/8","dWx":"-7/32","dWh":"-21/16","dB":"-49/32","dV":"-7/64","dC":"-7/8","dH0":"-7/64","boundaryAdjoint":"-7/64","cut":"0","usedHorizon":"3"},"dX":["-7/64","-7/32","-7/16"],"dZ":["-7/32","-7/16","-7/8"],"dH":["-7/64","-7/32","-7/16","-7/8"]},
+    {"id":"fixed h2 horizon one","patch":{"horizon":1},"scalars":{"loss":"49/128","prediction":"1/8","error":"-7/8","dWx":"7/8","dWh":"-35/32","dB":"-7/8","dV":"-7/64","dC":"-7/8","dH0":"0","boundaryAdjoint":"-7/16","cut":"2","usedHorizon":"1"},"dX":["0","0","-7/16"],"dZ":["0","0","-7/8"],"dH":["0","0","-7/16","-7/8"]},
+    {"id":"fixed h1 horizon two","patch":{"horizon":2},"scalars":{"loss":"49/128","prediction":"1/8","error":"-7/8","dWx":"0","dWh":"-21/16","dB":"-21/16","dV":"-7/64","dC":"-7/8","dH0":"0","boundaryAdjoint":"-7/32","cut":"1","usedHorizon":"2"},"dX":["0","-7/32","-7/16"],"dZ":["0","-7/16","-7/8"],"dH":["0","-7/32","-7/16","-7/8"]},
+    {"id":"T1 horizon saturates","patch":{"T":1},"scalars":{"loss":"1/8","prediction":"1/2","error":"-1/2","dWx":"-1/2","dWh":"0","dB":"-1/2","dV":"-1/4","dC":"-1/2","dH0":"-1/4","boundaryAdjoint":"-1/4","cut":"0","usedHorizon":"1"},"dX":["-1/4"],"dZ":["-1/2"],"dH":["-1/4","-1/2"]},
+    {"id":"T2 full","patch":{"T":2},"scalars":{"loss":"1/32","prediction":"5/4","error":"1/4","dWx":"5/8","dWh":"1/8","dB":"3/8","dV":"5/16","dC":"1/4","dH0":"1/16","boundaryAdjoint":"1/16","cut":"0","usedHorizon":"2"},"dX":["1/16","1/8"],"dZ":["1/8","1/4"],"dH":["1/16","1/8","1/4"]},
+    {"id":"wh zero full","patch":{"wh":0},"scalars":{"loss":"9/8","prediction":"-1/2","error":"-3/2","dWx":"3/2","dWh":"-3/2","dB":"-3/2","dV":"3/4","dC":"-3/2","dH0":"0","boundaryAdjoint":"0","cut":"0","usedHorizon":"3"},"dX":["0","0","-3/4"],"dZ":["0","0","-3/2"],"dH":["0","0","0","-3/2"]}
+  ],
+  "defaultUpdated":{"parameters":["135/256","85/128","49/256","519/512","7/64"],"states":["0","23/32","7059/4096","423887/524288"],"prediction":"249357481/268435456","residual":"-19077975/268435456"},
+  "badPatches":[{"horizon":0},{"horizon":4},{"horizon":1.5},{"v":2.001},{"c":-2.001},{"y":2.001},{"eta":-0.001},{"eta":1.001},{"T":1,"x2":4.001}]
+}

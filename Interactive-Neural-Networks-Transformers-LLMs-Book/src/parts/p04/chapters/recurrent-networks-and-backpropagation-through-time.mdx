@@ -1,0 +1,258 @@
+---
+chapterId: IV-20
+title: "Recurrent Networks and Backpropagation Through Time"
+description: "Unroll a shared scalar recurrence, derive every backward contribution and simultaneous update, and distinguish full-loss derivatives from a truncated surrogate."
+prerequisites: [IV-19, IV-09]
+---
+
+import IV20Lab from '../IV20Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p04/iv20.py?raw';
+import helpers from '../../../../code/python/p04/recurrent_reference.py?raw';
+
+A recurrent calculation produces a final state, but learning requires a reason to prefer one result over another. We will turn that final state into one prediction, compare it with one target, and ask how each shared parameter affected the mistake. The backward calculation revisits the actual forward states in reverse order. It does not run the input sequence backward through a new network.
+
+**Learning objective:** Unroll a small RNN and differentiate through shared temporal weights.
+
+Review ordered states in <PrerequisiteLink id="IV-19" /> and the accumulation of derivative paths in <PrerequisiteLink id="IV-09" />. The shared-row mechanism in <PrerequisiteLink id="IV-18" /> is another useful connection. For the underlying chain rule, see <PrerequisiteLink id="III.6" />.
+
+## Follow one complete update
+
+<IV20Lab client:load />
+
+Reset selects linear activation and a full backward horizon of three. Read the forward states, the final loss, the reverse contributions, the shared sums and the update in that order. Then inspect the **fresh** forward states after updating. They come from a new complete recurrence, not from changing the readout alone.
+
+Controls describe the starting example. Trace frames explain saved arithmetic; selecting one does not replace the controls with intermediate parameters. An edit begins another calculation from its supplied initial state. Change only the horizon to one after following the full example: the forward loss stays the same while the declared backward problem changes.
+
+## One final-state objective
+
+Reuse the recurrence
+
+$$
+z_t=w_xx_t+w_hh_{t-1}+b,\qquad h_t=a(z_t),\qquad t=1,\ldots,T.
+$$
+
+Here $x_t$ is the ordered active input at time t, $h_0$ the initial state, $w_x,w_h,b$ the shared parameters, z the preactivation and a the selected linear or tanh activation. The **readout**, a final affine calculation, uses weight v and bias c:
+
+$$
+p=vh_T+c,\qquad e=p-y,\qquad L=e^2/2.
+$$
+
+The target y is the desired scalar output, p the prediction, e its signed error and L the half-square loss. Prediction p is a real number, not a sigmoid probability. There is one loss at the final state, with no division by T or by the number of parameters.
+
+Batch size B, input dimension D and hidden dimension H are all one. Active inputs X have shape `[1,T,1]`; states have `[1,T+1,1]`, including $h_0$. Preactivations, slopes and their time-aligned derivatives have `[1,T,1]`. Input derivatives have X's same shape. Each shared parameter and its derivative is scalar. A gradient has the axes of its own variable; a time axis of contributions does not turn one shared weight into T weights.
+
+Exactly fifteen fields are required: `x0,x1,x2,wx,wh,b,h0,T,activation,order,v,c,y,eta,horizon`. The first ten retain IV-19's bounds and permutation-before-prefix rule. The added v,c,y are finite in $[-2,2]$, learning rate eta in $[0,1]$, and horizon an integer 1 through 3. Inactive source slots remain validated. Unknown or missing fields, invalid choices and nonfinite arithmetic are rejected.
+
+## Complete the default forward pass
+
+Reset gives ordered inputs $[1,2,-1]$, $h_0=0$, $w_x=w_h=1/2$, $b=0$, $v=1$, $c=0$ and $y=1$. Linear activation preserves each sum:
+
+$$
+h_1=(1/2)(1)+(1/2)(0)+0=1/2,
+$$
+
+$$
+h_2=(1/2)(2)+(1/2)(1/2)+0=1+1/4=5/4,
+$$
+
+$$
+h_3=(1/2)(-1)+(1/2)(5/4)+0=-1/2+5/8=1/8.
+$$
+
+Thus
+
+$$
+p=(1)(1/8)+0=1/8,\qquad e=1/8-1=-7/8,\qquad
+L=\frac12(-7/8)^2=\frac{49}{128}.
+$$
+
+Save these states before differentiating. In particular, the last recurrent-weight contribution will use the old $h_2=5/4$. Recomputing that state after changing a weight would mix two different parameter snapshots.
+
+## Derive the reverse rule locally
+
+**Backpropagation through time**, BPTT, applies the chain rule to an **unrolled** recurrence: separate state nodes for each time, all using the same parameter nodes. Write $dH_t$ for the loss sensitivity arriving at $h_t$, and $dZ_t$ for the sensitivity arriving at $z_t$. The notation d names a derivative, not a parameter change.
+
+Differentiating the loss and readout seeds the last state:
+
+$$
+dH_T=ev,\qquad dv=eh_T,\qquad dc=e.
+$$
+
+Let $\sigma_t=a'(z_t)$ name the local activation slope. Linear activation gives one; tanh uses the recorded $1-h_t^2$. At each visited time, multiply by that slope and then differentiate the affine operands:
+
+$$
+dZ_t=dH_t\sigma_t,
+$$
+
+$$
+g^x_t=dZ_tx_t,\qquad g^h_t=dZ_th_{t-1},\qquad
+g^b_t=dZ_t,
+$$
+
+$$
+dH_{t-1}=dZ_tw_h,\qquad dX_t=dZ_tw_x.
+$$
+
+The g symbols name this time's contributions to the shared input weight, recurrent weight and bias. $dX_t$ is sensitivity to the ordered input value. Every factor comes from the old forward snapshot. A product's derivative with respect to one operand uses its other operand.
+
+Only the final state has a direct loss here, so each earlier state receives its sensitivity through the next state. Additional time-local losses would require additional incoming contributions. They are absent from this objective.
+
+## Reverse all three default steps
+
+All default slopes are one. Start at time three and work backward:
+
+<div class="table-scroll" role="region" aria-label="Full BPTT default reverse factors at each time" tabindex="0">
+
+| Time t | Arriving dH | dZ = dH × slope | Previous-state derivative | Input derivative |
+| --- | --- | --- | --- | --- |
+| 3 | $(-7/8)(1)=-7/8$ | $(-7/8)(1)=-7/8$ | $(-7/8)(1/2)=-7/16$ | $(-7/8)(1/2)=-7/16$ |
+| 2 | $-7/16$ | $(-7/16)(1)=-7/16$ | $(-7/16)(1/2)=-7/32$ | $(-7/16)(1/2)=-7/32$ |
+| 1 | $-7/32$ | $(-7/32)(1)=-7/32$ | $(-7/32)(1/2)=-7/64$ | $(-7/32)(1/2)=-7/64$ |
+
+</div>
+
+Therefore the ordered input derivatives are $[-7/64,-7/32,-7/16]$, and $dH_0=-7/64$. These values describe sensitivity; inputs and the initial state are not updated.
+
+Now add all uses of each shared parameter:
+
+$$
+dW_x=\sum_{t=1}^{3}g^x_t
+=(-7/32)(1)+(-7/16)(2)+(-7/8)(-1)
+=-7/32-7/8+7/8=-7/32,
+$$
+
+$$
+dW_h=\sum_{t=1}^{3}g^h_t
+=(-7/32)(0)+(-7/16)(1/2)+(-7/8)(5/4)
+=0-7/32-35/32=-21/16,
+$$
+
+$$
+dB=\sum_{t=1}^{3}g^b_t=-7/32-7/16-7/8=-49/32.
+$$
+
+The summation sign means add the indicated time contributions. Capitalized derivative labels `dWx,dWh,dB` refer to the scalar parameters `wx,wh,b`. Reverse-order running totals make overwriting mistakes visible:
+
+<div class="table-scroll" role="region" aria-label="Running sums for the three shared recurrent parameter gradients" tabindex="0">
+
+| After visiting time | Running dWx | Running dWh | Running dB |
+| --- | --- | --- | --- |
+| 3 | $7/8$ | $-35/32$ | $-7/8$ |
+| 2 | $0$ | $-21/16$ | $-21/16$ |
+| 1 | $-7/32$ | $-21/16$ | $-49/32$ |
+
+</div>
+
+Finally $dv=(-7/8)(1/8)=-7/64$ and $dc=-7/8$. The last time's positive input-weight contribution is not the full derivative: two earlier paths change the final sign. Sharing means sum the paths, as with repeated embedding rows; it does not mean overwrite a gradient with the last contribution.
+
+## Update simultaneously, then start forward again
+
+Learning rate $\eta$ is code field `eta`. For any parameter $\theta$, the update is $\theta'=\theta-\eta\,d\theta$; a prime marks its new value. At $\eta=1/8$ all five updates use the completed old gradients:
+
+$$
+w_x'=1/2-(1/8)(-7/32)=135/256,
+$$
+
+$$
+w_h'=1/2-(1/8)(-21/16)=85/128,\qquad
+b'=0-(1/8)(-49/32)=49/256,
+$$
+
+$$
+v'=1-(1/8)(-7/64)=519/512,\qquad
+c'=0-(1/8)(-7/8)=7/64.
+$$
+
+Simultaneous means no gradient uses one of these updated values. Keep the inputs, order, T, activation, initial state and target unchanged. The fresh forward products are
+
+$$
+h_1'=(135/256)(1)+(85/128)(0)+49/256
+=184/256=23/32,
+$$
+
+$$
+h_2'=(135/256)(2)+(85/128)(23/32)+49/256
+=\frac{4320+1955+784}{4096}
+=\frac{7059}{4096},
+$$
+
+$$
+h_3'=(135/256)(-1)+(85/128)(7059/4096)+49/256
+=\frac{-276480+600015+100352}{524288}
+=\frac{423887}{524288}.
+$$
+
+The fresh prediction and error are
+
+$$
+p'=(519/512)(423887/524288)+7/64
+=\frac{219997353+29360128}{268435456}
+=\frac{249357481}{268435456},
+$$
+
+$$
+e'=p'-1=-\frac{19077975}{268435456},\qquad
+L'=\frac12\left(\frac{19077975}{268435456}\right)^2.
+$$
+
+These are manual rational derivations, not measured decimal outputs. The displayed fresh loss must be evaluated from the complete updated recurrence. A gradient describes local change; an arbitrary finite learning rate carries no universal promise of decreasing loss.
+
+## Declare exactly what truncation differentiates
+
+The horizon chooses how many final recurrence steps receive backward propagation:
+
+$$
+u=\min(\mathrm{horizon},T),\qquad k=T-u.
+$$
+
+Here u is the used count and k the cut time. Visit only $t=k+1,\ldots,T$. If k=0, all dependencies are retained: these are full-loss derivatives. If k is positive, treat saved $h_k$ as a **stop-gradient constant** for parameter differentiation. A stop-gradient retains a value in forward arithmetic while deliberately blocking backward propagation through its creation.
+
+For reset inputs and horizon one, k=2 and the saved boundary is $\bar h_2=5/4$. The bar identifies its frozen baseline value. The differentiated **surrogate objective**, an explicitly changed derivative problem, is
+
+$$
+\widetilde h_3=a(w_xx_3+w_h\bar h_2+b),\qquad
+\widetilde L=\frac12(v\widetilde h_3+c-y)^2.
+$$
+
+Hold $\bar h_2$ fixed when varying any parameter, even though the original sequence computed $h_2$ using those same parameters. At this baseline the surrogate and full objective have the same value, $49/128$. Equal values at one point do not imply equal derivatives.
+
+Only the last step contributes:
+
+$$
+dW_x=(-7/8)(-1)=7/8,\quad
+dW_h=(-7/8)(5/4)=-35/32,\quad dB=-7/8.
+$$
+
+The input-weight sign is opposite to full BPTT's $-7/32$. Readout derivatives dv and dc are unchanged. The **boundary adjoint**, the sensitivity arriving at the saved boundary, is
+
+$$
+\mathrm{boundaryAdjoint}=(-7/8)(1/2)=-7/16.
+$$
+
+It is nonzero, but propagation past that boundary is stopped. Earlier ordered input derivatives and the propagated $dH_0$ are zero under this policy. They are not asserted to be derivatives of the full original sequence loss. The last input derivative remains $-7/16$.
+
+After a truncated update, the displayed fresh loss still recomputes the **whole original forward sequence**, including the states before the cut. It is not the surrogate with a permanently frozen boundary. Comparing the surrogate's gradients with perturbations that freely recompute the boundary would compare different mathematical problems. Horizon at least T removes this distinction by selecting full BPTT.
+
+## Numerical limits and five exercises
+
+Tanh's stored slope $1-h_t^2$ can round to zero at saturation even when the real derivative is positive. All arithmetic is finite-checked; updated finite parameters are preserved rather than clipped back into their starting editor bounds. One update on this supplied example is not evidence of trained sequence understanding. <PrerequisiteLink id="III-39" /> gives the prior-book context for reproducibility and numerical reliability. With eta=0, gradients can remain nonzero while the parameters and fresh loss remain unchanged.
+
+1. **Sharing.** Why add $w_x$ contributions across time before updating? Each differentiated use is a path into the same shared parameter. Distinct states do not create distinct weights, and a sum need not be positive.
+2. **Loss arithmetic.** Reset. With final state $1/8$, $v=1$, $c=0$ and $y=1$, what is the loss? The error is $-7/8$, its square is $49/64$, and dividing by two gives $49/128$. There is no sigmoid or extra time average.
+3. **Current gradient.** Read the current old-snapshot shared gradient. What is dWx? Reset with full BPTT gives $-7/32$; the current completed sum is the answer after edits. Read the policy label too: full-loss derivative or fixed-boundary surrogate partial. The update subtracts eta times this sum.
+4. **Truncation.** Reset, then set horizon=1. Which input-weight partial and boundary adjoint appear? $dW_x=+7/8$ and boundary adjoint $-7/16$. Only the last time contributes; the earlier stopped zeros are not full-loss derivatives.
+5. **Fresh-loss meaning.** After a truncated update, what does the fresh final loss evaluate? The full original sequence from unchanged data and $h_0$, using all five updated parameters. Reusing the baseline boundary would evaluate the surrogate instead. A truncated derivative carries no universal full-loss decrease guarantee.
+
+## Read the actual sources and carry the distinction forward
+
+The raw chapter file and recurrent helper expose forward storage, local derivatives, accumulation, the declared cut and simultaneous update. Compare their comments and operands with the equations above.
+
+<PythonSource source={python} />
+
+<PythonSource source={helpers} />
+
+Keep both files together for later authorized use. The CLI accepts defaults, a complete JSON replacement, or `-` for standard input. Runtime validation remains deferred during the resource hold.
+
+Full BPTT differentiates the final loss through all active times. Shared gradients add their time contributions before any update. Truncation differentiates a declared surrogate with a fixed saved boundary; a fresh full loss remains a separate calculation. Next, <PrerequisiteLink id="IV-21" /> studies why repeated local sensitivity factors can shrink, grow or change sign.

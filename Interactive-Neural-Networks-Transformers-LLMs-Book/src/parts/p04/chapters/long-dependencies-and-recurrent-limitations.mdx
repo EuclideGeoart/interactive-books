@@ -1,0 +1,195 @@
+---
+chapterId: IV-21
+title: "Long Dependencies and Recurrent Limitations"
+description: "Derive signed initial-state sensitivities along two actual recurrent chains, compare a fixed gate, and inspect shrinking, growing and rounded-zero Jacobian products."
+prerequisites: [IV-20]
+---
+
+import IV21Lab from '../IV21Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p04/iv21.py?raw';
+import helpers from '../../../../code/python/p04/recurrent_reference.py?raw';
+
+A small change near the start of a sequence can become almost invisible later. It can also grow until tiny starting differences produce large final differences. To understand this, we need to follow the multiplications that transmit sensitivity through time. A longer state history by itself does not guarantee that useful information, or a useful backward signal, survives.
+
+**Learning objective:** Compute Jacobian products to expose vanishing and exploding gradients.
+
+The prerequisite is <PrerequisiteLink id="IV-20" />, where each reverse step multiplied by a local activation slope and recurrent weight. Here we isolate that mechanism without a prediction, target, loss or optimizer. For the meaning of a Jacobian, see <PrerequisiteLink id="III.9" />; numerical interpretation connects to <PrerequisiteLink id="III-39" />.
+
+## Compare two actual chains
+
+<IV21Lab client:load />
+
+Reset starts both chains at $h_0=1$, with recurrent multiplier $\alpha=1/2$, fixed gate $f=3/4$, linear activation and T=8 actual steps. One plot shows states; the other shows signed sensitivity to the initial state. Read the numerical table alongside them. Equal default values on those two plots will turn out to have different meanings.
+
+First shorten T to three. Then reset and try $\alpha=2$, followed by a negative multiplier. Finally compare f=0 with f=1. Each edit recomputes both histories from the explicit initial value. Trace and Reset refer to this calculation; there is no hidden training run.
+
+The five required fields are `h0,alpha,T,f,activation`. The initial state is finite in $[-10,10]$, alpha in $[-4,4]$, and f in $[0,1]$. T is integer 1 through 16; activation is integer 0 for linear or 1 for tanh. Invalid or incomplete states are rejected. Actual finite results are retained without clipping, and nonfinite intermediate arithmetic is unavailable.
+
+## Write down the two recurrence rules
+
+The **plain chain** repeatedly scales its own previous state and applies activation:
+
+$$
+z^h_t=\alpha h_{t-1},\qquad q_t=a(z^h_t),\qquad h_t=q_t.
+$$
+
+Here t is integer time, $z^h_t$ the preactivation, and $q_t$ the candidate after activation. The superscript h labels the plain branch; it is not an exponent. Linear activation means $a(z)=z$; tanh means $a(z)=\tanh z$.
+
+The **fixed-gate chain** starts at $s_0=h_0$ and follows
+
+$$
+z^s_t=\alpha s_{t-1},\qquad r_t=a(z^s_t),\qquad
+s_t=fs_{t-1}+(1-f)r_t.
+$$
+
+The symbol s names its state, and r its own activated candidate. The gate f retains a fraction of the old state and gives the remaining weight $1-f$ to its candidate. These weights add to one. The candidate can still lie outside the old state's magnitude when activation is linear.
+
+The gate branch must compute r from **its own** previous state, not reuse the plain candidate q. Once $h_{t-1}$ and $s_{t-1}$ differ, their preactivations and candidates generally differ. Mixing branches would produce another model.
+
+These are **autonomous** chains: after initialization, no new external input enters at each time. Their purpose is to isolate state transmission. f is a constant across time, independent of state for this derivative. It is neither learned nor a complete long short-term memory network (LSTM) or gated recurrent unit (GRU).
+
+## Sensitivity is a derivative, not a score
+
+Define the signed sensitivities
+
+$$
+S^h_t=\frac{\partial h_t}{\partial h_0},\qquad
+S^s_t=\frac{\partial s_t}{\partial h_0}.
+$$
+
+A partial derivative here measures how a branch state locally changes when the common initial value changes, with alpha, f, activation and T fixed. A positive derivative preserves a small change's direction; a negative derivative reverses it. Magnitude describes amplification or attenuation. It is not measured accuracy, loss, or a norm combining every training gradient.
+
+At time zero, both sensitivities are one: changing a supplied initial value changes itself one-for-one. This remains true even if $h_0=0$. A zero state is not automatically a zero sensitivity.
+
+Let $\sigma^h_t=a'(z^h_t)$ and $\sigma^s_t=a'(z^s_t)$ be the two actual activation slopes. A **local Jacobian** describes one step's output derivative with respect to its own previous state. Since there is one input and one output coordinate, its logical matrix shape is $[1,1]$:
+
+$$
+J^h_t=\alpha\sigma^h_t,\qquad
+J^s_t=f+(1-f)\alpha\sigma^s_t.
+$$
+
+The gated Jacobian **adds** two paths: direct retention has derivative f; the candidate path has derivative $(1-f)\alpha\sigma^s_t$. No derivative of f appears because this experiment keeps it fixed.
+
+Across time the chain rule instead **multiplies**:
+
+$$
+S^h_t=J^h_tS^h_{t-1}=\prod_{j=1}^{t}J^h_j,\qquad
+S^s_t=J^s_tS^s_{t-1}=\prod_{j=1}^{t}J^s_j.
+$$
+
+The product sign means multiply the local factors indexed by j from one through t. Adding the time factors would answer a different question. This is the forward sensitivity counterpart of IV-20's reverse propagation.
+
+## Know which axes the histories use
+
+The tensor inspector names `plainStates`, `gateStates`, `plainSensitivity` and `gateSensitivity`. Each is a scalar history with shape `[T+1]` and axis `State`, covering times zero through T. There is no batch or feature axis hidden in this storage.
+
+The tensors `plainLocalJacobian` and `gateLocalJacobian` have shape `[T,1,1]`, with axes `T,OutputH,InputH`. They store T actual $1\times1$ matrices, one per update. Time zero has an initial sensitivity but no locally computed transition Jacobian.
+
+Each trace record gives its branch's previous state, scaled product, activated candidate, activation slope, local Jacobian and running sensitivity. The gate record also separates the retained-state product from the weighted-candidate product. Keeping these operands visible explains a curve from arithmetic rather than treating a curve as evidence by itself.
+
+## Work through three linear steps
+
+For reset alpha, every plain local factor is $1/2$. Linear activation leaves the scaled products unchanged:
+
+$$
+h_1=(1/2)(1)=1/2,\quad
+h_2=(1/2)(1/2)=1/4,\quad
+h_3=(1/2)(1/4)=1/8.
+$$
+
+The sensitivities are $1/2$, $(1/2)(1/2)=1/4$ and $(1/2)^3=1/8$.
+
+The gate's effective linear factor is
+
+$$
+g=f+(1-f)\alpha=3/4+(1/4)(1/2)=3/4+1/8=7/8.
+$$
+
+Here g abbreviates the complete local factor, not a new control. Work through both products at every time:
+
+$$
+r_1=(1/2)(1)=1/2,\qquad
+s_1=(3/4)(1)+(1/4)(1/2)=3/4+1/8=7/8,
+$$
+
+$$
+r_2=(1/2)(7/8)=7/16,\qquad
+s_2=(3/4)(7/8)+(1/4)(7/16)
+=21/32+7/64=49/64,
+$$
+
+$$
+r_3=(1/2)(49/64)=49/128,\qquad
+s_3=(3/4)(49/64)+(1/4)(49/128)
+=147/256+49/512=343/512.
+$$
+
+Each local gated factor is $7/8$, so the corresponding sensitivities are $7/8$, $49/64$ and $343/512$. These candidates clearly differ from the plain branch's $1/2,1/4,1/8$ after the first time.
+
+For any permitted positive integer T under linear activation,
+
+$$
+h_T=\alpha^Th_0,\quad S^h_T=\alpha^T,\qquad
+s_T=g^Th_0,\quad S^s_T=g^T.
+$$
+
+A superscript T here means a power, not the transpose notation from earlier matrix chapters. At default T=8,
+
+$$
+h_8=S^h_8=(1/2)^8=1/256,\qquad
+s_8=S^s_8=(7/8)^8=\frac{5764801}{16777216}.
+$$
+
+The equality of state and sensitivity holds here because $h_0=1$ and activation is linear. With $h_0=2$ the states double and the linear sensitivities stay the same. With $h_0=0$, both linear states stay zero while these derivatives remain nonzero.
+
+## Shrinking, growth and sign changes
+
+A product of eight halves is much smaller than one half. With this positive linear multiplier, increasing T attenuates initial-state influence. **Vanishing gradients** names the related difficulty when many local factors make backward signals very small. There is no universal time threshold; the factors and numerical scale matter.
+
+Set alpha=2 with linear activation. The plain sensitivity is $2^T$, reaching $2^{16}=65536$ at T=16. **Exploding gradients** refers to the corresponding amplification of backward signals. The reported derivative here is still initial-state sensitivity, not an entire training-gradient norm.
+
+A negative multiplier preserves sign information that a norm would discard. At alpha=$-1/2$, the plain sensitivities alternate $-1/2,1/4,-1/8,\ldots$. Their magnitudes shrink while their signs alternate. At alpha=0, each plain local factor is exactly zero, making every later sensitivity zero. Negative and zero results belong in the record.
+
+A gate changes the factors rather than supplying a universal cure. For linear alpha=2 and f=3/4, $g=3/4+(1/4)(2)=5/4>1$, so gated products also grow. With alpha=$-3$ and f=3/4, the linear factor is $3/4-3/4=0$: two nonzero paths cancel exactly.
+
+## What tanh changes, and what storage can erase
+
+For tanh, each slope is $1-\tanh^2z$. In real arithmetic it is positive and at most one at any finite z. The plain factor is now alpha times a state-dependent slope. The gate uses the slope at its **own** candidate preactivation. Thus neither branch generally has a constant factor or a simple linear-power state formula.
+
+Large-magnitude preactivations push tanh close to −1 or 1, a condition called **saturation**. A small slope can strongly attenuate a signal even when the recurrent multiplier has large magnitude. Subsequent slopes depend on the states actually reached, so inspect the entire product.
+
+Try h0=10, alpha=4 and tanh. Both first preactivations are 40. The real tanh slope is tiny but positive. A stored binary64 tanh can round to exactly 1, so the recorded expression $1-1^2$ is zero. Then the stored plain local factor is $4(0)=0$, while the gated factor at reset f is $3/4+(1/4)(4)(0)=3/4$.
+
+This distinguishes the real derivative from its finite-precision evaluation. It is not proof that the real tanh is constant at finite inputs. The two branches then follow different states, so their later candidates must be recomputed separately. Stored zero factors remain zero in the displayed product; no artificial small positive floor is substituted.
+
+## Read both plots without changing the model
+
+Both responsive plots use signed linear vertical axes with zero included, and integer time horizontally. The initial point at t=0 is part of each history. Circles and a solid line identify the plain chain; squares and a dashed line identify the fixed gate. Connecting segments guide the eye between discrete records; they are not extra simulated times.
+
+The state plot and sensitivity plot have different meanings and their own numerical ranges. Axis scaling changes presentation only. It never clamps a model value, takes an undisclosed absolute value, or replaces a stored zero with a logarithmic surrogate. A small product can appear close to zero beside a much larger one; read its full stored value in the table.
+
+## Five exercises matched to the lab
+
+1. **Meaning.** What is the plotted sensitivity? The signed derivative of that branch state with respect to common $h_0$. It starts at one and multiplies actual local factors; no loss, accuracy or combined gradient norm is present.
+2. **Plain three-step arithmetic.** With linear activation and alpha=$1/2$, what is the plain sensitivity at T=3? $(1/2)(1/2)(1/2)=1/8$. Summing the factors to get $3/2$ would misuse the chain rule.
+3. **Gated local factor.** With linear activation, alpha=$1/2$ and f=$3/4$, what is the fixed-gate local factor? $3/4+(1/4)(1/2)=7/8$. At T=3 its product is $343/512$; the factor and its three-step product are different quantities.
+4. **Current product.** Read the current table at the last time. What is the signed plain sensitivity? Use its current stored product; Reset gives $1/256$. Preserve a negative sign or actual zero, and include tanh's actual slope factors when selected.
+5. **Gate limits.** Which statement is correct? f=1 is exact identity with sensitivity one, but incorporates none of the new candidate. For f below one and linear alpha above one, products can still grow. f=0 gives the plain chain. Neither case turns this fixed mixture into an LSTM or GRU.
+
+At f=1 the candidate is still computed and disclosed, despite receiving zero mixture weight. Retaining the initial state perfectly in this narrow derivative sense trades away incorporation of the new candidate. Even at the reset gate, $(7/8)^T$ keeps shrinking as T grows in the ideal linear formula; a slower decline is not a guarantee of arbitrary long-range memory.
+
+## Read the canonical sources and bridge onward
+
+The actual chapter program and shared recurrent helper expose each branch's own arithmetic, stored slopes, local Jacobians and signed products.
+
+<PythonSource source={python} />
+
+<PythonSource source={helpers} />
+
+Keep both files together for later authorized execution. Defaults, a complete replacement JSON object, or `-` for standard input select the CLI input. No runtime, reference or browser validation is claimed under the resource hold.
+
+Local Jacobians add paths within a gated step; the chain rule multiplies factors across time. States and sensitivities measure different things. Nonlinearity and finite precision can change the observed products, while a fixed gate changes rather than eliminates recurrent limitations.
+
+Part V begins with <PrerequisiteLink id="IV-22" /> and introduces attention projections. Attention offers another route for combining information across positions; it does not establish that every long dependency is easy or remove all numerical and learning limitations.

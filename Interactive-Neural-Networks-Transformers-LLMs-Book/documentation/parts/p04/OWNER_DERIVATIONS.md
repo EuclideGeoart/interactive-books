@@ -1,0 +1,18 @@
+# Part IV owner independent manual derivations
+
+Source-only, no mathematical program or validation executed. Part III baseline2b562a1caab9a27d484b468b1e86700ebbceb1c4. Owner resolves local architecture under explicit lead authorization; all old Parts remain read-only.
+
+For a scalar linear recurrence h_t=wx*x_t+wh*h_(t-1)+b, independently unroll:
+h_T=wh^T*h0+sum_{j=1}^T wh^(T-j)*(wx*x_j+b). Thus each shared parameter sensitivity is the derivative of an explicit finite polynomial. Order enters the differently weighted input terms, not a post-hoc label. At x=(1,2,-1),wx=wh=1/2,b=h0=0, states(0,1/2,5/4,1/8). Swap first two inputs: states(0,1,1,0). Prefix length skips inactive positions; there is no hidden zero-padding update or old gesture state.
+
+With v1,c0,y1,L=(v*h3+c-y)^2/2, error=-7/8. Partial h3 / partial wx = x3+wh*x2+wh²*x1=-1+1+1/4=1/4, giving dWx=-7/32. Partial h3 / partial wh=wx*x2+2wh*wx*x1=1+1/2=3/2, giving dWh=-21/16. Partial h3 / partial b=1+wh+wh²=7/4, giving dB=-49/32. Input sensitivities are wx*(wh²,wh,1), so dX=(-7/64,-7/32,-7/16); initial-state derivative=e*v*wh³=-7/64. Readout dV=e*h3=-7/64,dC=e=-7/8. These termwise polynomial results independently constrain the reverse-time accumulation.
+
+A simultaneous eta1/8 step yields wx135/256,wh85/128,b49/256,v519/512,c7/64. Fresh forward: h1=135/256+49/256=23/32; h2=4320/4096+1955/4096+784/4096=7059/4096; h3=-135/256+(85/128)(7059/4096)+49/256=423887/524288. Fresh p=(519/512)(423887/524288)+7/64=249357481/268435456, hence e=-19077975/268435456 and loss=e²/2. Those are exact mathematical fractions, never executed numerical results.
+
+For horizon1, hold old h2=5/4 CONSTANT in the surrogate. Its parameter derivatives are dWx=e*v*x3=+7/8,dWh=e*v*h2=-35/32,dB=e*v=-7/8. Boundary-state derivative e*v*wh=-7/16 exists but propagation to earlier inputs/initial state stops. This is NOT the derivative of the fully recomputed original loss as wx/wh vary. The displayed full forward loss before update is identical for full/truncated modes; their gradient meanings differ. Fresh post-update full loss must again start at h0 and traverse every active position.
+
+For future V3 at the full canonical state, every varied continuous field except wh enters prediction affinely, so its half-square loss is quadratic and central differences are mathematically exact for dyadic perturbations. With all other fields canonical, h3=(wh²+2wh-1)/2 and L(wh)=(wh4+4wh3-2wh2-12wh+9)/8. The cubic derivative correction is (wh+1)h²/2, giving exact central difference dWh+3h²/4 at wh=1/2. Use small dyadic h that keeps <=53 significant intermediate bits; no kink or truncation probe is labelled full-gradient checking.
+
+For autonomous linear state h_t=alpha*h_(t-1), initial-state sensitivity is alpha^t. For a constant independent gate, s_t=f*s_prev+(1-f)*alpha*s_prev=k*s_prev with k=f+(1-f)alpha, sensitivity k^t. Default alpha1/2,f3/4 ->k7/8; t3 state/sensitivity343/512, t8=5764801/16777216, compared with plain1/8 and1/256 respectively. Alpha2,t16 plain65536; f1 identity preserves initialstate but discards candidate influence. With alpha2,f3/4 the gated multiplier5/4 still exceeds1, proving a fixed gate does not universally prevent explosion. Negative factors alternate signed sensitivities and zero factors cut them.
+
+For tanh, each local derivative uses the actual stored-state slope1-h². Plain localfactor=alpha*slope; gate localfactor=f+(1-f)*alpha*slope of ITS OWN candidate. Chain rule multiplies these actual local Jacobians. Finite real tanh has positive slope, but alpha4,h0=10 reaches z40 and stored tanh may round1, slope0. The independent real Decimal authority must distinguish its nonzero analytic tail from this declared stored boundary.

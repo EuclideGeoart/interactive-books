@@ -1,0 +1,19 @@
+{
+  "status":"AUTHORED — UNEXECUTED",
+  "authority":"B independent linear closed powers; real Decimal exp path authority is separate from stored tanh subtraction",
+  "defaultState":{"h0":1,"alpha":0.5,"T":8,"f":0.75,"activation":0},
+  "cases":[
+    {"id":"default t8","patch":{},"plainFinal":"1/256","gateFinal":"5764801/16777216"},
+    {"id":"t1","patch":{"T":1},"plainFinal":"1/2","gateFinal":"7/8"},
+    {"id":"t3","patch":{"T":3},"plainFinal":"1/8","gateFinal":"343/512"},
+    {"id":"t16 shrinking","patch":{"T":16},"plainFinal":"1/65536","gateFinal":"33232930569601/281474976710656"},
+    {"id":"explosion","patch":{"alpha":2,"T":16},"plainFinal":"65536","gateFinal":"152587890625/4294967296"},
+    {"id":"alternation","patch":{"alpha":-0.5,"T":3},"plainFinal":"-1/8","gateFinal":"125/512"},
+    {"id":"negative gate multiplier","patch":{"alpha":-2,"f":0.25,"T":3},"plainFinal":"-8","gateFinal":"-125/64"},
+    {"id":"two nonzero paths cancel","patch":{"alpha":-3,"T":3},"plainFinal":"-27","gateFinal":"0"},
+    {"id":"zero factor","patch":{"alpha":0,"T":3},"plainFinal":"0","gateFinal":"27/64"},
+    {"id":"f0","patch":{"f":0,"T":3},"plainFinal":"1/8","gateFinal":"1/8"},
+    {"id":"f1","patch":{"f":1,"T":16},"plainFinal":"1/65536","gateFinal":"1"}
+  ],
+  "badPatches":[{"h0":10.001},{"h0":-10.001},{"alpha":4.001},{"alpha":-4.001},{"f":-0.001},{"f":1.001},{"T":0},{"T":17},{"T":1.5},{"activation":2},{"activation":0.5}]
+}

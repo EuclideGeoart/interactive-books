@@ -14,11 +14,11 @@
     {
       "partId": "p01",
       "title": "Neural Network Foundations",
-      "range": "IV-01–IV-05",
+      "range": "IV-01\u2013IV-05",
       "expectedChapters": 5,
       "sourceStatus": "SOURCE_REVIEWED",
       "oracleAndTestsAuthored": true,
-      "staticSourceReview": "SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED",
+      "staticSourceReview": "SOURCE-REVIEWED \u2014 RUNTIME VALIDATION DEFERRED",
       "runtimeValidation": "DEFERRED",
       "commit": "fecd5dad2357637f0592257f47f08750bc7903b1",
       "openIssues": [
@@ -39,11 +39,11 @@
     {
       "partId": "p02",
       "title": "Learning, Backpropagation and Optimization",
-      "range": "IV-06–IV-15",
+      "range": "IV-06\u2013IV-15",
       "expectedChapters": 10,
       "sourceStatus": "SOURCE_REVIEWED",
       "oracleAndTestsAuthored": true,
-      "staticSourceReview": "SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED",
+      "staticSourceReview": "SOURCE-REVIEWED \u2014 RUNTIME VALIDATION DEFERRED",
       "runtimeValidation": "DEFERRED",
       "commit": "d384b3f88a4d0940932869943b0daee1182c3f15",
       "openIssues": [
@@ -75,7 +75,7 @@
             "IV-06",
             "IV-07"
           ],
-          "status": "SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED",
+          "status": "SOURCE-REVIEWED \u2014 RUNTIME VALIDATION DEFERRED",
           "baseline": "fecd5dad2357637f0592257f47f08750bc7903b1",
           "implementationAgent": "01a15e25-d1b4-7be0-9601-d2589012abca",
           "assuranceAgent": "01a15e25-d0c7-7391-aa83-3d4e8dea25a9",
@@ -88,7 +88,7 @@
             "IV-09",
             "IV-10"
           ],
-          "status": "SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED",
+          "status": "SOURCE-REVIEWED \u2014 RUNTIME VALIDATION DEFERRED",
           "baseline": "70506516a5aa598042087a28caeacdff0a013f7c",
           "runtimeValidation": "DEFERRED",
           "implementationAgent": "01a15e33-49f3-7e83-8c85-83f826a035a6",
@@ -102,7 +102,7 @@
             "IV-12",
             "IV-13"
           ],
-          "status": "SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED",
+          "status": "SOURCE-REVIEWED \u2014 RUNTIME VALIDATION DEFERRED",
           "baseline": "560ac520a321c720e1c6dba986bc0f1b288ae255",
           "runtimeValidation": "DEFERRED",
           "implementationAgent": "01a15e45-a74d-78d1-9d6c-1ed20b375d74",
@@ -115,7 +115,7 @@
             "IV-14",
             "IV-15"
           ],
-          "status": "SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED",
+          "status": "SOURCE-REVIEWED \u2014 RUNTIME VALIDATION DEFERRED",
           "baseline": "dc0f7a1c3c7f624f1efea0e9757caf23537e3285",
           "runtimeValidation": "DEFERRED",
           "implementationAgent": "01a15e62-23bc-7ba0-8a49-b672ec703b4b",
@@ -127,13 +127,13 @@
     {
       "partId": "p03",
       "title": "Embeddings",
-      "range": "IV-16–IV-18",
+      "range": "IV-16\u2013IV-18",
       "expectedChapters": 3,
       "sourceStatus": "SOURCE_REVIEWED",
       "oracleAndTestsAuthored": true,
-      "staticSourceReview": "SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED",
+      "staticSourceReview": "SOURCE-REVIEWED \u2014 RUNTIME VALIDATION DEFERRED",
       "runtimeValidation": "DEFERRED",
-      "commit": null,
+      "commit": "2b562a1caab9a27d484b468b1e86700ebbceb1c4",
       "openIssues": [
         "All runtime acceptance deferred: Python/TS arithmetic, types/MDX, real pointer/capture/keyboard/announcements, accessibility, mobile layout and offline behavior remain unverified."
       ],
@@ -154,19 +154,60 @@
     {
       "partId": "p04",
       "title": "Sequence Models",
-      "range": "IV-19–IV-21",
+      "range": "IV-19\u2013IV-21",
       "expectedChapters": 3,
-      "sourceStatus": "NOT_STARTED",
-      "oracleAndTestsAuthored": false,
-      "staticSourceReview": "PENDING",
+      "sourceStatus": "SOURCE_REVIEWED",
+      "oracleAndTestsAuthored": true,
+      "staticSourceReview": "SOURCE-REVIEWED \u2014 RUNTIME VALIDATION DEFERRED",
       "runtimeValidation": "DEFERRED",
       "commit": null,
-      "openIssues": []
+      "openIssues": [
+        "All runtime acceptance deferred: Python/TS/libm parity, parsing/types/MDX, numerical oracles/V3/V5, browser interaction/accessibility/responsiveness/offline remain unverified."
+      ],
+      "contributors": [
+        "Noether (Sol High): TS kernels, labs/views, A integration/source review",
+        "Halley (Sol Extra High): independent derivations/oracles/fixtures/unit/E2E/source review",
+        "Huygens (Sol Extra High, nested author): three p04 MDX sources; global concurrency cap violation recorded",
+        "Beauvoir (Sol Extra High, nested author): four p04 Python sources; global concurrency cap violation recorded",
+        "Owner: independent derivations, V3/V5, all-source review, coordination correction and integration"
+      ],
+      "implementationAgent": "01a15ea3-89cb-7fc2-94ae-9a9dee6ce200",
+      "assuranceAgent": "01a15ea3-895e-7c42-a713-a893ee0f1ab8",
+      "baseline": "2b562a1caab9a27d484b468b1e86700ebbceb1c4",
+      "coordinationIncident": {
+        "constraint": "Maximum TWO concurrent agents globally",
+        "violation": "Noether spawned two additional xhigh authors while Noether and Halley were active; four agents ran concurrently.",
+        "additionalAgents": [
+          {
+            "id": "01a15ea4-d57e-70e1-8af8-a11a11e2ff8a",
+            "name": "Huygens",
+            "model": "gpt-6.1-sol",
+            "reasoning": "xhigh",
+            "scope": "Three p04 MDX files"
+          },
+          {
+            "id": "01a15ea4-d5c6-7431-86ed-3c66c38cef63",
+            "name": "Beauvoir",
+            "model": "gpt-6.1-sol",
+            "reasoning": "xhigh",
+            "scope": "Four code/python/p04 files"
+          }
+        ],
+        "disposition": "Noether reported closing both; owner closed Noether and descendants, and direct child checks reported not found. Human informed.",
+        "prevention": "Future author/reviewer prompts explicitly prohibit any nested spawn/resume/delegation and require a zero-nested-agent declaration.",
+        "runtimeEvidence": "Read-only audit of both complete child histories found source reads, Git status and text writes only, including two stdlib text replacements; no prohibited numerical/runtime command. All agents report no prohibited execution; owner executed none.",
+        "status": "RECORDED_AND_CLOSED"
+      },
+      "sourceReviewedChapterIds": [
+        "IV-19",
+        "IV-20",
+        "IV-21"
+      ]
     },
     {
       "partId": "p05",
       "title": "Self-Attention",
-      "range": "IV-22–IV-26",
+      "range": "IV-22\u2013IV-26",
       "expectedChapters": 5,
       "sourceStatus": "NOT_STARTED",
       "oracleAndTestsAuthored": false,
@@ -178,7 +219,7 @@
     {
       "partId": "p06",
       "title": "Multi-Head Attention",
-      "range": "IV-27–IV-29",
+      "range": "IV-27\u2013IV-29",
       "expectedChapters": 3,
       "sourceStatus": "NOT_STARTED",
       "oracleAndTestsAuthored": false,
@@ -190,7 +231,7 @@
     {
       "partId": "p07",
       "title": "Transformer Blocks",
-      "range": "IV-30–IV-33",
+      "range": "IV-30\u2013IV-33",
       "expectedChapters": 4,
       "sourceStatus": "NOT_STARTED",
       "oracleAndTestsAuthored": false,
@@ -202,7 +243,7 @@
     {
       "partId": "p08",
       "title": "Positional Information",
-      "range": "IV-34–IV-36",
+      "range": "IV-34\u2013IV-36",
       "expectedChapters": 3,
       "sourceStatus": "NOT_STARTED",
       "oracleAndTestsAuthored": false,
@@ -214,7 +255,7 @@
     {
       "partId": "p09",
       "title": "Tokenization",
-      "range": "IV-37–IV-39",
+      "range": "IV-37\u2013IV-39",
       "expectedChapters": 3,
       "sourceStatus": "NOT_STARTED",
       "oracleAndTestsAuthored": false,
@@ -226,7 +267,7 @@
     {
       "partId": "p10",
       "title": "Language Modeling",
-      "range": "IV-40–IV-43",
+      "range": "IV-40\u2013IV-43",
       "expectedChapters": 4,
       "sourceStatus": "NOT_STARTED",
       "oracleAndTestsAuthored": false,
@@ -238,7 +279,7 @@
     {
       "partId": "p11",
       "title": "Autoregressive Inference",
-      "range": "IV-44–IV-47",
+      "range": "IV-44\u2013IV-47",
       "expectedChapters": 4,
       "sourceStatus": "NOT_STARTED",
       "oracleAndTestsAuthored": false,
@@ -250,7 +291,7 @@
     {
       "partId": "p12",
       "title": "KV Cache",
-      "range": "IV-48–IV-50",
+      "range": "IV-48\u2013IV-50",
       "expectedChapters": 3,
       "sourceStatus": "NOT_STARTED",
       "oracleAndTestsAuthored": false,
@@ -262,7 +303,7 @@
     {
       "partId": "p13",
       "title": "Training Language Models",
-      "range": "IV-51–IV-54",
+      "range": "IV-51\u2013IV-54",
       "expectedChapters": 4,
       "sourceStatus": "NOT_STARTED",
       "oracleAndTestsAuthored": false,
@@ -274,7 +315,7 @@
     {
       "partId": "p14",
       "title": "Fine-Tuning and Alignment",
-      "range": "IV-55–IV-58",
+      "range": "IV-55\u2013IV-58",
       "expectedChapters": 4,
       "sourceStatus": "NOT_STARTED",
       "oracleAndTestsAuthored": false,
@@ -286,7 +327,7 @@
     {
       "partId": "p15",
       "title": "Modern LLM Architectures",
-      "range": "IV-59–IV-66",
+      "range": "IV-59\u2013IV-66",
       "expectedChapters": 8,
       "sourceStatus": "NOT_STARTED",
       "oracleAndTestsAuthored": false,
@@ -318,7 +359,10 @@
     "IV-15",
     "IV-16",
     "IV-17",
-    "IV-18"
+    "IV-18",
+    "IV-19",
+    "IV-20",
+    "IV-21"
   ],
   "heavyCampaignsExecuted": 0,
   "sourceCheckpoints": {
@@ -329,9 +373,16 @@
     "p02b": "560ac520a321c720e1c6dba986bc0f1b288ae255",
     "p02c": "dc0f7a1c3c7f624f1efea0e9757caf23537e3285",
     "p02d": "d384b3f88a4d0940932869943b0daee1182c3f15",
-    "p02": "d384b3f88a4d0940932869943b0daee1182c3f15"
+    "p02": "d384b3f88a4d0940932869943b0daee1182c3f15",
+    "p03": "2b562a1caab9a27d484b468b1e86700ebbceb1c4"
   },
-  "completedSourceParts": 3,
-  "nextPacket": "p04: IV-19–IV-21",
-  "sourceReviewedExercises": 90
+  "completedSourceParts": 4,
+  "nextPacket": "p05a: IV-22\u2013IV-24",
+  "sourceReviewedExercises": 105,
+  "coordinationPolicy": {
+    "maximumConcurrentAgents": 4,
+    "dispatchOwner": "lead only",
+    "nestedDelegation": "PROHIBITED",
+    "contextPolicy": "Prefer fresh bounded agents before context compaction; explicit handoff and closed predecessor before ownership transfer."
+  }
 }

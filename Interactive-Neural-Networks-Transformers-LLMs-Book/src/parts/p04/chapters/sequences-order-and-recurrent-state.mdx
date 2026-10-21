@@ -1,0 +1,186 @@
+---
+chapterId: IV-19
+title: "Sequences, Order and Recurrent State"
+description: "Compute each state of an ordered scalar recurrence, distinguish shared parameters from time states, and make prefixes, resets and feature axes explicit."
+prerequisites: [IV-18]
+---
+
+import IV19Lab from '../IV19Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p04/iv19.py?raw';
+import helpers from '../../../../code/python/p04/recurrent_reference.py?raw';
+
+Reading three measurements in order is different from receiving an unordered bag of measurements. A running calculation can carry information from an earlier item into the next one. A **recurrent neural network**, or RNN, does this by computing a new state from the current input and the previous state. We will use one number per input and one number per state so every operation stays visible.
+
+**Learning objective:** Define ordered samples, shared recurrent parameters and temporal state.
+
+The prerequisite is <PrerequisiteLink id="IV-18" />: repeated uses of one embedding row shared parameters while retaining distinct output positions. Here different times share the same recurrence parameters. For an optional review of matrix times column-vector notation, use <PrerequisiteLink id="II.9" />.
+
+## Move an item, then follow the calculation
+
+<IV19Lab client:load />
+
+Begin with Reset. The three source items have values `x0=1`, `x1=2` and `x2=-1`. These code names identify source items, starting at zero. They are different from the mathematical time subscript in $x_t$: time starts at one, and $x_t$ means whichever item is consumed at that time.
+
+Use the order selector, or the adjacent **Move left** and **Move right** buttons. Move the source item `x1` before `x0`. The active sequence becomes $[2,1,-1]$. Compare every state with the reset sequence $[1,2,-1]$, not just the final number. Keyboard users can make the same choices with the native selector and buttons; movement past an end is disabled.
+
+Each edit starts a fresh calculation from the displayed initial state. Trace navigation explains that calculation; it does not carry a state into a later edit. Reset restores the supplied example, including its initial state. Editing these hand-set parameters is exploration, not training: this chapter has no target, loss or automatic parameter update.
+
+## Name the three ingredients
+
+At each time $t$, combine the input $x_t$ with the previous state $h_{t-1}$:
+
+$$
+z_t=w_xx_t+w_hh_{t-1}+b,\qquad h_t=a(z_t).
+$$
+
+The **input weight** $w_x$ scales the new item. The **recurrent weight** $w_h$ scales the old state. The **bias** $b$ adds a constant offset. These three numbers are **shared parameters**: the same values are used at every active time. They do not become different weights merely because the recurrence is drawn three times.
+
+The **preactivation** $z_t$ is the sum before applying function $a$. The **hidden state** $h_t$ is its output, passed to the next time. “Hidden” names an internal quantity, not a secret or an established interpretation. $h_0$ is an explicitly supplied initial state; it is present before the first input is consumed.
+
+The activation selector offers two functions. Linear activation means $a(z)=z$, with slope $a'(z)=1$. Hyperbolic tangent, written $\tanh$, is
+
+$$
+a(z)=\tanh z=\frac{e^z-e^{-z}}{e^z+e^{-z}},\qquad
+a'(z)=1-\tanh^2z.
+$$
+
+Here $e$ is the natural exponential base, the prime denotes a derivative, and a **slope** describes how a small input change affects an output locally. Tanh compresses finite real inputs into the open interval $(-1,1)$. The displayed mathematical identity explains it; a numerical implementation need not form those exponentials directly.
+
+## Keep shape separate from time
+
+A **tensor** is an array with named axes. This example has batch size $B=1$, input feature dimension $D=1$ and hidden dimension $H=1$. A batch counts separate examples, D counts coordinates per input, and H counts coordinates per state. T counts active time steps.
+
+<div class="table-scroll" role="region" aria-label="Recurrent input, state and local-slope tensor shapes" tabindex="0">
+
+| Quantity | Shape | Axis meanings |
+| --- | --- | --- |
+| Active inputs X | `[1,T,1]` | batch, time, input feature |
+| States including the initial state | `[1,T+1,1]` | batch, state index, hidden feature |
+| Preactivations z | `[1,T,1]` | batch, time, hidden feature |
+| Activation slopes | `[1,T,1]` | batch, time, hidden feature |
+
+</div>
+
+There are T+1 states because the initial state precedes the T updates. There are only T preactivations and slopes; $h_0$ was supplied, not produced by an activation in this calculation. In X's storage, position $t-1$ corresponds to mathematical time t.
+
+This scalar recurrence is a $1\times1$ instance of the vector formula
+
+$$
+z_t=W_xu_t+W_hh_{t-1}+b,\qquad h_t=a(z_t),
+$$
+
+where $u_t:[D,1]$, $W_x:[H,D]$, $W_h:[H,H]$ and $b:[H,1]$. The vector $z_t$ and state column both have shape $[H,1]$; activation acts on each coordinate. Each product therefore produces one hidden column, and the bias is a same-shaped addition.
+
+To connect feature-last storage with those columns, take X's D-coordinate row at batch zero and position $t-1$, then transpose that row to obtain $u_t$. Transpose exchanges rows and columns without changing coordinates. Here D=H=1, so orientation changes no visible value, but the conversion still matters. This example does not define every RNN architecture. The broader idea of composing representations is developed in <PrerequisiteLink id="III-41" />; here every parameter remains hand-set.
+
+## Work through every reset state
+
+Reset uses linear activation, $w_x=w_h=1/2$, $b=0$ and $h_0=0$. First compute two products, add the bias, then apply activation:
+
+$$
+z_1=(1/2)(1)+(1/2)(0)+0=1/2+0+0=1/2,\qquad h_1=1/2.
+$$
+
+The next recurrent product uses that newly computed state:
+
+$$
+z_2=(1/2)(2)+(1/2)(1/2)+0=1+1/4+0=5/4,\qquad h_2=5/4.
+$$
+
+Finally,
+
+$$
+z_3=(1/2)(-1)+(1/2)(5/4)+0=-1/2+5/8+0=1/8,\qquad h_3=1/8.
+$$
+
+Thus the stored state sequence includes $[0,1/2,5/4,1/8]$. Each activation slope is one. The negative final input reduces the state, but does not erase the positive recurrent contribution $5/8$. The final state is neither the final input nor the sum of all inputs.
+
+A trace step should be read as an arithmetic record: current input, old state, both weighted products, bias, their sum, activation and slope. A small final output can conceal larger intermediate states. Inspecting the complete sequence avoids attributing that small result to a computation that never occurred.
+
+## Why changing order changes the result
+
+Keep all parameters fixed, but use source order `[x1,x0,x2]`. The calculation is now
+
+$$
+h_1=(1/2)(2)+(1/2)(0)+0=1,
+$$
+
+$$
+h_2=(1/2)(1)+(1/2)(1)+0=1,
+$$
+
+$$
+h_3=(1/2)(-1)+(1/2)(1)+0=0.
+$$
+
+The inputs contain exactly the same values and have the same last item. Nevertheless the final state changed from $1/8$ to zero. Earlier items reached the final state through different numbers of recurrent multiplications.
+
+Expanding three linear steps explains why:
+
+$$
+h_3=w_xx_3+w_hw_xx_2+w_h^2w_xx_1
++b(1+w_h+w_h^2)+w_h^3h_0.
+$$
+
+A power such as $w_h^2$ means two multiplications by $w_h$. The first input crosses two recurrent links; the last crosses none. These unequal coefficients make this recurrence sensitive to order. They do not guarantee that every reordering produces a different value: equal inputs or special parameters can make outputs coincide.
+
+The selector encodes the six permutations of **source positions** in a fixed order:
+
+<div class="table-scroll" role="region" aria-label="Order codes and corresponding source-item permutations" tabindex="0">
+
+| Order code | Source positions | Reset values in that order |
+| --- | --- | --- |
+| 0 | `[0,1,2]` | `[1,2,-1]` |
+| 1 | `[0,2,1]` | `[1,-1,2]` |
+| 2 | `[1,0,2]` | `[2,1,-1]` |
+| 3 | `[1,2,0]` | `[2,-1,1]` |
+| 4 | `[2,0,1]` | `[-1,1,2]` |
+| 5 | `[2,1,0]` | `[-1,2,1]` |
+
+</div>
+
+Two equal-valued items still have different identities. Buttons swap adjacent source positions; the resulting permutation determines the order code. They do not invent intermediate numerical states while an item moves.
+
+## A shorter prefix is not zero padding
+
+T selects the leading T items **after** the full three-item permutation. At order zero and T=2, the active inputs are $[1,2]$ and the states are $[0,1/2,5/4]$. The remaining source item is inactive. There is no third update or fabricated third output.
+
+Replacing an inactive item with zero would be a different operation: even with zero input, $w_hh_{t-1}+b$ can change the state. **Padding** means adding positions to a representation, often with an accompanying rule for ignoring them. This example uses an active prefix and skips inactive positions; it does not implement a padded batch.
+
+The initial state also has real mathematical influence. For linear activation at T=3, changing only $h_0$ by an amount $\delta$ changes $h_3$ by $w_h^3\delta$. The symbol $\delta$ names that initial change. This is a dependency within a single calculation, distinct from accidentally remembering a previous interface gesture.
+
+Set $w_h=0$ for a useful limit. Then $h_t=a(w_xx_t+b)$ has no dependence on the preceding state. Swapping earlier items while keeping the last active item fixed leaves the last output unchanged. Changing which item is last can still change it. Removing recurrent memory does not make selection of the last item irrelevant.
+
+## Valid inputs and finite arithmetic
+
+Exactly ten fields define the state: `x0,x1,x2,wx,wh,b,h0,T,activation,order`. Source values are finite numbers in $[-4,4]$; the four fields `wx,wh,b,h0` are in $[-2,2]$. T is integer 1 through 3, activation is integer 0 for linear or 1 for tanh, and order is integer 0 through 5.
+
+All source fields are checked even when inactive. Missing, extra, nonnumeric or out-of-range entries are invalid; silently clipping or rounding would replace the requested problem. Intermediate values must also remain finite. Tensor coordinates use binary64, the finite-precision format commonly called double precision.
+
+For tanh the recorded slope is computed from the stored state as $1-h_t^2$. A stored tanh value can round to exactly 1 or −1, making that slope zero, although the real derivative at every finite preactivation is positive. Distinguish this stored numerical boundary from a proof that the real function stops changing.
+
+## Five exercises to use with the lab
+
+1. **Shared parameters.** What is shared across recurrent time steps? The same `wx,wh,b` parameters. Each time has its own state; $h_0$ is the explicit starting value for each fresh calculation.
+2. **First-state arithmetic.** Reset. What is $h_1$ for source `x0=1`, $w_x=w_h=1/2$, $b=0$ and $h_0=0$? Linear activation gives $(1/2)(1)+(1/2)(0)+0=1/2$. The recurrent product uses $h_0$, not the next item; tanh would apply tanh to this sum.
+3. **Current final state.** Read the actual forward table. What is the final state for the current controls? Follow every current previous-state product and take the last active state. Reset gives $1/8$; after an edit, use that calculation's actual result rather than reusing the reset answer.
+4. **Move an item.** Reset, then move `x1` left so the order is `[x1,x0,x2]`. What is the final linear state? Zero, through states $1,1,0$. Reusing the reset intermediate $5/4$ would mix two calculations.
+5. **Zero-memory limit.** Set `wh=0`. Which statement is correct for a fixed last active item? The last state is independent of earlier items, but changing the last item can still change it: $h_t=a(w_xx_t+b)$. Inactive positions are skipped, and zero recurrent weight does not force every output to zero.
+
+## Read the canonical program
+
+The chapter program and shared recurrent helper are included directly from their actual Python files. Read the validation, explicit recurrence and recorded operands together; the helper is part of the implementation, not an omitted numerical black box.
+
+<PythonSource source={python} />
+
+<PythonSource source={helpers} />
+
+For later authorized execution, keep the files together. The CLI accepts defaults with no state argument, a complete replacement JSON object, or `-` to read that object from standard input. No Python, test or browser execution is claimed during the resource hold.
+
+## Recap and bridge
+
+An ordered sample supplies inputs in a declared sequence. Shared weights are reused while time states remain distinct. A prefix skips inactive positions, and each calculation starts from its explicit $h_0$. Shapes account for that initial state separately from active inputs.
+
+Next, <PrerequisiteLink id="IV-20" /> attaches one final-state loss and follows its derivatives backward through every use of these shared parameters.
