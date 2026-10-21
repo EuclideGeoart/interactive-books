@@ -1,0 +1,181 @@
+---
+chapterId: IV-45
+title: "From Logits to the Next Token"
+description: "Compute stable probabilities directly from editable logits, select the greatest computed score, and explain compact-index ties, active vocabulary, rounding and nonfinite inputs."
+prerequisites: [IV-44, VII.6]
+---
+
+import IV45Lab from '../IV45Lab';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import PythonSource from '../../../ui/PythonSource.astro';
+import wrapperSource from '../../../../code/python/p11/iv45.py?raw';
+import choiceSource from '../../../../code/python/p11/choice_reference.py?raw';
+
+A model has produced several scores for what could come next. A larger score expresses a stronger preference, but a score is not yet a probability, and a probability is not yet a decision. We will compute the distribution from the scores, then apply one explicit rule to choose a token.
+
+**Learning objective:** Calculate greedy selection and deterministic tie resolution.
+
+<IV45Lab client:load />
+
+At reset, V=3 and the active logits are `(1,0,0)` for a, b and EOS. Let e=exp(1), the exponential of1. Their probabilities are `(e,1,1)/(e+2)`, and the selected ID is97. Edit a score and follow its actual shift, exponential term and normalized probability before checking the winner. These controls are direct scores: this lesson does not run a neural block to produce them.
+
+Use **Active compact class to inspect** to inspect one saved class while keeping the complete distribution visible. This selector preserves graded answers and stays within the actual active shape. **Calculation step** selects a saved trace operation independently of the class inspector. Raw score or V edits, **Reset example** and trace navigation clear grades so feedback belongs to the current calculation. The live arithmetic question follows the actual winning class, not whichever class you choose to inspect.
+
+Review <PrerequisiteLink id="IV-44" /> for where a prefix's final scores come from, and Book II's <PrerequisiteLink id="VII.6" /> for logits and softmax. Book III's <PrerequisiteLink id="III-16" /> connects the same normalization to multiclass classification. No target, training step, seed or random sample is involved here.
+
+## Name each class before touching its score
+
+A **logit** is a finite real score before normalization. A **class** is one possible output item; a **token ID** is its public integer name. The **vocabulary** is the ordered set of active classes. A **compact index** addresses an entry of the small array, independently of the public ID's magnitude.
+
+<div class="table-scroll" role="region" aria-label="Compact prediction class to public token ID and active vocabulary mapping" tabindex="0">
+
+| Compact class c | Public ID | Piece | Active when |
+| --- | --- | --- | --- |
+| 0 | 97 | a | every supported V |
+| 1 | 98 | b | every supported V |
+| 2 | 512 | EOS, end of sequence | every supported V |
+| 3 | 256 | ab | V=4 or5 |
+| 4 | 257 | abab | V=5 |
+
+</div>
+
+Choose integer V=3,4,5; the active map is the first V entries of this table in this order. It is never sorted numerically by public ID. A tensor is an array with named dimensions; here active logits z and probabilities P have shape `[V]`, axis Class. The full raw score storage has shape `[5]`, axis ModelRow. All five fields `z0,z1,z2,z3,z4` remain stored and validated even when only three participate. An inactive probability is absent, not a zero-probability member of the distribution.
+
+For example, `z2` is EOS's score because compact class2 maps to public ID512. It is not the score of token ID2. The control V changes which entries actually enter the denominator. Increasing V can change every old probability without changing any old score: a newly active class contributes its own positive term.
+
+## Derive the stable distribution
+
+For a class c, mathematical softmax is
+
+$$
+P_c=\frac{\exp(z_c)}{\sum_{j=0}^{V-1}\exp(z_j)}.
+$$
+
+The index j visits every active class in order; exp(x) means the exponential $e^x$. The denominator normalizes relative positive weights to sum to1. Adding logits or dividing each score by their sum would not work: logits may be zero or negative, and their sum need not be a positive normalizer.
+
+Direct exponentiation can create unnecessarily large numbers. Let m be the maximum active logit, d the shifted logits, w the exponential terms and S their sequential sum:
+
+$$
+m=\max_{0\le c<V}z_c,\qquad d_c=z_c-m,\qquad w_c=\exp(d_c),
+$$
+
+$$
+S_0=0,\quad S_{c+1}=S_c+w_c,\quad S=S_V,\quad P_c=w_c/S.
+$$
+
+Here Sc denotes a running denominator before adding class c; it is not a separate probability. The implementation records every running value, then divides each term by the final S. In exact real arithmetic d is nonpositive, every w lies in (0,1], and at least one term is exp(0)=1. Thus 1≤S≤V, so division is well-defined. Finite intermediate checks still matter in software; mathematical formulas do not validate hostile inputs.
+
+Why does subtracting m preserve the distribution? Factor exp(zc)=exp(m)exp(zc−m) in each numerator and in every denominator term. The common factor exp(m) cancels. This changes the numerical route without changing the real probability. The **natural logarithm**, ln, reverses exp. The saved **log-sum-exp**, abbreviated LSE, is
+
+$$
+\log S=\ln S,\qquad \mathrm{LSE}=m+\ln S
+=\ln\!\left(\sum_{c=0}^{V-1}\exp(z_c)\right).
+$$
+
+LSE is a useful normalization quantity, not a selected token or a loss. No observed target has been supplied to define a target loss. The trace distinguishes the maximum, each shift, each term, every running sum, logS, LSE, every P and the final selection operands.
+
+## Work the entire default in compact order
+
+For V=3 with z=(1,0,0), m=1. The shifts are `(1−1,0−1,0−1)=(0,−1,−1)` and the terms are `(1,1/e,1/e)`. Addition starts at0:
+
+<div class="table-scroll" role="region" aria-label="All default direct logits shifts exponential terms and running denominator sums" tabindex="0">
+
+| Compact class | Public ID | Logit | Shift | Exponential term | Denominator after adding this term |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 97 | 1 | 0 | 1 | 0+1=1 |
+| 1 | 98 | 0 | −1 | 1/e | 1+1/e |
+| 2 | 512 | 0 | −1 | 1/e | (1+1/e)+1/e=1+2/e |
+
+</div>
+
+Let Z=e+2. The final shifted denominator is S=1+2/e=Z/e. Dividing each saved term gives
+
+$$
+P_0=1/S=e/Z,\qquad P_1=(1/e)/S=1/Z,\qquad P_2=(1/e)/S=1/Z.
+$$
+
+The maximum is uniquely at compact class0. Its public ID is97 and its stored selection probability is P0=e/Z. Also logS=ln(1+2/e), so LSE=1+ln(1+2/e)=ln(e+2). The first four summaries are `nextID`, `nextProbability`, `classCount`, `logsumexp`, with exact real default expressions `97`, `e/Z`, `3`, `ln Z`.
+
+These expressions are hand derivations. Stored arrays use binary64 arithmetic and library exp/ln, whose values are approximations. A printed decimal is another rounding layer. The model never uses a shortened printed probability as a later operand.
+
+## Greedy means greatest computed input logit
+
+An **argmax** is an index achieving the greatest value. **Greedy selection** chooses that greatest-scoring class now, without considering a sequence of future decisions. It does not guarantee that a whole continuation will have the largest possible probability, and it does not draw a random item from P.
+
+This lesson starts the winner at compact index0, visits later classes in ascending compact order and replaces the winner only for a **strictly greater computed logit**. Equal logits therefore keep the lowest compact index. Finally the winner is mapped to its public ID and its already calculated probability is saved. Choosing a class does not change that probability to1 or erase the other probabilities.
+
+In exact real arithmetic exp is strictly increasing, so the greatest logit has the greatest softmax probability. In floating-point arithmetic two different logits can yield identical stored probabilities. This is why the implementation compares the actual input logits, not rounded display values and not an argmax reconstructed from P.
+
+For a sharp counterexample, consider active scores `(0, Number.MIN_VALUE, 0)`, V=3. `Number.MIN_VALUE` names the smallest positive binary64 number. Class1's score is strictly larger than the other two. The shifted exponentials can all round to1 and the stored probabilities can all equal the same binary64 approximation to1/3. The correct winner under the declared rule is still b/98. A visible probability tie cannot override a strict score inequality. This case explains the contract; it is not a claim that a browser run was performed.
+
+## Transfer the rule to five classes and a public-ID trap
+
+Set V=5 and all five scores to0. Maximum0 gives shifts0, five terms1 and running sums1,2,3,4,5. Each P=1/5, logS=ln5 and LSE=ln5. Compact index0 wins the exact tie, so nextID=97 with probability1/5. Equal scores require no random seed because the selection rule is deterministic.
+
+Now keep V=5, set `z2=z3=1` and the other three scores0. The maximum1 occurs at EOS/class2 and ab/class3. With q=exp(−1), terms are `(q,q,1,1,q)` and the ordered denominator is `((((0+q)+q)+1)+1)+q`. In exact real arithmetic put Z=2e+3; then
+
+$$
+P=(1,1,e,e,1)/Z,\qquad \mathrm{LSE}=\ln Z.
+$$
+
+Class2 is encountered before class3 and equal score1 does not replace it. The selected token is **EOS/512**, even though ab's public ID256 is numerically smaller. “Lowest compact index” and “lowest public ID” are different policies for this map. The later top-k/top-p filtering lesson uses its separately declared score-descending, public-ID-ascending sorting rule. Do not import that future sorting rule into this greedy argmax.
+
+EOS here is an output class and can win normally. This chapter records the choice. A generation loop must separately decide whether to stop and whether to feed a chosen token back to a model. IV-44's terminal EOS policy is such a wrapper decision; direct probability normalization alone neither appends an input nor executes a decode call.
+
+## Change an active set, not an invisible score
+
+Reset and keep raw scores `(1,0,0,0,0)`. At V=3, P=(e,1,1)/(e+2). Raise V to4: a fourth actual term exp(−1) enters, giving probabilities `(e,1,1,1)/(e+3)`. At V=5 they are `(e,1,1,1,1)/(e+4)`. The winner remains a, but its probability falls because the denominator includes more competing items. Stored raw zeros for inactive fields were never probabilities padded onto the shorter row.
+
+For an inactive-field experiment, keep V=3 and change valid z4 to40. Full raw storage changes, but active logits, active probabilities and selection do not depend on z4. Then change V to5: that same z4 becomes active and wins. Every raw z field still validates at V=3; an inactive nonfinite value is not an acceptable state. Compare the dependent outputs rather than claiming the entire record remains identical after a raw edit.
+
+## Tiny probabilities and translation need careful language
+
+At V=3 set logits `(−40,40,−40)`. The maximum40 gives shifts `(−80,0,−80)`. Let q=exp(−80)>0. The ordered denominator is `((0+q)+1)+q`; all probabilities are `(q,1,q)/S`. A narrow table may print the first and last values as0. They remain positive stored values in this bounded example and are not clipped to0. Likewise the large stored probability may round to1 while tiny other entries remain positive. Exact-real identities and rounded sums are different statements.
+
+If the same finite constant k is added to every active logit, exact-real softmax stays unchanged: both numerator and denominator gain exp(k). LSE increases by k, and greedy order stays unchanged in real arithmetic. Try translating the reset active scores `(1,0,0)` to `(3,2,2)`, all within the permitted bounds. Both have shifted row `(0,−1,−1)`. Arbitrary floating-point additions can round unequal values together or change low bits, so translation is not a promise of universal bitwise equality. Do not feed display-rounded scores or probabilities back as if they were original inputs.
+
+## Validity and the limits of this decision
+
+Raw V must be an actual finite integer3..5. All five z values must be actual finite numbers in [−40,40], checked in raw order even when inactive. Booleans, numeric strings, NaN and infinities are not numbers to coerce or repair. Nonnumeric/nonfinite values produce NONFINITE; finite out-of-domain values produce INVALID_INPUT. The state must have exactly its own declared data fields, without extra fields, symbols, missing entries or getters. An invalid draft must not leave an old successful result presented as its answer.
+
+The direct chapter bounds make shifted differences at worst−80 and keep these exponential terms representable without clipping. The reusable numerical distribution helper also accepts finite derived logits for later lessons; it must not silently apply this raw control's [−40,40] restriction to a later temperature-scaled calculation. Intermediate nonfinite arithmetic remains an error, not an excuse to manufacture a uniform distribution.
+
+A derivative is a rate of change with respect to a continuous input. Softmax probabilities vary smoothly with finite logits. For fixed V, their familiar real derivative is ∂Pi/∂zj=Pi(I(i=j)−Pj), where I is1 when i=j and0 otherwise. Argmax changes abruptly when a winner changes; the discrete token ID, tie rule and class-count control are not differentiable outputs of this lesson. No derivative or finite-difference validation is claimed by displaying the probabilities.
+
+The hand cases above provide mathematical expectations for later independent checks. Structural checks, independent Decimal expectations, smooth-probability finite differences, Python/TypeScript parity and browser interaction checks remain unrun under the resource hold. Reading a formula or a test declaration is not executing it.
+
+## Read the maintained direct Python source
+
+These two disclosures show the entire actual local Python dependency closure for this chapter. They need NumPy and the standard library. No neural or tokenizer file is imported merely to obtain the literal five-ID map; the direct scores above are the actual numerical inputs.
+
+**1. Chapter wrapper — `code/python/p11/iv45.py`.** `derive_iv45` projects the direct calculation into the chapter's detached record and supports defaults, a complete replacement JSON state, or `-` for JSON on standard input. Keep it beside its helper so the file-relative loader can find the maintained calculation.
+
+<PythonSource source={wrapperSource} />
+
+**2. Direct distribution — `code/python/p11/choice_reference.py`.** `choice_state` checks V and every raw score before selecting the active prefix. `compute_choice` forms real float64 score arrays and int32 class IDs. `direct_distribution` checks dense inputs, stores the maximum and each shifted exponential, accumulates the denominator left to right, saves logS/LSE and every normalized P, then chooses from the original computed logits using strict greater-than. `ChoiceTrace` saves detached operand/result dictionaries; formatting a table is not part of this calculation.
+
+<PythonSource source={choiceSource} />
+
+Follow `max` to each `shifted` and `term`, then each `running` sum to `denominator`, and each division to `probabilities`. Follow `nextRow` separately from the original logits to `nextID` and `nextProbability`. This separation is what preserves the correct MIN_VALUE winner even if all stored probabilities coincide. The helper has no raw-control clipping for derived logits; explicit finite-intermediate checks still protect later reuse.
+
+The wrapper resolves its adjacent helper through `__file__`. Declared wrapper/helper `source_self_check` routines are explicit and deferred; importing a file or asking for a normal result must not run other checks implicitly. No check, CLI invocation or NumPy/TypeScript parity run has been executed under the resource hold. These panels expose the source to inspect and later run, not a claimed output transcript.
+
+## Explain the five actual graded checks
+
+The lab's questions follow this order. Live prompts use current saved inputs and results, not rounded display values or the independent class inspector. Selecting an option reveals corrective feedback; an edit or trace selection clears the previous grades.
+
+1. **Which statement distinguishes a logit, a softmax probability and greedy selection?** A logit is the input score; stable softmax normalizes all active scores; greedy chooses the highest computed input logit. None of those steps trains a model, samples randomly or uses printed digits as numerical input. The selected stored probability stays its actual value rather than being changed to1.
+2. **Which shapes describe V active classes selected from five validated raw logits?** `RawZ` has shape `[5]`; `ClassIDs`, `Z` and `P` each have shape `[V]`. Use the current V in the prompt, not an assumed reset3. EOS's public ID512 does not require513 array entries. Inactive raw slots validate and remain visible metadata; they receive no made-up zero probabilities.
+3. **Which denominator and probability mechanism match the saved winning-class exponentiation?** Read its actual logit, maximum, shifted value and term. `choice_normalize` saves every sequential running sum, final S and logS; the selected probability is the saved winning term divided by S, and LSE=max+logS. At reset the winning shift is0, term1 and S=1+2/e, giving P=e/(e+2). After an edit, use the newly saved values. Other active classes still contribute to S even though they did not win. No epsilon, raw-logit division or display rounding replaces that calculation.
+4. **Which greedy decision and tie rule match the current active logits?** Read the current `Z` array and saved compact row/public ID. A unique highest computed score wins even when stored probabilities look tied. If several computed scores equal the maximum, the strict-greater scan keeps the lowest compact index. The live prompt explicitly distinguishes these cases. The V5 EOS/ab example selects compact2/public512 before compact3/public256; sorting by public ID or printed probabilities would answer a different question.
+5. **At V3 with `(0, Number.MIN_VALUE, 0)`, which ID wins if stored probabilities all round to thirds?** b/98 wins because its actual positive binary64 input score exceeds the two exact zeros. Equal stored P does not create an input-logit tie. The implementation must not replace the subnormal by0, choose compact0 from rounded probabilities or interpret a tiny positive score as EOS. This transfer tests the numerical decision rule, not memorization of the reset winner.
+
+## Recap and bridge
+
+- Active class order maps compact array entries to public token IDs; inactive scores remain validated raw storage.
+- Max subtraction, exponentiation, an ordered sum and division produce the full saved distribution.
+- Greedy selection compares computed logits and keeps the lowest compact index on exact ties.
+- A probability display tie does not necessarily mean equal logits; a selected probability is not certainty.
+- Normalization, token choice and a generation loop's EOS policy are separate operations.
+
+Next, IV-46 changes a distribution with temperature and candidate filtering, then samples using an explicit recorded random stream. That adds a different decision rule to the normalization mechanism established here.

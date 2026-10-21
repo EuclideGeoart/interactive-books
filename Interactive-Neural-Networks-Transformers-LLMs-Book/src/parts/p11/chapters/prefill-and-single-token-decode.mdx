@@ -1,0 +1,287 @@
+---
+chapterId: IV-44
+title: "Prefill and Single-Token Decode"
+description: "Separate prompt prefill from one externally supplied next ID, derive the new causal row, and inspect uncached work, absolute positions, exact token boundaries and EOS stopping."
+prerequisites: [IV-43]
+---
+
+import IV44Lab from '../IV44Lab';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import PythonSource from '../../../ui/PythonSource.astro';
+import wrapperSource from '../../../../code/python/p11/iv44.py?raw';
+import inferenceSource from '../../../../code/python/p11/inference_reference.py?raw';
+import tinySource from '../../../../code/python/p10/tiny_reference.py?raw';
+import iv39Source from '../../../../code/python/p09/iv39.py?raw';
+import bpeSource from '../../../../code/python/p09/bpe_reference.py?raw';
+import tokenSource from '../../../../code/python/p09/token_reference.py?raw';
+import headSource from '../../../../code/python/p06/head_reference.py?raw';
+import componentSource from '../../../../code/python/p07/component_reference.py?raw';
+import ffnSource from '../../../../code/python/p07/ffn_reference.py?raw';
+
+You have already supplied `ab`. Now one more token arrives. Which positions must the model calculate, and which token is actually new? We will keep those two questions separate: this small reference processes the prompt, then recomputes the extended prefix after one selected ID is appended.
+
+**Learning objective:** Distinguish processing a prompt from subsequent decoding calls.
+
+<IV44Lab client:load />
+
+Begin at reset: text `ab`, zero merges, and externally supplied `nextID=97`, the token a. The first four summaries are `promptTokens=2`, `newTokensConsumed=1`, `prefillWorkTokens=2`, `decodeWorkTokens=3`. Read them as two prompt tokens, one novel input, two rows calculated initially and three rows calculated afterward. Three decode work rows do not mean three newly generated tokens.
+
+Use **Actual model call to inspect** to switch between the saved Prefill and executed Decode call, then **Observed position / attention query**, **Attention key position**, and **Active compact readout class** to follow one indexed calculation. EOS removes the Decode choice because that call does not exist. These inspection selectors preserve graded answers and clamp their displayed indices to actual shapes. Input edits, **Reset example** and **Calculation step** trace navigation clear grades; a trace step and the independent inspection choices can point to different saved evidence. Parameter groups reveal the actual embedding, readout and bias controls; the final next-ID control is explicitly external.
+
+Review <PrerequisiteLink id="IV-43" /> for this same tiny decoder. Book II's <PrerequisiteLink id="II.9" /> and <PrerequisiteLink id="II.10" /> explain the matrix products; Book III's <PrerequisiteLink id="III-16" /> reviews class probabilities. The forward examples in <PrerequisiteLink id="III-40" /> and <PrerequisiteLink id="III-41" /> are useful preparation for composing operations. Here, too, the weights are disclosed, hand-set and untrained. No loss, target, gradient or parameter update is needed to perform inference.
+
+## Two calls, one new ID, no cache
+
+**Inference** evaluates a model with fixed parameters. **Prefill** processes the already supplied prompt. A subsequent **decode call** evaluates the prefix after a new token is supplied. A token is a piece named by an integer ID; the integer's magnitude is not a feature value. This walkthrough supplies the appended ID explicitly. It does not claim that the model predicted that choice, even when the choice happens to agree with a model prediction.
+
+A **key/value cache**, or KV cache, would retain earlier attention keys and values for reuse. This chapter implements no such reuse: `cacheUsed=0` and `cacheEntries=0`. Both calls use the same ordinary forward kernel. For N prompt IDs, prefill computes N rows. For a non-EOS appended ID, the second call computes N+1 rows from the full extended prefix. Only the last ID is novel. Part XII will introduce actual caching; an unchanged earlier result here is evidence of causality, not evidence of a cache.
+
+At reset the tokenizer produces `[97,98]`. Prefill uses positions `[0,1]`. Appending ID97 preserves those IDs and gives `[97,98,97]`; decode uses positions `[0,1,2]`. The new token's absolute position is N=2. Calling it the first token of a new API request does not make its position zero.
+
+<div class="table-scroll" role="region" aria-label="Default prefill and uncached decode token counts and absolute positions" tabindex="0">
+
+| Phase | Actual input IDs | Absolute positions | Novel inputs consumed after prefill | Rows calculated in this call |
+| --- | --- | --- | --- | --- |
+| Prefill | `[97,98]` | `[0,1]` | not a subsequent call | 2 |
+| Non-EOS decode | `[97,98,97]` | `[0,1,2]` | 1 | 3 |
+
+</div>
+
+There are 2²=4 prefill score cells and 3²=9 decode score cells, including recorded forbidden comparisons. A causal mask allows key j only when j≤i for query i. Forbidden attention probabilities are exactly zero by construction; forbidden raw scores can still be recorded. Work counts describe this implementation's explicit arrays, not a production latency or memory benchmark.
+
+## Follow the actual pieces and shapes
+
+The tokenizer learns byte-pair encoding (**BPE**) rules from the fixed corpus `abab`, then applies them to the prompt with EOS insertion off. The compact neural map is fixed:
+
+<div class="table-scroll" role="region" aria-label="Five-row tiny model compact IDs pieces and default embeddings" tabindex="0">
+
+| Compact row/class | Public ID | Piece | Reset embedding |
+| --- | --- | --- | --- |
+| 0 | 97 | a | (1,0) |
+| 1 | 98 | b | (0,1) |
+| 2 | 512 | EOS | (0,0) |
+| 3 | 256 | ab | (1/2,1/2) |
+| 4 | 257 | abab | (1,1) |
+
+</div>
+
+With k merges, k=0,1,2, the active class count is V=3+k: take the first V rows of this map. ID512 addresses compact row2; it does not allocate 513 rows. ID256 requires at least one merge and ID257 requires two. An inactive next ID is invalid even if its characters look familiar.
+
+A **tensor** is an array with named dimensions; its shape lists their lengths. For either forward call let T be its actual input count: N for prefill and N+1 for a non-EOS decode. Batch B=1, feature width D=2, head count H=1, query/key width Dk=2 and value width Dv=2 are fixed.
+
+A query Q is the current position's comparison vector; a key K is a candidate position's comparison vector; a value supplies the features mixed by the resulting weights. One attention head performs one such comparison-and-mixture calculation. Here there is only one head. A logit is a real output-class score before probability normalization; the class probability P is the normalized weight of that possible next token.
+
+<div class="table-scroll" role="region" aria-label="Named tensor axes and shapes in each prefill or decode forward call" tabindex="0">
+
+| Quantity | Shape; axes | Meaning |
+| --- | --- | --- |
+| E | `[5,2]`; ModelRow, D | All stored embeddings, including inactive rows |
+| Input IDs and gathered rows | `[T]`; Position | Public names and corresponding compact addresses |
+| X, LN1, R1, LN2, F, Y | `[1,T,2]`; B, T, D | Gathered and transformed token features |
+| Q, K, value heads | `[1,1,T,2]`; B, H, T, Dk or Dv | Comparison and mixing features |
+| Attention scores, mask, weights | `[1,1,T,T]`; B, H, Query, Key | Every query/key comparison and permission |
+| FFN hidden features | `[1,T,3]`; B, T, HiddenFeature | Three computed hidden coordinates |
+| U; Bias | `[2,5]`; `[5]`; D, ModelRow and ModelRow | Full readout parameter storage |
+| Logits and class probabilities P | `[T,V]`; Position, Class | Only active prediction classes |
+
+</div>
+
+An **embedding** gathers a feature row from E. A **readout** multiplies final features by active columns of U and adds the corresponding biases. Feature-last rows `[T,2]` times weights `[2,V]` produce `[T,V]`; the matching feature dimension is summed. This is the row form of the earlier books' matrix-times-column notation. IDs and positions are integers, the mask is boolean, and neural arithmetic is float64, also called binary64. Formatted decimals do not feed back into the computation.
+
+The editable state has text, `merges`, ten E entries, ten U entries, five biases and finally `nextID`. For example, `e30` means embedding row3/feature0; `u12` means feature1/class2; `b2` is class2's bias. E/U entries lie in [−2,2], biases in [−4,4]. All raw parameters validate even when their rows are unused. The fixed Q/K/value and output projections are identity matrices of shape `[2,2]`. Both layer normalizations use gamma=(1,1), beta=(0,0) and epsilon1 inside the square root.
+
+Gamma is the per-feature scale and beta the per-feature offset: multiply each normalized coordinate by its gamma entry, then add beta. Their fixed values 1 and 0 leave that coordinate unchanged. In the formulas below, exp(x) means the exponential e to the power x; square roots, sine and cosine use their usual real functions before the separate floating-point evaluation.
+
+## Reconstruct the prefill rows before deriving the new one
+
+The following are exact real expressions, not reported machine outputs. A **layer normalization** centers the two features of each token, divides their squared deviations' sum by2 to obtain population variance, adds epsilon1, and divides by its square root. For a row x=(x0,x1),
+
+$$
+\mu=(x_0+x_1)/2,\quad v=((x_0-\mu)^2+(x_1-\mu)^2)/2,\quad
+\mathrm{LN}(x)_d=(x_d-\mu)/\sqrt{v+1}.
+$$
+
+Here μ is the feature mean, v the variance and d is feature0 or1. The reset embeddings (1,0) and (0,1) have mean1/2, centered squares1/4 and1/4, variance1/4 and denominator√5/2. Define α=1/√5. Their normalized rows are `(α,−α)` and `(−α,α)`. Identity projections preserve those coordinates for queries Q, keys K and values.
+
+**RoPE**, rotary positional encoding, rotates Q and K at absolute position t through angle t radians. Values are not rotated. For any pair (v0,v1),
+
+$$
+R_t(v_0,v_1)=(v_0\cos t-v_1\sin t,\ v_0\sin t+v_1\cos t).
+$$
+
+Define c1=cos1, s1=sin1 and g=2α²/√2. Position0's rotated query/key is `(α,−α)`; position1's is `(−α(c1+s1),α(c1−s1))`. A score is their two-product dot sum divided by√2. The prefill score matrix is `(g,−g c1;−g c1,g)`, with its row0/key1 cell forbidden.
+
+Row0 has allowed exponential term1 and forbidden term0, so its attention weights are `(1,0)` and its mixed value is `(α,−α)`. For row1 subtract maximum g: terms are `(exp(−g(c1+1)),1)`. Put r=exp(g(1+c1)) and δ=(r−1)/(r+1). Dividing by the ordered sum gives weights `(1/(1+r),r/(1+r))`; mixing the unrotated values gives `(−αδ,αδ)`. The identity attention output projection retains these values.
+
+A **residual** adds the original input back to its transformed branch. The first residual rows are `(1+α,−α)` and `(−αδ,1+αδ)`. Let Δ0=1/2+α, Δ1=1/2+αδ and ρi=Δi/√(Δi²+1) for i=0,1. Centering each residual row gives second normalized rows `(ρ0,−ρ0)` and `(−ρ1,ρ1)`.
+
+The fixed **feed-forward network (FFN)** maps `(n0,n1)` to hidden preactivations `(n0,n1,0)`, applies ReLU, then reads back its first two coordinates. **ReLU** retains positive values and replaces negative values by0. In matrix form W1 has rows `(1,0,0),(0,1,0)` and W2 has rows `(1,0),(0,1),(0,0)`; both bias vectors are zero. Their shapes `[2,3]` and `[3,2]` make the third hidden coordinate a real computed zero. Each output includes all three products. The FFN outputs are `(ρ0,0)` and `(0,ρ1)`. Adding the second residual produces
+
+$$
+Y_0=(1+\alpha+\rho_0,-\alpha),\qquad
+Y_1=(-\alpha\delta,1+\alpha\delta+\rho_1).
+$$
+
+Reset U has rows `(1,0,0,0,0)` and `(0,1,0,0,0)` and Bias is zero. Each active logit first computes Y0·U0c, then Y1·U1c, adds those products, then adds bias c. Thus define A0=1+α+ρ0, B1=−αδ and A1=1+αδ+ρ1. Prefill logits are `(A0,−α,0)` and `(B1,A1,0)`.
+
+Their complete stable probability rows are
+
+$$
+S_0=((0+1)+\exp(-\alpha-A_0))+\exp(-A_0),\quad
+P_0=(1,\exp(-\alpha-A_0),\exp(-A_0))/S_0,
+$$
+
+$$
+S_1=((0+\exp(B_1-A_1))+1)+\exp(-A_1),\quad
+P_1=(\exp(B_1-A_1),1,\exp(-A_1))/S_1.
+$$
+
+Division of a tuple means dividing every coordinate by that row's denominator. The last prefill winner is b/98 because A1 is positive and B1 negative. This is the same real row1 as IV-43's forward calculation, without its subsequent target, loss or gradient calculations. Reset's externally appended a is deliberately different from that winner.
+
+## Derive every operation for appended a at position 2
+
+Gathering ID97 again supplies X2=(1,0). Its mean1/2, centered features `(1/2,−1/2)`, variance1/4 and denominator√5/2 give LN1 row2=`(α,−α)`. Identity Q/K/value projections compute α·1+(−α)·0=α and α·0+(−α)·1=−α. Put c2=cos2 and s2=sin2. Rotating the new query and key gives
+
+$$
+q'_2=k'_2=(\alpha(c_2+s_2),\alpha(s_2-c_2)).
+$$
+
+The new query may use all three keys. Its individual two-product sums are
+
+$$
+q'_2\cdot k'_0=\alpha(c_2+s_2)\alpha+\alpha(s_2-c_2)(-\alpha)=2\alpha^2c_2,
+$$
+
+$$
+q'_2\cdot k'_1=[\alpha(c_2+s_2)][-\alpha(c_1+s_1)]
++[\alpha(s_2-c_2)][\alpha(c_1-s_1)]=-2\alpha^2c_1,
+$$
+
+$$
+q'_2\cdot k'_2=[\alpha(c_2+s_2)]^2+[\alpha(s_2-c_2)]^2=2\alpha^2.
+$$
+
+The middle simplification uses cos(2−1)=cos1; the last uses sin²2+cos²2=1. Dividing each sum by√2 gives scores `(g cos2,−g cos1,g)`. These equalities describe ideal real rotations; the saved trace uses the actual products and library sin/cos, whose rounding need not preserve the simplified identities bit for bit.
+
+The maximum is g. **Softmax** turns scores into normalized mixing weights: subtract the maximum, exponentiate, add in key order and divide. Let
+
+$$
+w_0=\exp(g(\cos2-1)),\quad w_1=\exp(-g(\cos1+1)),\quad w_2=1,
+\quad S=((0+w_0)+w_1)+1,\quad p_j=w_j/S.
+$$
+
+The index j visits key positions0,1,2. These p values are attention weights, distinct from class probabilities P. Mixing unrotated value rows yields first coordinate `((0+p0·α)+p1·(−α))+p2·α` and second `((0+p0·(−α))+p1·α)+p2·(−α)`. Define a=α(p0−p1+p2)=α(1−2p1). The mixed value is `(a,−a)`; identity WO computes a·1+(−a)·0 and a·0+(−a)·1, preserving it.
+
+The new residual is R1₂=(1+a,−a). Its mean is1/2. Put Δ=1/2+a; centered coordinates are `(Δ,−Δ)`, squared-feature sum2Δ², varianceΔ² and denominator√(Δ²+1). Let ρ=Δ/√(Δ²+1). LN2₂ is `(ρ,−ρ)`.
+
+The self-score g exceeds the score −g cos1, so w2>w1. Together with w0>0 this implies p1<1/2, a>0 and ρ>0. FFN preactivations are `(ρ,−ρ,0)`, ReLU outputs `(ρ,0,0)`, and the output products sum to `(ρ,0)`. The final residual is therefore
+
+$$
+Y_2=(1+a+\rho,-a).
+$$
+
+Write A=1+a+ρ. Readout class a computes A·1+(−a)·0+0=A; class b computes A·0+(−a)·1+0=−a; EOS computes A·0+(−a)·0+0=0. Thus new logits are `(A,−a,0)`. Their maximum is A; shifts are `(0,−a−A,−A)`, terms `(1,exp(−a−A),exp(−A))`, denominator `Sclass=((0+1)+exp(−a−A))+exp(−A)` and every class probability is
+
+$$
+P_2=(1,\exp(-a-A),\exp(-A))/S_{\mathrm{class}}.
+$$
+
+The new winner is a/97. It describes the model's preference for a token **after** `aba`; it is not a probability assertion about our external decision to append the preceding a. There is no target to score, no teacher forcing and no NLL in this lesson.
+
+## Why earlier rows remain equal
+
+For an earlier query i, the new key N is forbidden. Its exponential term and probability are exactly0 and it contributes no value. All allowed old keys, their absolute positions and the parameters are unchanged. Layer normalization and the FFN operate within a row; the residuals add corresponding features. Earlier Y, logits and P therefore keep their old numerical values within this implementation, with signed zero treated as equivalent.
+
+The record saves both comparison operands and calculated differences. Inspect those comparisons; they are not constants filled with an assumed zero. Do not compare the entire old and new records: their shapes, forbidden score evidence, work counts and input metadata differ. In particular a raw score involving a future key may change while its masked probability remains zero.
+
+In the full-precision inspector, `PrefixYBefore`, `PrefixYAfter` and `PrefixYAbsDiff` have shape `[N,2]`, axes PriorPosition and D. The corresponding `PrefixLogitsBefore/After/AbsDiff` and `PrefixPBefore/After/AbsDiff` have shape `[N,V]`, axes PriorPosition and Class. They compare complete old rows against the first N rows of the extended call. `PrefillPositions` records the first call's actual positions, and `DecodePositions` exists only for an executed second call. `PromptIDs` and logical `ResultIDs` describe token boundaries; `ResultBytes` and the reconstructed text describe the actual strict expansion.
+
+## A fixed-ID counterexample to retokenizing text
+
+Set text `ab`, merges2 and externally select ID256, keeping all neural parameters at reset. The first learned rule combines a,b to256 and the second combines256,256 to257. The actual prompt is `[256]`. Appending256 gives `[256,256]` at positions0,1 and decoding these pieces gives `abab`.
+
+Freshly tokenizing `abab` with two merges would instead give `[257]`. That is a different input list. Generation retains the actual piece boundaries; it does not decode characters and retokenize the entire result after each choice. Here prefill work is1 row and decode work2, with one novel ID. The reconstructed string alone cannot tell you that work count.
+
+Both actual inputs gather `(1/2,1/2)`. Each feature mean is1/2, centered features0, variance0 and normalization denominator1. Q/K/value features are0; each allowed score is0. Row0 attention is `(1,0)` and row1 attention `(1/2,1/2)`; all mixed values remain0. Residuals preserve `(1/2,1/2)`, the second normalization and FFN output0, and Y stays `(1/2,1/2)` at both positions.
+
+With V=5, logits are `(1/2,1/2,0,0,0)`. Put q=exp(−1/2). Shifted terms are `(1,1,q,q,q)` and the sequential denominator is `((((0+1)+1)+q)+q)+q`. Equivalently, in exact real arithmetic Z=2exp(1/2)+3 and P=`(exp(1/2),exp(1/2),1,1,1)/Z`. The tied largest logits select a/97, the lowest compact class. Constant embeddings eliminate the normalized branches; they do not erase the residual input or create a cache.
+
+## EOS is an explicit terminal policy
+
+Reset and select `nextID=512`. **EOS** means end of sequence. This walkthrough declares that selection terminal: logical ResultIDs becomes `[97,98,512]`, strict decoding removes the terminal marker and reconstructs `ab`, `stoppedEOS=1`, `newTokensConsumed=0`, `decodeWorkTokens=0` and `decodeExecuted=0`. Prefill still calculates its two rows.
+
+No decode call occurs. There is no decode probability row, EOS embedding gather or zero-filled Decode tensor to inspect. The standalone forward kernel permits an active observed EOS as an input; this outer generation policy deliberately does not feed a stopping EOS to it. “Selected a terminal marker” and “consumed a new model input” are different events. All raw parameters, even the unused EOS embedding, must still be valid.
+
+## Bounds, edits and evidence
+
+Prompt text is raw a/b only, at most6 UTF-8 bytes, with no trimming or normalization. Empty text is UNAVAILABLE. After actual BPE the prompt must have one or two IDs; a longer prompt is UNSUPPORTED_SIZE and is never cropped. Zero-merge `aba` therefore exceeds this lesson's prompt limit despite fitting its byte bound. At two merges, `ab` fits as one token. Tokenization occurs once before the ID append; strict reverse decoding uses the actual learned rules afterward.
+
+The wrapper checks exact own fields and string type, then every numeric parameter in declared order, then finite integer active membership of `nextID`, before text semantics. More than6 UTF-16 units is rejected first; unpaired surrogates cannot encode as valid UTF-8; actual byte length is checked before the a/b alphabet. These units happen to agree for ordinary a/b but are not interchangeable in general. The reused tokenizer's inner bounds do not enlarge this lesson's outer6-byte/two-prompt-ID limits.
+
+With every E entry zero and all biases zero, both phases have Y=0, logits0 and P=1/V for every active class. That is a real uniform case. With valid unused parameter edits, raw parameter metadata changes while quantities with no dependency on those fields remain unchanged. Invalid unused values still invalidate the state. Neither a cache benefit nor training progress follows from these experiments.
+
+Use the tensor inspector to distinguish stored parameters, prompt BPE evidence, actual Prefill tensors and, only when called, actual Decode tensors. Every view must explain saved calculation operands. Exact formulas above supply hand expectations; independent oracle, Python/TypeScript parity, browser interaction and accessibility execution remain deferred. Source inspection does not establish a runtime result.
+
+## Read the actual Python calculation and all its local dependencies
+
+These nine disclosures are raw imports of the maintained source files, not rewritten demonstration snippets. Keep their relative directories intact. They require NumPy and Python's standard library; displaying the files is not executing them or establishing parity with TypeScript. The entry point supports defaults, a complete replacement JSON state, and `-` for JSON on standard input. A partial state is not an edit patch.
+
+**1. Chapter wrapper — `code/python/p11/iv44.py`.** Begin with `derive_iv44` for the public derived record and command-line entry point. Follow how validated inputs become saved steps, tensors, text evidence and summary outputs. An unavailable input must return its reason rather than a stale successful answer.
+
+<PythonSource source={wrapperSource} />
+
+**2. Inference mechanics — `code/python/p11/inference_reference.py`.** `inference_state` validates the complete raw state. `prompt_bpe` obtains actual prompt IDs, `_tokenizer_rules` reconstructs the actual learned-rule data, and `prefill_and_decode` calls the existing numerical forward on those IDs. `_compare_prefix` saves both old and new operands and computes differences; it does not assume equality. Follow the explicit stopped-EOS branch to see why decode evidence is absent, then follow strict reverse decoding of the logical result IDs.
+
+<PythonSource source={inferenceSource} />
+
+**3. Same tiny decoder — `code/python/p10/tiny_reference.py`.** `forward_tiny` gathers E, normalizes features, projects Q/K/value, rotates Q/K at absolute positions, performs causal attention, adds residuals, applies the second normalization and FFN, and computes logits and class probabilities. This file also contains IV-43 objective functions, but inference calls the ID-based forward directly; it does not call that objective, its targets or its derivatives. Find `_rope`, `_attention`, `_norm`, `_residual` and `_class_row` to connect the hand derivation to saved products and running sums. NumPy float64 arrays hold the neural arithmetic; ordinary detached containers carry the public evidence.
+
+<PythonSource source={tinySource} />
+
+**4. Actual BPE composition — `code/python/p09/iv39.py`.** The inference helper uses `derive_iv39` with fixed corpus `abab`, the editable prompt, the requested merges and `eos=0`. Its complete trace includes real tokenizer training/application/decoder evidence. This call determines prompt IDs once; it does not tokenize the extended decoded string after appending.
+
+<PythonSource source={iv39Source} />
+
+**5. Learned rules and strict expansion — `code/python/p09/bpe_reference.py`.** `train_bpe` counts pairs, chooses by the declared numeric tie order and replaces disjoint occurrences. `encode_bpe` applies learned rules in rank order. `decode_bpe_ids` expands the actual supplied result IDs using those rules and the explicit EOS flag. This is the mechanism behind `[256,256]` decoding to `abab` while fresh tokenization could choose `[257]`.
+
+<PythonSource source={bpeSource} />
+
+**6. Strict text codec — `code/python/p09/token_reference.py`.** Follow the UTF-16 length, Unicode-scalar and UTF-8 construction/decoding functions. Token integers use int32 arrays and remain separate from float64 neural features. No normalization or replacement character silently changes the user's raw text.
+
+<PythonSource source={tokenSource} />
+
+**7. Head operations — `code/python/p06/head_reference.py`.** `project_heads` records the projection products and explicit layout conversion. `attend_heads` records score products, permissions, allowed-only softmax and weighted-value sums. `join_heads` rejoins the head and performs WO. The tiny composition supplies identity WO explicitly; the helper's independent default example is not the configuration used here.
+
+<PythonSource source={headSource} />
+
+**8. Normalization and residuals — `code/python/p07/component_reference.py`.** `feature_norm` records means, centered features, squared deviations, population variance and epsilon-inside-root division. `same_shape_add` checks matching shapes before residual addition. These feature-local operations explain why no new token can affect an earlier row through a normalization or residual broadcast.
+
+<PythonSource source={componentSource} />
+
+**9. Actual three-coordinate FFN — `code/python/p07/ffn_reference.py`.** `feed_forward` computes all three hidden preactivations, each ReLU and the output contractions in feature order. The third hidden zero in the hand example comes from these fixed weights; it is not an omitted computation or an extra token.
+
+<PythonSource source={ffnSource} />
+
+Each loader resolves dependencies from its own `__file__`, not the working directory. The tiny helper temporarily binds the intended `component_reference` while loading the existing FFN, then restores the previous module binding. Independently loaded numerical-fault classes are handled at the new wrapper boundary. A caller does not need an unrelated file from the current directory to supply a hidden primitive.
+
+All declared `source_self_check` routines are deferred, explicit calls; normal queries are not self-check runs. The existing IV-39 check calls its BPE check internally, so a future owner plan must count that nested call once rather than also explicitly run a second BPE instance's check. Neither displaying the closure nor reading those declarations is execution evidence.
+
+## Explain the five actual graded checks
+
+These explanations follow the lab's five questions in order. The live questions read the current derived record, including its stopped/nonstopped branch; they do not substitute a row selected by an independent inspector. Choose an option in the lab to see corrective feedback explaining the mechanism.
+
+1. **What does prefill mean in this walkthrough?** Process every actual prompt ID with fixed parameters before the external append/stop decision. The current prompt count is the number entering that first forward call. Prefill does not train until a loss vanishes, and this implementation creates no K/V cache.
+2. **Which novel-input count and total token-row work agree with the saved calls?** Read `newTokensConsumed`, `prefillWorkTokens` and `decodeWorkTokens`. For a non-EOS supplied ID they are1, N and N+1; reset gives1,2,3. For EOS they are0,N,0; reset with EOS gives0,2,0. Gaining one logical result ID does not guarantee a new neural input: terminal EOS stops before that call. Conversely, one novel non-EOS ID does not imply only one computed row in an uncached implementation. No absent Decode result should be filled with zeros.
+3. **Which positions and score-cell counts match the current calls?** For a non-EOS append, prefill positions are0 through N−1, and decode positions0 through N. The appended slot keeps absolute position N; score counts are N² and (N+1)². At reset these are positions0,1 then0,1,2 and score counts4 then9. On EOS only the prefill positions and N² cells exist; logical append slot N receives no RoPE/attention processing, and decode score work is0. The causal mask controls permissions without eliminating the generic kernel's recorded future raw score cells.
+4. **Which statement respects the actual prefix comparisons, or the stopped result?** Read the current `prefillNextID` separately from your supplied `nextID`. At reset the model's prefill winner is b while you append a. For non-EOS, the Y/logit/P maxima come from complete actual before/after operands; causality preserves earlier dependent rows with parameters, IDs and positions fixed. Do not demand identical future raw score cells or metadata. On EOS the original prefill prediction remains inspectable, while there is no decode prediction or comparison to invent. Neither branch replaces your external decision with an argmax or asserts its selection probability.
+5. **With text=ab, merges=2 and nextID=256, which logical result and reconstruction survive?** Retain `[256,256]` and decode `abab`. Appending the selected piece does not rerun BPE across its boundary. `[257]` belongs to the different operation of freshly tokenizing the decoded characters. The full constant-embedding calculation above explains the actual two-ID forward case; a learned piece is not silently converted into EOS.
+
+## Recap and bridge
+
+- Prefill calculates the given prompt; one non-EOS ID extends that fixed token prefix at absolute position N.
+- This uncached reference recomputes N+1 rows while consuming only one novel ID.
+- A causal mask preserves earlier output rows; it does not implement a cache.
+- Piece IDs survive appending even when fresh tokenization of the decoded characters would differ.
+- EOS is terminal here and produces no second forward call.
+
+Next, IV-45 isolates the decision between active output classes: turn actual logits into probabilities, then choose a token using an explicit deterministic rule.

@@ -1,0 +1,63 @@
+{
+  "chapter": "IV-44",
+  "status": "SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED",
+  "provenance": "Hand-authored literal states and exact symbolic anchors in D_MATH_REVIEW.md; owner-adopted A core inventory. No fixture generation, imports or numerical execution.",
+  "defaultState": {
+    "text": "ab", "merges": 0,
+    "e00": 1, "e01": 0, "e10": 0, "e11": 1, "e20": 0, "e21": 0, "e30": 0.5, "e31": 0.5, "e40": 1, "e41": 1,
+    "u00": 1, "u01": 0, "u02": 0, "u03": 0, "u04": 0, "u10": 0, "u11": 1, "u12": 0, "u13": 0, "u14": 0,
+    "b0": 0, "b1": 0, "b2": 0, "b3": 0, "b4": 0, "nextID": 97
+  },
+  "bounds": {"steps":390,"tensors":165,"promptBytes":6,"promptTokens":2,"resultBytes":10},
+  "cases": [
+    {"id":"default-position-two", "patch":{}, "promptIDs":[97,98], "resultIDs":[97,98,97], "decoded":"aba", "N":2, "V":3, "stoppedEOS":0, "summary4":[2,1,2,3], "stepCount":318, "tensorCount":146, "prefillNextID":98, "decodeNextID":97},
+    {"id":"stopping-eos", "patch":{"nextID":512}, "promptIDs":[97,98], "resultIDs":[97,98,512], "decoded":"ab", "N":2, "V":3, "stoppedEOS":1, "summary4":[2,0,2,0], "stepCount":142, "tensorCount":79},
+    {"id":"one-a-append-b", "patch":{"text":"a","nextID":98}, "promptIDs":[97], "resultIDs":[97,98], "decoded":"ab", "N":1, "V":3, "stoppedEOS":0},
+    {"id":"one-b-append-a", "patch":{"text":"b"}, "promptIDs":[98], "resultIDs":[98,97], "decoded":"ba", "N":1, "V":3, "stoppedEOS":0},
+    {"id":"learned-piece-v4", "patch":{"merges":1,"nextID":256}, "promptIDs":[256], "resultIDs":[256,256], "decoded":"abab", "N":1, "V":4, "stoppedEOS":0, "decodeY":[0.5,0.5,0.5,0.5], "decodeLogits":[0.5,0.5,0,0,0.5,0.5,0,0]},
+    {"id":"fixed-ids-not-retokenized", "patch":{"merges":2,"nextID":256}, "promptIDs":[256], "resultIDs":[256,256], "decoded":"abab", "N":1, "V":5, "stoppedEOS":0, "retokenizedIDs":[257], "decodeY":[0.5,0.5,0.5,0.5], "decodeLogits":[0.5,0.5,0,0,0,0.5,0.5,0,0,0]},
+    {"id":"append-active-four-byte-piece", "patch":{"merges":2,"nextID":257}, "promptIDs":[256], "resultIDs":[256,257], "decoded":"ababab", "N":1, "V":5, "stoppedEOS":0},
+    {"id":"max-ten-result-bytes", "patch":{"text":"ababab","merges":2,"nextID":257}, "promptIDs":[257,256], "resultIDs":[257,256,257], "decoded":"ababababab", "N":2, "V":5, "stoppedEOS":0, "resultByteCount":10},
+    {"id":"learned-vocabulary-unmerged-prompt", "patch":{"text":"ba","merges":1,"nextID":256}, "promptIDs":[98,97], "resultIDs":[98,97,256], "decoded":"baab", "N":2, "V":4, "stoppedEOS":0},
+    {"id":"constant-one-prompt", "patch":{"text":"abab","merges":2,"nextID":257}, "promptIDs":[257], "resultIDs":[257,257], "decoded":"abababab", "N":1, "V":5, "stoppedEOS":0, "decodeY":[1,1,1,1], "decodeLogits":[1,1,0,0,0,1,1,0,0,0]},
+    {"id":"all-zero-embeddings", "patch":{"e00":0,"e01":0,"e10":0,"e11":0,"e20":0,"e21":0,"e30":0,"e31":0,"e40":0,"e41":0}, "promptIDs":[97,98], "resultIDs":[97,98,97], "decoded":"aba", "N":2, "V":3, "stoppedEOS":0, "decodeY":[0,0,0,0,0,0], "decodeLogits":[0,0,0,0,0,0,0,0,0], "prefillNextID":97, "decodeNextID":97},
+    {"id":"subnormal-bias-computed-winner", "patch":{"text":"a","e00":0,"e01":0,"b1":5e-324}, "promptIDs":[97], "resultIDs":[97,97], "decoded":"aa", "N":1, "V":3, "stoppedEOS":0, "decodeY":[0,0,0,0], "decodeLogits":[0,5e-324,0,0,5e-324,0], "prefillNextID":98, "decodeNextID":98},
+    {"id":"fractional-readout-and-embeddings", "patch":{"text":"ba","merges":2,"nextID":97,"e00":0.25,"e01":-0.5,"e10":-0.75,"e11":0.125,"u00":0.5,"u01":-1.25,"u02":1.75,"u03":0.25,"u04":-0.5,"u10":-0.25,"u11":0.75,"u12":-1.5,"u13":1.25,"u14":-1,"b0":0.25,"b1":-0.5,"b2":0.125,"b3":0.5,"b4":-0.25}, "promptIDs":[98,97], "resultIDs":[98,97,97], "decoded":"baa", "N":2, "V":5, "stoppedEOS":0}
+  ],
+  "badPatches": [
+    {"id":"empty", "patch":{"text":""}, "code":"UNAVAILABLE"},
+    {"id":"three-prompt-tokens-never-cropped", "patch":{"text":"aba"}, "code":"UNSUPPORTED_SIZE"},
+    {"id":"six-raw-bytes-too-many-tokens", "patch":{"text":"ababab"}, "code":"UNSUPPORTED_SIZE"},
+    {"id":"six-v4-bytes-still-three-tokens", "patch":{"text":"ababab","merges":1}, "code":"UNSUPPORTED_SIZE"},
+    {"id":"uncompressible-six", "patch":{"text":"bbbbbb","merges":2}, "code":"UNSUPPORTED_SIZE"},
+    {"id":"utf16-before-surrogate", "patch":{"text":"aaaaaa\ud800"}, "code":"UNSUPPORTED_SIZE"},
+    {"id":"strict-surrogate", "patch":{"text":"\ud800"}, "code":"INVALID_INPUT"},
+    {"id":"bytes-before-alphabet", "patch":{"text":"🦊🦊"}, "code":"UNSUPPORTED_SIZE"},
+    {"id":"six-byte-unsupported-alphabet", "patch":{"text":"ééé"}, "code":"UNAVAILABLE"},
+    {"id":"no-trim", "patch":{"text":" ab"}, "code":"UNAVAILABLE"},
+    {"id":"no-unknown-token", "patch":{"text":"abc"}, "code":"UNAVAILABLE"},
+    {"id":"merges-fraction", "patch":{"merges":0.5}, "code":"INVALID_INPUT"},
+    {"id":"outer-merges-bound", "patch":{"merges":3}, "code":"INVALID_INPUT"},
+    {"id":"inactive-next-id", "patch":{"nextID":256}, "code":"INVALID_INPUT"},
+    {"id":"inactive-second-piece", "patch":{"merges":1,"nextID":257}, "code":"INVALID_INPUT"},
+    {"id":"next-id-noninteger", "patch":{"nextID":97.5}, "code":"INVALID_INPUT"},
+    {"id":"next-id-numeric-string", "patch":{"nextID":"97"}, "code":"NONFINITE"},
+    {"id":"next-id-boolean", "patch":{"nextID":true}, "code":"NONFINITE"},
+    {"id":"all-raw-before-eos", "patch":{"nextID":512,"e40":3}, "code":"INVALID_INPUT"},
+    {"id":"inactive-bias-before-eos", "patch":{"nextID":512,"b4":null}, "code":"NONFINITE"},
+    {"id":"text-type-first", "patch":{"text":null,"merges":null}, "code":"INVALID_INPUT"},
+    {"id":"numeric-before-empty", "patch":{"text":"","b4":null}, "code":"NONFINITE"},
+    {"id":"next-before-surrogate", "patch":{"text":"\ud800","nextID":null}, "code":"NONFINITE"},
+    {"id":"next-domain-before-empty", "patch":{"text":"","nextID":256}, "code":"INVALID_INPUT"},
+    {"id":"old-numeric-before-next", "patch":{"e00":3,"nextID":null}, "code":"INVALID_INPUT"}
+  ],
+  "directPromptBadCases": [
+    {"text":"ab","merges":3,"code":"INVALID_INPUT"},
+    {"text":"ab","merges":4,"code":"INVALID_INPUT"},
+    {"text":"ab","merges":0.5,"code":"INVALID_INPUT"},
+    {"text":"\ud800","merges":0,"code":"INVALID_INPUT"},
+    {"text":"aaaaaa\ud800","merges":0,"code":"UNSUPPORTED_SIZE"},
+    {"text":"ééé","merges":0,"code":"UNAVAILABLE"},
+    {"text":"ababab","merges":1,"code":"UNSUPPORTED_SIZE"}
+  ]
+}
