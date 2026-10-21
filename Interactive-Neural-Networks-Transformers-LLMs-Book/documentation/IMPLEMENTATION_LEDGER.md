@@ -9,12 +9,12 @@ Branch: feature/book-iv-implementation. Baseline: 1e2f2ba48b86a12033e1c16e2cb8bb
 | M0 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED (9781e58) | DEFERRED | Owner + Plato (Sol Extra High) |
 | M1 / IV-08 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Owner platform; Avicenna (Sol High) reference; Plato independent oracle/tests |
 | p01 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Avicenna implementation; Plato independent assurance; owner integration |
-| p02 | IV-06–IV-13 source-reviewed; two chapters pending | DEFERRED | IV-08 in M1 |
+| p02 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Four packets + IV-08 M1; commit recorded in next checkpoint |
 | p03–p15 | Not started | DEFERRED | Sequential packets |
 
-Substantive chapter sources authored and source-reviewed: **13/66** (IV-01–IV-13). Part source checkpoints complete: **1/15**. Planned registrations do not count as lessons.
+Substantive chapter sources authored and source-reviewed: **15/66** (IV-01–IV-15). Part source checkpoints complete: **2/15**. Planned registrations do not count as lessons.
 
-Current checkpoint: p02c IV-11–IV-13 source gate complete. Part II has 8/10 source-reviewed chapters and remains incomplete. Next packet: p02d — IV-14–IV-15, after local checkpoint. All prior numerical sources remain protected. No Part III work has begun.
+Current checkpoint: Part II source gate complete, 10/10 chapters. Next: Part III Embeddings (IV-16–IV-18), after the local Part II checkpoint. All prior numerical sources remain protected; no runtime acceptance or reference freeze.
 
 Validation evidence: none. No tests, oracle programs, fixture generators, typechecks, builds, installations, browsers, scans, benchmarks or training executed. Static source reading is not runtime evidence.
 
@@ -35,3 +35,8 @@ p02b closure: Pauli authored the hidden-vector/backward outer-product and affine
 p02b source commit: **560ac520a321c720e1c6dba986bc0f1b288ae255**. Packet C (IV-11–IV-13) dispatched at this baseline. Canonical main rechecked clean; baseline-to-HEAD changes outside Book IV are only its authorized root README/.gitignore metadata. Protected Books I–III unchanged.
 
 p02c closure: Epicurus authored diagnostics/real epsilon-vs-truncation plot, deterministic full/one-sample updates and full momentum/Adam memory histories, three substantial lessons, fifteen corrective exercises and actual NumPy source/helper. Arendt independently derived expanded rational losses and weighted-gradient Decimal histories, authored 26 literal cases plus hand-root enclosures, unit/E2E source and reviewed all implementation/exercises/owner regressions. Owner fixed selected/last-row and total/last-step collisions, missing old-memory operands, a malformed Python tail, exact h input parsing, plot semantics and two teaching ambiguities. The future oracle runner now protects assertions with -E. All source findings closed; no runtime checks executed.
+
+p02c source commit: **dc0f7a1c3c7f624f1efea0e9757caf23537e3285**. Final Part II packet D (IV-14–IV-15) dispatched at this baseline. Optional framework reports remain NOT RUN by default, and synthetic test data is not execution evidence.
+
+
+p02d / Part II closure: Turing authored unchanged-manual-core plus optional input-bound framework-report comparison, real distinct-weight depth paths/L2/first adaptive updates, two substantive chapters, ten corrective exercises and actual manual/optional Python sources. Sartre independently derived excluded-product and exponential path authorities, authored literal fixtures/parser/unit/E2E source and reviewed all implementation plus owner parity/optional-framework suites. Owner closed comparison-budget, stale-import, norm-underflow and exercise/CLI wording findings. All ten Part II chapters are now source-reviewed; 15 total chapters and 75 exercises. Zero runtime campaigns. Optional framework remains NOT RUN; synthetic report data is never execution evidence.

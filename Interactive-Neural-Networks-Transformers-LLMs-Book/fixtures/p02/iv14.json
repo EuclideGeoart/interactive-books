@@ -1,0 +1,22 @@
+{
+  "chapterId":"IV-14",
+  "status":"HAND_AUTHORED_NOT_EXECUTED",
+  "evidence":"TEST DATA — NOT FRAMEWORK EXECUTION EVIDENCE",
+  "authority":"Read-only oracle/p02/iv09_fraction.py and fixtures/p02/iv09.json; unchanged mathematics transparently reused.",
+  "reusedCases":["default","inactive-second","kink-second","both-inactive","zero-error","nonsymmetric-active"],
+  "syntheticReport":{
+    "schema":"book-iv-autograd-v1",
+    "model":"IV09-two-neuron-relu-half-square",
+    "dtype":"float64",
+    "backwardPasses":1,
+    "producer":{"library":"torch","version":"SYNTHETIC-NOT-EXECUTED"},
+    "inputs":{"x0":2,"x1":-1,"w00":1,"w01":0.5,"w10":-0.5,"w11":1,"b0":0.25,"b1":2.5,"v0":0.5,"v1":-1,"c":0.25,"y":1},
+    "loss":0.0703125,
+    "prediction":0.625,
+    "gradients":{"x":[-0.375,0.28125],"W":[[-0.375,0.1875],[0.75,-0.375]],"b":[-0.1875,0.375],"v":[-0.65625,-0.1875],"c":-0.375}
+  },
+  "reportLimitBytes":65536,
+  "invalidRequiredKinds":["missing","unknown-key","inherited","array","sparse-array","null","boolean","numeric-string","NaN","Infinity","wrong-shape","stale-state","oversize","truncated"],
+  "defaultFrameworkStatus":"NOT RUN",
+  "acceptanceMeaning":"Successful parsing means IMPORTED; producer metadata is an unverified claim, not application validation."
+}

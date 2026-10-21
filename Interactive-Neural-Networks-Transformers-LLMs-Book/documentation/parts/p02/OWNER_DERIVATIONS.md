@@ -51,3 +51,15 @@ At eta1/4, cyclic sample0 then sample1 has updates w1=(3/4)w0+1/4, then w2=(1-4e
 Momentum memory counterexample: F(w)=w²/2, initial w1,velocity0,beta1/2,eta1. Step1 g1,velocity1,w_next0,F0. Step2 current g0 but velocity_next1/2, so w_next=-1/2,F1/8. A zero current gradient does not erase optimizer memory; the second update leaves the minimum. These are hand calculations, not executed optimization.
 
 ReLU-composition nuance: at theta0,y0 the half-square of ReLU is differentiable with derivative0 even though ReLU itself has a kink. The diagnostic deliberately flags the activation boundary conservatively; at theta0,y1 the loss itself has different one-sided derivatives0,-1. Do not claim all ReLU-loss compositions are nondifferentiable at every activation-zero state.
+
+## Packet D independent depth/regularization cases
+
+Default linear distinct-weight chain w=(1/2,1/2,1/2),x1,y0: p1/8,e1/8,L_data1/128,each data dW1/32,dX1/64. For alpha2,depth3 the path is(1,2,4,8),error8,L32,each dW32,dX64. For alpha2,depth8: p256,L32768,each dW32768,dX65536. These are scalar-chain products, not universal claims about vector-network initialization.
+
+A zero-weight case requires division-free gradients: linear w=(0,1/2,1/2),x1,y1 gives p0,e-1,L1/2; dW=(-1/4,0,0),dX0. The gradient for the zero weight can be nonzero. A formula p/w_i is invalid at zero and must not replace the product of the other weights.
+
+For default lambda1/4, penalty3/32,total objective13/128,each total gradient5/32. Plain SGD coupled L2 and matching shrinkage coincide algebraically; the first adaptive step differs. With eta=epsilon1/8, default coupled-Adam first weight31/72 versus first AdamW147/320. At depth1, weight1/2,x1,y0: dataL1/8,data dW1/2,penalty1/32,total5/32,totalgrad5/8. First coupled-Adam weight19/48; first AdamW123/320. All are hand arithmetic, no model execution.
+
+IV14 report trust boundary: a report must match the current complete twelve-field input state before any comparison renders. Async file reading must not briefly display an old report against new manual values; an effect-only reset is insufficient unless rendering also guards the bound state/calculation identity. Reset semantics must be explicit. Synthetic test reports remain test data, never preloaded or called actual framework evidence. A producer string/version is an imported claim; the manual numerical record remains immutable and independent of uploaded values.
+
+First-step floating-point refinement: sqrt(g²)=abs(g) is exact over reals, but a stored square or half-gradient may underflow. For consistency with IV13, IV15's first adaptive variants explicitly evaluate zero-start moments/corrections using beta1=beta2=1/2 in the same multiplication/division order. The hand fractions above remain unchanged at the canonical dyadic values. This requires no multi-step optimizer engine and avoids claiming a symbolic shortcut is bitwise equivalent at every representable input.

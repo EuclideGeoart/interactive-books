@@ -1,0 +1,142 @@
+---
+chapterId: IV-14
+title: "PyTorch Autograd as an Independent Check"
+description: "Relate a complete hand-derived backward pass to an optional real Torch report, with exact input binding, visible residuals and honest execution provenance."
+prerequisites: [IV-11, IV-09]
+---
+
+import IV14Lab from '../IV14Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p02/iv14.py?raw';
+import manual from '../../../../code/python/p02/iv09.py?raw';
+import helpers from '../../../../code/python/p02/layer_reference.py?raw';
+import torchSource from '../../../../code/python/p02/iv14_torch.py?raw';
+
+A framework can calculate derivatives without our writing a separate backward formula for each parameter. That is useful only if we know which calculation it differentiated. A wrong target, transposed matrix or different loss divisor can produce perfectly consistent derivatives of the wrong problem. Here we keep the complete manual calculation visible and give a framework one small, precisely specified problem to check independently.
+
+The hand-set network below is exactly the two-neuron network from <PrerequisiteLink id="IV-09" />. Its manual numerical engine is reused unchanged. The new interaction is an optional local report: the page starts with **NOT RUN**, and contains no invented framework numbers. Everything about the manual graph and the five exercises remains usable offline without Torch.
+
+<IV14Lab client:load />
+
+Seek `forward_hidden_0`, `reverse_hidden_0`, `outer_01` and `input_1` to connect a forward product with its backward factor. Reset restores all twelve fields and clears the optional comparison. Editing also clears it, even if you subsequently restore the old numbers. For independent numerical differences and their limitations, review <PrerequisiteLink id="IV-11" />.
+
+## Identify exactly what is being differentiated
+
+A **computational graph** records operations and their dependencies. A **gradient** collects the loss sensitivities to the coordinates of one variable. It is a derivative at the current values, not an instruction that has already changed the parameters. **Automatic differentiation**, often shortened to autodiff, applies local derivative rules to the recorded graph. **Reverse mode** starts at one scalar loss and propagates sensitivities toward its inputs using the chain rule.
+
+Our two input coordinates form one column $x=[2,-1]^T$, shape `[2,1]`. They are features of one example, not a batch. A tensor is an array with declared dimensions; a scalar has just one numerical value. The hidden weight matrix is $W:[2,2]$, with hidden neurons in rows and input coordinates in columns. Bias $b:[2,1]$ adds one scalar to each hidden neuron. The readout $v:[1,2]$ combines hidden activations into a scalar, with bias $c$. The target $y$ is fixed scalar data.
+
+The exact default parameters are
+
+$$
+W=\begin{bmatrix}1&1/2\\-1/2&1\end{bmatrix},\quad
+b=\begin{bmatrix}1/4\\5/2\end{bmatrix},\quad
+v=\begin{bmatrix}1/2&-1\end{bmatrix},\quad c=1/4,\quad y=1.
+$$
+
+A superscript $T$ means transpose, exchanging rows and columns. The forward equations are $z=Wx+b$, $a=\operatorname{ReLU}(z)$, $p=va+c$, $e=p-y$, and $L=e^2/2$. The symbols $z,a,p,e,L$ mean preactivations, activations, prediction, signed error and half-square loss. ReLU keeps positive values and replaces negative ones with zero. There is one loss, with no averaging over hidden neurons.
+
+All twelve scalar fields are required finite numbers between $-20$ and $20$. Dimensions remain fixed. The program reports invalid input instead of supplying a missing field, coercing a string or silently clipping an out-of-range value. An imported report has to describe this same complete state.
+
+## Finish the forward arithmetic before trusting a backward result
+
+Expand each hidden dot product before adding bias:
+
+$$
+z_0=(1)(2)+(1/2)(-1)+1/4=7/4,
+$$
+
+$$
+z_1=(-1/2)(2)+(1)(-1)+5/2=1/2.
+$$
+
+Both preactivations are positive, so $a=[7/4,1/2]^T$. The readout and loss are
+
+$$
+p=(1/2)(7/4)+(-1)(1/2)+1/4=5/8,
+\qquad e=5/8-1=-3/8,
+\qquad L=\frac12(-3/8)^2=9/128.
+$$
+
+These fractions are exact mathematical values. The page's numbers are stored binary64 evaluations. Binary64, also called float64 here, gives a 53-bit significand; it represents these power-of-two fractions exactly, while arbitrary decimal edits may round. Displaying more decimal digits does not turn an approximate value into an exact fraction.
+
+Checking the forward result first avoids a common mistake: matching gradients from two programs that happened to implement the same wrong objective. A framework loss of $9/64$, for example, would suggest an omitted half factor before we even inspect the gradients.
+
+## Derive the full manual gradient record
+
+The loss seed is $\partial L/\partial p=e=-3/8$. A local derivative says how an operation's output changes when one operand changes while the others are held fixed. For the readout product, those local factors are the other operands:
+
+$$
+dV=e\,a^T=[-21/32,-3/16],\quad dC=e=-3/8,
+\quad dA=v^T e=[-3/16,3/8]^T.
+$$
+
+The prefix `d` in these code names means a loss derivative. Both ReLU slopes are one at the default, so $dZ=dA$ and $dB=dZ=[-3/16,3/8]^T$. The hidden weight derivative keeps the same axes as its parameter:
+
+$$
+dW=dZ\,x^T
+=\begin{bmatrix}-3/16\\3/8\end{bmatrix}[2,-1]
+=\begin{bmatrix}-3/8&3/16\\3/4&-3/8\end{bmatrix}.
+$$
+
+Each input is used by both hidden neurons, so its derivative adds both paths:
+
+$$
+dX_0=(1)(-3/16)+(-1/2)(3/8)=-3/8,
+$$
+
+$$
+dX_1=(1/2)(-3/16)+(1)(3/8)=9/32.
+$$
+
+Thus $dX=W^T dZ$, a column of shape `[2,1]`. In the JSON report, `gradients.x` stores its two coordinates as a flat length-two array. Likewise `b` and `v` use flat length-two arrays, while `W` has two explicit rows. This serialization convention does not change the mathematical axes: $dV$ is a readout row and $dB$ is a hidden column.
+
+The off-diagonal $dW$ entries differ, so transposing the gradient is detectable. Checking just the loss or just one repeated value would miss this error. The report comparison includes prediction, loss, both input derivatives and every parameter derivative; it does not request a target derivative.
+
+## What a genuine framework reverse pass would do
+
+A **leaf tensor** is an original tensor created for the calculation rather than the result of a recorded operation. In the optional source below, `x`, `W`, `b`, `v` and `c` are fresh float64 leaves with `requires_grad=True`. This tells Torch to track operations needed for their derivatives. The program forms the same explicit scalar products, uses actual `torch.relu` calls, constructs one half-square loss and calls `loss.backward()` once.
+
+Backward reads the graph in reverse dependency order and accumulates the leaf results in `.grad`. It does not change the leaf values. Intermediate tensors can participate in differentiation without having their `.grad` retained by default; absence of a displayed intermediate `.grad` is therefore different from a zero derivative. We read the original leaves, which are exactly the variables named in the report.
+
+Accumulation matters in a training program. Reusing a leaf for another backward pass without clearing its existing gradient can add a new contribution to the old one. That might be intentional for a larger effective batch, but it is a different experiment from a single pass. This source avoids ambiguity by creating fresh leaves for every invocation and performing exactly one backward call. It neither assigns hand-computed `.grad` values nor imports the manual gradient engine.
+
+At ReLU zero, the mathematical derivative is undefined: the left and right slopes differ. Our manual rule selects zero there, and the optional producer uses Torch's ReLU operation with that selected backward convention. Matching selected values does not establish a classical derivative. Try `b1=2` to reach the kink; use `b1=0.5` to enter the genuinely inactive region instead. In that region hidden row one of $dW$ vanishes, but the other neuron and readout bias can still have nonzero derivatives.
+
+## Read the actual sources, including dependencies
+
+The first file is a transparent wrapper. The next two contain the actual reused NumPy mechanism and its validation, trace and JSON helpers. They are shown in full so delegation cannot hide a second implementation or an executable dependency.
+
+<PythonSource source={python} />
+<PythonSource source={manual} />
+<PythonSource source={helpers} />
+
+For the manual CLI, omitting the state argument selects defaults. A complete JSON object replaces the entire state; `-` reads that full object from standard input. Keep the files together so their local imports resolve. The optional file below has the same state interface but produces the framework report schema instead of a manual trace. It requires a separately available Torch installation; the core lesson does not.
+
+<PythonSource source={torchSource} />
+
+These are authored sources, not a record of execution. No Torch run, installation or runtime comparison has been performed during the resource hold. A missing optional dependency produces an unavailable response rather than a report pretending to contain gradients.
+
+## Import a report without confusing a claim with evidence
+
+The labelled local file input accepts at most 64 KiB. It checks complete JSON, exact object keys, schema and model identity, float64, one declared backward pass, nonempty Torch version metadata, dense array shapes and finite real numbers. Booleans, strings, null cells and malformed rows are rejected. Every one of the twelve input values must equal the current manual input; matching just the weights is insufficient because target, biases and observed inputs also affect derivatives.
+
+The status **IMPORTED** means the file passed these structural and state-binding checks. Producer metadata remains an unauthenticated claim. A user could edit a JSON file, so the page cannot prove which program produced it. A rejected or stale file contributes no values to the comparison. A numerical disagreement remains visible beside the manual value; neither side is overwritten to make agreement appear.
+
+For a nonzero manual value, the illustrative budget is
+
+$$
+128\epsilon_{64}+128\epsilon_{64}\max(|m|,|r|),
+\qquad \epsilon_{64}=\texttt{Number.EPSILON}=2^{-52},
+$$
+
+where $m$ is the manual value and $r$ the imported value. The residual is $|r-m|$. The factor 128 gives a modest margin for a few dozen scalar operations in this short, conditioned toy; it is not a universal error theorem. For an exactly zero manual value, the imported value must also be zero, with positive and negative zero treated equally. Even a tiny nonzero value is shown as a mismatch. Near cancellation, alternate evaluation orders deserve investigation rather than automatic blame or acceptance. Kinks require their separate mathematical explanation.
+
+The independent exact arithmetic and the finite-difference reasoning from IV-11 remain essential authorities. Agreement on one state cannot prove every branch correct, authenticate execution or replace a derivation. The useful outcome is narrower: two separately specified calculations can expose a disagreement, and the full table tells us where to investigate.
+
+## Carry the distinction forward
+
+Keep the forward problem, derivative convention and parameter axes explicit. Read leaf gradients as accumulated sensitivities, and distinguish a numerical report from proof of its provenance. A framework can check a complete hand derivation; it does not remove the need to understand it.
+
+Next we will inspect longer chains, where repeated local factors can shrink or amplify gradients, and distinguish a penalty in the objective from separate parameter decay.

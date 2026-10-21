@@ -1,0 +1,158 @@
+---
+chapterId: IV-15
+title: "Initialization, Regularization and Gradient Pathologies"
+description: "Follow a real distinct-weight depth chain, inspect activation and gradient norms, and compare coupled L2 with a first AdamW step from explicit moments."
+prerequisites: [IV-12, IV-13, III-12]
+---
+
+import IV15Lab from '../IV15Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p02/iv15.py?raw';
+import helpers from '../../../../code/python/p02/layer_reference.py?raw';
+
+A correct chain rule can still deliver a very small gradient to an early parameter. Repeated multiplication may shrink its factors; other choices may amplify them. Before choosing a remedy, we need to see the actual products and distinguish the data-fitting objective from a separate preference for smaller parameters.
+
+This chapter uses a tiny scalar chain so no matrix operation can hide those effects. Each layer has its own independent weight. The controls change depth, starting scale, one selected weight and the activation function; all tables come from the same real forward and reverse calculation. The four optimizer columns are single simultaneous comparisons from that starting point, not a training history.
+
+<IV15Lab client:load />
+
+Begin with the default linear chain. Seek `reverse_2`, `reverse_1`, `reverse_0`, then `norms` and `penalty_update_0`. The table summarizes the complete starting calculation while the selected step explains its operands. Review <PrerequisiteLink id="IV-12" /> for descent, <PrerequisiteLink id="IV-13" /> for optimizer memory, and <PrerequisiteLink id="III-12" /> for regularization.
+
+## Name the small problem precisely
+
+**Initialization** means choosing parameter values before updates. A **layer** here multiplies one scalar activation by one scalar weight, then applies a function. **Depth** $D$ counts layers. The input is $h_0=x$; for mathematical layer numbers $\ell=1,\ldots,D$,
+
+$$
+z_\ell=w_\ell h_{\ell-1},\qquad h_\ell=f(z_\ell),\qquad
+p=h_D,\quad e=p-y,\quad L_{\rm data}=e^2/2.
+$$
+
+Here $z$ means the product before activation, $h$ the value after activation, $p$ prediction, $y$ target, $e$ signed error and $L_{\rm data}$ data loss. Everything in one layer is scalar. The inspector's weight vector has shape `[D]`, with a layer axis; the activation vector has shape `[D+1]`, containing input first and then the $D$ computed activations. These are layers of one example, not samples of a batch.
+
+Code indices start at zero: `w0` produces `h1`, and `probeIndex=0` selects mathematical layer one. Every weight starts at initialization scale $\alpha$, except the selected probe receives an extra `probeDelta`. Equal initial values do not make the weights one shared variable. Changing alpha rebuilds their starting values; an optimizer still uses each parameter's own partial derivative, holding the other weights fixed.
+
+The bounds are explicit: input and target are between $-10$ and $10$; depth is an integer from one through eight; alpha and probe delta are between $-4$ and $4$. The probe index must be an integer smaller than depth. Reducing depth does not silently move it: repair an invalid index yourself. Activation is exactly linear, ReLU or tanh; $\lambda$ is between zero and two, learning rate $\eta$ between zero and one, and $\varepsilon$ between $10^{-8}$ and one. Every field is required and finite. These are teaching bounds, not recommended training hyperparameters.
+
+## Work through three distinct linear weights
+
+Defaults are $x=1$, $y=0$, $D=3$, $\alpha=1/2$, zero probe delta and the linear activation $f(z)=z$. Every local activation slope is one. Compute in forward order:
+
+$$
+h_0=1,\quad z_1=(1/2)(1)=1/2=h_1,
+$$
+
+$$
+z_2=(1/2)(1/2)=1/4=h_2,\qquad
+z_3=(1/2)(1/4)=1/8=h_3.
+$$
+
+Therefore $p=1/8$, $e=1/8$ and $L_{\rm data}=1/128$. There is no averaging by depth: intermediate layers do not create extra target examples.
+
+An **adjoint** is the loss sensitivity carried backward to an intermediate quantity. Write $dH_\ell=\partial L_{\rm data}/\partial h_\ell$ and similarly $dZ_\ell$. The terminal seed is $dH_D=e$. Differentiating the product and activation gives
+
+$$
+dZ_\ell=dH_\ell f'(z_\ell),\quad
+ g_\ell=dW_\ell=dZ_\ell h_{\ell-1},\quad
+ dH_{\ell-1}=dZ_\ell w_\ell.
+$$
+
+Starting at layer three, $dZ_3=1/8$, so $g_3=(1/8)(1/4)=1/32$ and $dH_2=(1/8)(1/2)=1/16$. Next $dZ_2=1/16$, $g_2=(1/16)(1/2)=1/32$, and $dH_1=1/32$. Finally $dZ_1=1/32$, $g_1=(1/32)(1)=1/32$, and the input derivative is $dH_0=1/64$.
+
+The identical weight derivatives are a property of this starting case, not a sum imposed by the initializer. The **L2 norm** measures the vector's Euclidean length:
+
+$$
+\|g\|_2=\sqrt{g_1^2+g_2^2+g_3^2}=\sqrt{3}/32.
+$$
+
+It is not the mean, the sum of absolute values or the norm of the input derivative. The page computes this from the actual distinct weight derivatives. Trace and table store binary64 numbers; the fractions here state exact mathematical values. The computed norm squares each stored component before summing. Squaring a tiny nonzero component can underflow to zero, so a displayed zero norm alone does not establish that every stored gradient component is zero. Inspect those components as well.
+
+## Follow a path through zero instead of dividing by a weight
+
+A tempting linear shortcut is to divide the total prediction by a weight. That fails exactly when the weight is zero. The reverse product rule above never divides and remains meaningful there.
+
+Reset, set $y=1$, keep alpha $1/2$, and set probe delta to $-1/2$ at index zero. The weights are $(0,1/2,1/2)$. Prediction is zero and error is $-1$. A small change in the first weight still travels through the two later factors, so
+
+$$
+g=(-1/4,0,0),\qquad \partial L_{\rm data}/\partial x=0.
+$$
+
+The first weight can receive feedback even though its current value is zero. Later weights multiply an already zero activation and receive zero data gradients. A zero prediction therefore does not imply a completely zero gradient. Changing activation to ReLU changes the story again, because the zero preactivation now invokes a selected slope at a kink.
+
+## Shrinking, growing and blocked factors
+
+In a linear chain with no probe and $x=1$, prediction is $\alpha^D$. At target zero, each distinct data gradient is $\alpha^{2D-1}$. One factor comes from the loss seed and the others from the forward and backward paths. With alpha $1/2$, increasing depth from three to eight changes prediction from $1/8$ to $1/256$ and each weight gradient from $1/32$ to $1/32768$. With alpha two, the corresponding powers grow instead. These observations use actual products, not an idealized plotted training curve.
+
+ReLU is $f(z)=\max(0,z)$. Negative preactivation gives local slope zero and blocks that reverse path. At exactly zero the mathematical derivative is undefined; the program chooses backward slope zero. For a negative input with positive weights, the first ReLU can remove the signal, while later exact zeros use this same declared rule. A small gradient may therefore arise from a blocked path rather than merely repeated factors smaller than one.
+
+The smooth function $\tanh(z)$ approaches $-1$ or $1$ for large magnitude inputs. Its real derivative is $1-\tanh(z)^2$, positive at every finite real argument. **Saturation** describes the region where the output changes very little with its input. The program stores $h=\tanh(z)$ in binary64 and evaluates the slope as $1-h^2$. Stored $h$ may round to an endpoint, making this evaluated slope exactly zero. That is a numerical limit, not proof that the real derivative at a finite argument vanished.
+
+This scalar toy isolates multiplication. Real vector layers also sum paths and depend on width, data statistics, architecture and normalization. No one alpha here is a universal initialization prescription. Inspect the cause of a magnitude change before transferring the observation to a different network.
+
+## Add a penalty without renaming the data loss
+
+A **regularizer** adds a stated preference to the objective. Coupled L2 uses
+
+$$
+P(w)=\frac{\lambda}{2}\sum_{\ell=1}^{D} w_\ell^2,
+\qquad F=L_{\rm data}+P,
+\qquad q_\ell=g_\ell+\lambda w_\ell.
+$$
+
+$P$ is the penalty, $F$ the total objective and $q$ its weight gradient. Lambda controls the penalty's strength. Its derivative is $\lambda w$ because differentiating $w^2/2$ gives $w$. Changing lambda alone does not alter the starting forward graph or data loss.
+
+At the default $\lambda=1/4$, sum of squared weights is $3/4$, so $P=(1/8)(3/4)=3/32$. Thus $F=1/128+3/32=13/128$. Each total gradient is $1/32+(1/4)(1/2)=5/32$, giving total norm $5\sqrt{3}/32$. The data-gradient norm remains $\sqrt{3}/32$. A larger total gradient here partly expresses the penalty; it is not evidence of a larger data error.
+
+For plain SGD, coupled L2 and matching decoupled shrinkage are algebraically equal:
+
+$$
+w'_\ell=w_\ell-\eta(g_\ell+\lambda w_\ell)
+=(1-\eta\lambda)w_\ell-\eta g_\ell.
+$$
+
+Both sides use the same old weights and gradients. At $\eta=1/8$ every default weight becomes $1/2-(1/8)(5/32)=123/256$. The implementation evaluates both expressions separately; alternate binary64 orders can differ in their last bits without changing this real-arithmetic identity.
+
+## Why the first adaptive steps differ
+
+Adam scales a gradient using moving first and second moments. To compare penalty placement without hiding a training engine, we declare only the **first** step: old moments zero, timestep $t=1$, and fixed $\beta_1=\beta_2=1/2$. For whichever gradient $a$ that branch uses,
+
+$$
+m=\tfrac12a,\quad v=\tfrac12(a\,a),\quad
+\widehat m=m/(1/2),\quad\widehat v=v/(1/2),\quad
+\Delta(a)=\frac{\eta\widehat m}{\sqrt{\widehat v}+\varepsilon}.
+$$
+
+The hats denote bias-corrected moments. Epsilon is added **outside** the square root, matching IV-13. In real arithmetic this simplifies to $\eta a/(|a|+\varepsilon)$. The code preserves the explicit moment operations: a tiny squared gradient or half-gradient can underflow, so the shortcut is not a universal binary64 identity. The trace exposes all those actual operands.
+
+Coupled first Adam uses $a=q$ and sets $w'=w-\Delta(q)$. First AdamW uses $a=g$ and sets
+
+$$
+w'=w-\Delta(g)-\eta\lambda w.
+$$
+
+The decay term uses the old weight. It stays outside the moments. These are distinct update rules, although lambda zero removes this particular difference.
+
+For default coupled $q=5/32$, the moments are $m=5/64$, $v=25/2048$, corrected moments $5/32$ and $25/1024$, root $5/32$, and denominator $5/32+1/8=9/32$. The numerator is $5/256$, so $\Delta(q)=5/72$ and $w'=31/72$.
+
+For AdamW, $g=1/32$ gives $m=1/64$, $v=1/2048$, corrected root $1/32$ and denominator $5/32$. Its data move is $1/40$, and old-weight decay is $1/64$. Hence
+
+$$
+w'_{\rm AdamW}=1/2-1/40-1/64=147/320.
+$$
+
+Every column updates the full independent vector simultaneously. A subsequent loss is freshly recomputed from that vector and the selected activation; the display never substitutes a predicted reduction from a gradient formula. At defaults the exact new data losses are $(31/72)^6/2$ and $(147/320)^6/2$ for the two adaptive branches. These are data losses, not total regularized objectives.
+
+As another hand check, changing only depth to one gives $g=1/2$, $q=5/8$. Coupled first Adam yields $19/48$ and first AdamW yields $123/320$. Parameter values can differ even without depth. A single step does not establish which optimizer is better, and an arbitrary learning rate need not lower the data loss.
+
+## Read the program and keep its limits visible
+
+The actual NumPy source below validates every field, builds independent weights, records each forward product, and runs the explicit reverse chain. It then constructs the four parameter vectors from the same starting state. Its shared helper, shown next, supplies finite checks, trace packaging and the JSON boundary. Neither file uses autodiff or a numerical-gradient shortcut.
+
+<PythonSource source={python} />
+<PythonSource source={helpers} />
+
+Omitting the CLI state argument uses defaults; a full JSON object replaces every field, and `-` reads that object from standard input. Keep both files together. These sources have not been executed during the resource hold. Independent product-based Fraction and nonlinear Decimal authorities, unit tests, parity checks and browser behavior still require owner-authorized validation.
+
+Reset restores all controls and recomputes first steps from zero moments. It does not resume any training history. Use the five exercises in the lab to separate a parameter partial from initializer sensitivity, reconstruct a gradient cell and objective, predict a depth edit, and distinguish SGD algebra from adaptive decay placement.
+
+The key habits are concrete: follow actual forward and reverse factors, measure the norm of the specified vector, keep data loss separate from penalty, and declare optimizer state and arithmetic order. In Part III, the same discipline will explain how a discrete token ID selects a vector row and how a real gradient can update that selected embedding.

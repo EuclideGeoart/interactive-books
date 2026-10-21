@@ -7,3 +7,5 @@ Independent fourth application in the interactive-books monorepo. Source impleme
 Read documentation/IMPLEMENTATION_LEDGER.md, documentation/MASTER_PLAN.md and documentation/OPEN_VALIDATION_RISKS.md. The historical proposal is preserved in documentation/dossier; newer user authorization controls source sequencing.
 
 The deferred independent-oracle runner invokes Python with `-E` so `PYTHONOPTIMIZE` cannot disable assertions. Direct oracle invocations must use `python3 -E` without `-O`; neither route is authorized during the resource hold.
+
+After explicit validation clearance, `BOOK_IV_OPTIONAL_TORCH=yes` enables the optional real-framework unit suite. It is skipped by default; if requested and Torch is unavailable, it fails with UNAVAILABLE. Synthetic report fixtures test parsing only and never count as framework execution. No automatic framework installation is provided.
