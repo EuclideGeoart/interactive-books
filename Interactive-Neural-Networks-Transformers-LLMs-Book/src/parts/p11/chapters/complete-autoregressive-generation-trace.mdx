@@ -1,0 +1,287 @@
+---
+chapterId: IV-47
+title: "Complete Autoregressive Generation Trace"
+description: "Trace two actual uncached model calls, their last-row conditional choices and exact seed draws, then distinguish emitted IDs, consumed inputs and EOS, budget or context stopping."
+prerequisites: [IV-44, IV-45, IV-46]
+---
+
+import IV47Lab from '../IV47Lab';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import PythonSource from '../../../ui/PythonSource.astro';
+import wrapperSource from '../../../../code/python/p11/iv47.py?raw';
+import generationSource from '../../../../code/python/p11/generation_reference.py?raw';
+import samplingSource from '../../../../code/python/p11/sampling_reference.py?raw';
+import choiceSource from '../../../../code/python/p11/choice_reference.py?raw';
+import tinySource from '../../../../code/python/p10/tiny_reference.py?raw';
+import iv39Source from '../../../../code/python/p09/iv39.py?raw';
+import bpeSource from '../../../../code/python/p09/bpe_reference.py?raw';
+import tokenSource from '../../../../code/python/p09/token_reference.py?raw';
+import headSource from '../../../../code/python/p06/head_reference.py?raw';
+import componentSource from '../../../../code/python/p07/component_reference.py?raw';
+import ffnSource from '../../../../code/python/p07/ffn_reference.py?raw';
+
+Suppose the supplied prompt is `a`. Choosing another a produces `aa`; choosing a again produces `aaa`. What did the model actually process to make those two choices? This chapter joins the tokenizer, numerical forward calculation and explicit choice policy into one short loop whose input prefix is visible at every call.
+
+**Learning objective:** Generate a short sequence with inspectable logits and deterministic RNG.
+
+<IV47Lab client:load />
+
+At reset, sampling uses temperature1, top-k3, top-p1, seed0 and a two-token generation budget. The actual call inputs are `[97]` and then `[97,97]`. The emitted IDs are `[97,97]`, decoding to `aa`; together with the prompt, logical result IDs are `[97,97,97]`, decoding to `aaa`. The final third a has been emitted but has **not** been processed by another model call.
+
+Use **Actual model call to inspect**, **Observed position / attention query**, **Attention key position** and **Active compact model class** to inspect saved evidence. Only executed calls appear, and indices clamp to actual current shapes. In sampling mode the additional **Active compact sampling class to inspect** reads that call's last-row sampler independently of the model-row inspector. These selectors preserve graded answers. **Calculation step** selects trace evidence independently; raw input edits, **Reset example** and trace navigation clear grades. Changing an inspector does not change which final row actually emitted a token.
+
+Review <PrerequisiteLink id="IV-44" /> for prefill, absolute positions and uncached recomputation; <PrerequisiteLink id="IV-45" /> for greedy choice; and <PrerequisiteLink id="IV-46" /> for the complete seeded sampling policy. Book II's <PrerequisiteLink id="II.9" /> and <PrerequisiteLink id="II.10" /> explain the products and shapes below, while <PrerequisiteLink id="VIII.10" /> explains reproducible streams. Book III's <PrerequisiteLink id="III-16" /> reviews class probabilities and <PrerequisiteLink id="III-39" /> numerical reliability. The composed forward calculations in <PrerequisiteLink id="III-40" /> and <PrerequisiteLink id="III-41" /> prepare the same distinction used here: calculating with disclosed fixed weights is not training them.
+
+## Four different things to count
+
+**Autoregressive generation** means choosing a new item conditional on the already observed prefix, then using that item in a later prefix if the loop continues. A **prompt** is the initial supplied text. A **token** is a piece with an integer public ID. **Byte-pair encoding**, or BPE, learns and applies explicit piece-combination rules. Prompt tokenization occurs once with the fixed training corpus `abab`, merges0..2 and automatic EOS insertion off.
+
+**Prefill** is the first model call on the actual prompt IDs. A later **decode call** here recomputes the entire observed prefix. A **key/value cache**, or KV cache, would reuse saved attention keys and values; this implementation has none. Both cache-used and cache-entry counts remain0. There is no eviction or hidden sliding window.
+
+Keep four lists or counts separate. Observed IDs enter an executed forward call. Generated IDs are actual choices emitted by this loop. Logical result IDs contain the original prompt followed by those emissions. Work tokens count **all input rows recomputed across calls**. A newly emitted token need not already be a consumed model input.
+
+<div class="table-scroll" role="region" aria-label="Complete default generation call inputs choices work and pending final token" tabindex="0">
+<table>
+<caption>Two executed calls produce two emissions and one pending final token</caption>
+<thead><tr><th scope="col">Actual call</th><th scope="col">Observed IDs; positions</th><th scope="col">Last row used for choice</th><th scope="col">Emission; next RNG state</th><th scope="col">Work rows</th><th scope="col">Logical result after append</th></tr></thead>
+<tbody>
+<tr><th scope="row">Prefill</th><td><code>[97]; [0]</code></td><td>row0, conditional on a</td><td>a/97; 1013904223</td><td>1</td><td><code>[97,97]</code></td></tr>
+<tr><th scope="row">Uncached decode</th><td><code>[97,97]; [0,1]</code></td><td>row1, conditional on aa</td><td>a/97; 1196435762</td><td>2</td><td><code>[97,97,97]</code></td></tr>
+</tbody>
+</table>
+</div>
+
+Thus model calls=2, generated tokens=2, work tokens=1+2=3, newly generated IDs consumed by later calls=1, and logical result token count=3. The stop is the token budget. There is no third call on `[97,97,97]`, no output row for the final pending a, and no third RNG draw. Attention score-cell work is1²+2²=5 for the two saved full matrices; this is a source-level operation count, not measured time or a claim about production speed.
+
+The pending a still has a saved probability **as the token selected after aa**. That probability comes from row1 of the second call. What is absent is a new forward row that treats this final a as an input and predicts a token after aaa. A probability of an emitted token and a probability row computed from that token are different evidence.
+
+## Name the vocabulary, parameters and shapes
+
+The fixed compact map is `[97,98,512,256,257]`, meaning a, b, EOS, ab, abab. EOS means **end of sequence**, an explicit terminal marker here. Compact indices are0..4; public ID512 addresses compact row2 rather than requiring513 rows. With m merges, active vocabulary count V=3+m takes the first V entries of that map. The m used here is a merge count, distinct from a maximum in softmax.
+
+An **embedding** gathers a feature row for an input ID. The full embedding matrix E has five rows and two feature columns. At reset its rows are `(1,0)`, `(0,1)`, `(0,0)`, `(1/2,1/2)`, `(1,1)`. The **readout** converts final feature rows into class scores with U's two rows `(1,0,0,0,0)` and `(0,1,0,0,0)`, then adds the zero bias vector. These are hand-set untrained parameters. All ten E entries, ten U entries and five biases are stored and validated, including inactive values.
+
+Control names follow those indices: `e30` is embedding row3, feature0; `u12` is readout feature1, compact class2; `b2` is the bias for that same class, EOS512. `merges` controls actual BPE rules and hence the active prefix V. Editing a public ID's embedding changes its gathered feature row; it does not change the token's byte expansion or use the public integer as a feature.
+
+A **tensor** is an array with named dimensions. Let T denote the current call's actual observed-token count. Batch count B=1, feature width D=2, head count H=1, query/key width Dk=2, value width Dv=2 and hidden FFN width3 are fixed. Here T is a token count, not temperature; temperature is τ.
+
+<div class="table-scroll" role="region" aria-label="Generation forward tensor shapes and meanings for each actual call" tabindex="0">
+<table>
+<caption>Named dimensions of each actual observed-prefix calculation</caption>
+<thead><tr><th scope="col">Quantity</th><th scope="col">Shape; named axes</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr><th scope="row">E; U; bias</th><td><code>[5,2]; [2,5]; [5]</code></td><td>ModelRow×D embeddings, D×ModelRow readout, ModelRow biases</td></tr>
+<tr><th scope="row">Input IDs; gathered rows</th><td><code>[T]</code>; Position</td><td>Public names and compact storage addresses</td></tr>
+<tr><th scope="row">X, LN1, R1, LN2, F, Y</th><td><code>[1,T,2]</code>; B,T,D</td><td>Gathered, normalized, residual and final features</td></tr>
+<tr><th scope="row">Q, K, value heads</th><td><code>[1,1,T,2]</code>; B,H,T,Dk or Dv</td><td>Queries, keys and features to mix</td></tr>
+<tr><th scope="row">Attention scores, mask, weights</th><td><code>[1,1,T,T]</code>; B,H,Query,Key</td><td>Comparisons, permissions and normalized mixing weights</td></tr>
+<tr><th scope="row">FFN hidden features</th><td><code>[1,T,3]</code>; B,T,HiddenFeature</td><td>Three computed hidden coordinates</td></tr>
+<tr><th scope="row">Logits; base probabilities</th><td><code>[T,V]</code>; Position,Class</td><td>Every actual row, active classes only</td></tr>
+<tr><th scope="row">Sampling scores, masks, probabilities</th><td><code>[V]</code>; Class</td><td>Choice evidence for the final computed row only</td></tr>
+</tbody>
+</table>
+</div>
+
+A **query** compares the current position with **keys** at allowed positions; **values** supply the features mixed by those comparisons. One **head** performs one such mixture. An **attention weight** is a probability over key positions; a **class probability** is over possible next-token classes. They are different arrays even when their dimensions are small. A causal mask permits key j only when j≤i for query i. Masked attention probabilities are exactly0; the full raw score matrix can still contain forbidden comparisons.
+
+A **residual** adds a branch's input features back to its transformed features. **Layer normalization** centers and rescales features within each token. A **feed-forward network**, or FFN, transforms features within that same row. These operations do not mix a future token into an earlier query. Feature-last rows `[T,2]` multiplied by U's active columns `[2,V]` give `[T,V]`; this explicitly transposes the storage viewpoint of the earlier books' mathematical column vectors. An ID is a label, not a scalar feature multiplied by U.
+
+## Derive the full one-a forward call
+
+The following hand calculation uses exact real arithmetic. The trace must retain the actual scalar products, sums and library functions; simplified identities are explanations, not replacements for saved computed operands.
+
+Gather a/97 to obtain X=(1,0). For a two-feature row x=(x₀,x₁), the fixed normalization uses
+
+$$
+\mu=(x_0+x_1)/2,\quad
+v=((x_0-\mu)^2+(x_1-\mu)^2)/2,\quad
+n_d=(x_d-\mu)/\sqrt{v+1}.
+$$
+
+μ is the mean, v the population variance and d is feature0 or1. The constant1 inside the root is epsilon. Fixed scale γ=(1,1) and offset β=(0,0) then leave n unchanged. For X=(1,0), μ=1/2, centered features `(1/2,−1/2)`, squared deviations `(1/4,1/4)`, variance1/4 and root√5/2. Define α=1/√5, so LN1=(α,−α).
+
+Q, K and value projections are identity matrices. Each projected first coordinate is `α·1+(−α)·0=α`; the second is `α·0+(−α)·1=−α`. **RoPE**, rotary positional encoding, rotates Q and K at absolute position t through t radians:
+
+$$
+R_t(v_0,v_1)=(v_0\cos t-v_1\sin t,\ v_0\sin t+v_1\cos t).
+$$
+
+The only pair has frequency1; t=0 uses cos0=1 and sin0=0, retaining `(α,−α)`. Values are not rotated. The only dot product is `α·α+(−α)·(−α)=2α²`. Divide by√Dk=√2 and define g=2α²/√2. There is one allowed key. Subtract maximum g, exponentiate0 to1, add starting at0, then divide1/1: attention weight1. Weighted value coordinates are `0+1·α=α` and `0+1·(−α)=−α`. Identity output projection preserves them.
+
+The first residual is R1=(1+α,−α). Its mean is1/2. Define Δ=1/2+α; centered features are `(Δ,−Δ)`, the sum of squared deviations is2Δ² and the variance isΔ². Define ρ=Δ/√(Δ²+1), giving LN2=(ρ,−ρ).
+
+The fixed FFN weights have rows `(1,0,0),(0,1,0)` in W1 of shape `[2,3]`, and `(1,0),(0,1),(0,0)` in W2 of shape `[3,2]`; both biases are0. Thus the three preactivations are `(ρ,−ρ,0)`. **ReLU** keeps a positive value, replaces a negative value by0 and maps0 to0, so hidden features are `(ρ,0,0)`. Output sums are `((0+ρ·1)+0·0)+0·0=ρ` and `((0+ρ·0)+0·1)+0·0=0`. The third coordinate is computed, not omitted.
+
+The second residual gives Y=(1+α+ρ,−α). Write A=1+α+ρ. Readout class a is `A·1+(−α)·0+0=A`; b is `A·0+(−α)·1+0=−α`; EOS is `A·0+(−α)·0+0=0`. Therefore the logits are `(A,−α,0)`. Since A>0, subtract maximum A to obtain `(0,−α−A,−A)`. With h=exp(−α−A) and j=exp(−A), the compact running denominator is1,1+h,(1+h)+j, starting at0. The whole real class row is
+
+$$
+P=(1,h,j)/S,\qquad S=(1+h)+j,\qquad \mathrm{LSE}=A+\ln S.
+$$
+
+P is conditioned on the actual supplied prefix `a`. Both h and j lie strictly between0 and1, so S<3 and P_a=1/S>1/3. The first seed draw is `1013904223/4294967296<1/3`; sampling selects a. No token score has been trained to make that happen.
+
+## Derive the second call rather than assuming repetition
+
+After the first nonterminal emission, the next observed IDs are `[97,97]`. Gathering and both local normalizations repeat the same feature calculations for **each** row, with positions0 and1. RoPE supplies q₀=k₀=(α,−α) and
+
+$$
+q_1=k_1=(\alpha(\cos1+\sin1),\ \alpha(\sin1-\cos1)).
+$$
+
+The two diagonal dot sums are2α². Either off-diagonal dot sum simplifies to2α²cos1. After division by√2 the ideal full score matrix has rows `(g,g cos1)` and `(g cos1,g)`. The row0/key1 comparison is forbidden. Its masked weight is0, so row0's attention weights are `(1,0)` and its mixed value remains `(α,−α)`.
+
+For the last row, maximum g gives shifted terms `(exp(g(cos1−1)),1)`. Define q=exp(g(cos1−1)); its ordered denominator is `(0+q)+1=q+1`. Attention weights are `(q/(q+1),1/(q+1))`. Both unrotated values are `(α,−α)`, so the first mixed coordinate is
+
+$$
+0+\frac{q}{q+1}\alpha+\frac1{q+1}\alpha=\alpha,
+$$
+
+and the second is its negative. This is why, in exact real arithmetic, both rows have the same R1, Δ, ρ, FFN output, Y and logits `(A,−α,0)` derived above. Software still computes both products and additions; rounded weights need not sum to exactly1, and the stored rows need not be bitwise identical to this simplification or to each other.
+
+The second selection uses **row1 from the actual call on aa**. At τ=1,k=3,p=1, all three class candidates survive. Their score rank is a, EOS, b, since A>0>−α. Their public-ID CDF order is a, b, EOS. The ideal-real ranked base mass runs `1/S`, `(1+j)/S`,1. Top-k Q equals P in reals, top-p1 keeps all three, and the final kept-Q mass runs through the same ranked values before the final division. The actual trace saves every computed stage even when its real simplification is identity. CDF cumulatives in public order are `1/S`, `(1+h)/S`,1.
+
+The LCG's second full product plus increment is
+
+$$
+1664525\cdot1013904223+1013904223
+=1687669940693298
+=392941\cdot4294967296+1196435762.
+$$
+
+Hence the next state is1196435762. Its numerator multiplied by3 is3589307286<4294967296, so this uniform is also below1/3. Since the last row's ideal P_a>1/3, the second choice is a. These inequalities establish the hand example's separated real decisions; deferred independent numerical bounds must also bind the actual computed rows. They are not observed runtime outputs.
+
+Every emission has a **raw model conditional probability**: gather P from that actual forward call's final row at the compact class actually selected. For the first default a this means the row conditional on prefix a; for the second it means the row conditional on prefix aa. Sampling may choose a non-greedy class, so the greedy winner's NextProbability cannot supply this value. The class map must be the actual forward map. This is not a marginal probability for a anywhere in a string, and an old or independently inspected row cannot replace the current final row.
+
+In sampling mode there is also a **sampling-policy probability**, gathered from the actual sampler FinalP at that same selected class. It can differ from the raw model P because temperature and filters change the distribution. Even the sampler's temperature-scaled full-vocabulary base P is distinct from the unscaled forward P. At reset all three have the same exact-real expression1/S, but their actual saved computations still remain separate evidence. In greedy mode preserve the chosen class's raw model P; do not overwrite it with1 or invent a sampledProbability, sampling array or draw. The deterministic choice rule and the model's probability are different statements.
+
+The fixed-seed LCG run is deterministic and each draw belongs to the finite grid of integer multiples of2⁻³² below1. These policy probabilities do not establish independent continuous random draws, exact empirical frequencies over a run, or language quality.
+
+## A non-greedy emission separates the three probabilities
+
+Set every E entry to0, all biases0 except b1=1, temperature2, top-k2, top-p1, seed634785765 and maxNew1. Leave the other reset parameters unchanged. Every hidden row and Y is0, so the raw model logits are `(0,1,0)`. The greedy winner is b/98, with raw model probability e/(e+2). Temperature division gives `(0,1/2,0)`. Write f=exp(1/2)=√e. Its full temperature-base distribution is `(1,f,1)/(f+2)`. Ranking keeps b then a, since a97 precedes EOS512 on the score0 tie. Their base mass is `(f+1)/(f+2)`; top-k renormalization and top-p1 give the real final distribution `(1,f,0)/(f+1)`.
+
+The exact seed preimage from IV-46 produces u0. Public CDF order begins with a, whose positive interval therefore wins, even though b had the greatest raw logit. The selected compact class is0. For this same emitted a conditional on the current prefix, raw model P is `1/(e+2)`, temperature-base P is `1/(f+2)`, and final sampling-policy P is `1/(f+1)`. The greedy winner's `e/(e+2)` is a different class's probability and must not be copied as a's model P. These are exact-real derivations; each corresponding saved floating computation must remain its own actual evidence.
+
+## The loop's order decides what exists
+
+Before each forward call, require an observed prefix of at most3 IDs. Compute all its rows, choose from its final row, append exactly that public ID, then evaluate stopping in this order:
+
+1. **EOS:** stop immediately if the emitted ID is512.
+2. **Token budget:** otherwise stop if the number emitted has reached `maxNew`, which is1 or2.
+3. **Context cap:** otherwise stop if feeding the extended prefix into another call would exceed3 observed IDs.
+
+Only if continuing does the emitted non-EOS ID enter the next forward call. Absolute positions are always0..T−1; a new API call does not reset the appended token's position to0. Repetitions are allowed. There is no repetition penalty or hidden forced alternate token.
+
+For an EOS example, set every E entry to0, keep the other reset readout values, and set EOS bias `b2=4` while other biases are0. Every hidden row and Y is0; the class logits are `(0,0,4)`. Under greedy strategy, EOS uniquely wins. Under sampling with k=1, only EOS remains and it is selected with final-policy probability1, still consuming one draw. Its raw model probability remains exp(4)/(exp(4)+2), strictly below1; greedy determinism also leaves that model probability unchanged. With `maxNew=2` this is one call and one emission; EOS wins before considering a second call. No EOS embedding is gathered, no second-call tensor is created, and strict decoding strips the terminal marker. With `maxNew=1`, EOS still has precedence over the simultaneously exhausted budget.
+
+For the context example, use raw text `aaa`, merges0 and greedy reset parameters. The actual prompt has3 IDs. Every value row is the same a embedding's normalized value; causal mixtures preserve it in exact real arithmetic, so the dominant a readout remains the hand expectation. One call may emit a **logical fourth ID**. At `maxNew=2`, the loop stops for context because another call would need four observed IDs. It never processes T=4. At `maxNew=1`, the same append stops for budget first. The output may contain four logical IDs while the last one has no Y, logits, P, RoPE or attention row. A logical append slot is not evidence of an executed model position.
+
+Greedy strategy0 selects the saved greatest computed logit with IV-45's lowest-compact-index tie rule. It uses zero RNG draws and leaves the seed unchanged. It does not create pretend temperature/filter/CDF/RNG arrays for that decision. Sampling strategy1 executes IV-46's actual policy and advances once per emission, including k=1. Each sampling emission keeps both its raw forward P at the selected class and its final sampling-policy probability. A greedy-winner probability is not a substitute when sampling selects a different class. Sampling fields still validate in greedy mode.
+
+## Preserve token boundaries and decode the result strictly
+
+The next input prefix is assembled from actual IDs, never by decoding text and retokenizing it. With two learned merges, the rules combine a,b to256 and then256,256 to257. A prompt `ab` becomes `[256]`. If a policy emits256, the next prefix is `[256,256]`, decoding to `abab`; freshly tokenizing those characters would give `[257]`, a different model input and work count.
+
+After stopping, the strict decoder expands the final logical IDs with the actual learned rules, removes EOS only when EOS actually stopped the run, reconstructs UTF-8 bytes and decodes valid Unicode scalars. At reset `[97,97,97]` expands one byte97 per ID and gives bytes `[97,97,97]`, hence `aaa`. This is reconstruction from real ID expansions, not a hard-coded returned word. The prompt remains part of the decoded logical result.
+
+With all E entries and biases0, all final features and logits are0, giving uniform base class probabilities. Greedy ties select compact0; sampling still follows its seed and filters. Neither repeated a nor a changed continuation establishes learned language ability. No targets, loss, derivatives, parameter updates or training process are part of this loop.
+
+## Read the actual calls and their probability evidence
+
+The first four summaries are `generatedTokens`, `modelCalls`, `workTokens`, `finalSeed`: reset gives2,2,3,1196435762 by the hand derivation. The root is `status,outputs,steps,tensors,texts`. `stopReason` is EOS, TOKEN_BUDGET or CONTEXT_LIMIT; numeric `stopCode` is1,2 or3 respectively. It is0 only at a continuing append. `pendingID` and `pendingPosition` identify the final logical emission without asserting another neural row.
+
+`Call0InputIDs` and, only when executed, `Call1InputIDs` show actual call inputs. Their complete forward tensors include `Call0Y`, `Call0Logits`, `Call0P` and the corresponding Call1 tensors. For call j, inspect `call{j}_decision` and its actual `lastRow` input, then `selectedRow` and `selectedID` outputs. `call0SelectedModelProbability` and any `call1SelectedModelProbability` are gathered from those actual unscaled forward P rows. `SelectedModelProbabilities` has shape `[modelCalls]`, axis Emission. It retains a raw model probability for every emission, even a sampled non-greedy class.
+
+Only sampling adds `call0SelectedTemperatureBaseProbability` and `call0SelectedSamplingProbability`, with corresponding call1 fields only for an executed second call. Tensors `SelectedTemperatureBaseProbabilities` and `SelectedSamplingProbabilities` have that same Emission shape. The final-emission aliases are `selectedModelProbability` and, sampling only, `selectedTemperatureBaseProbability` and `selectedSamplingProbability`. They are different sources, not interchangeable copies of a greedy winner. For a sampling call j, the full helper evidence is prefixed `Call{j}Sample`: its BaseP is temperature-scaled, while FinalP is post-filter. Greedy has none of those sampling arrays or sampling-only aliases.
+
+`PromptIDs`, `GeneratedIDs`, `ResultIDs` and `ObservedIDs` distinguish the four lists discussed above. At reset they are `[97]`, `[97,97]`, `[97,97,97]` and `[97,97]`. `ConsumedGenerated` is `[1,0]`, `CallLengths` is `[1,2]`, `CallLastRows` is `[0,1]`, `OutputPositions` is `[1,2]`, `WorkRunning` is `[1,3]` and `ScoreRunning` is `[1,5]`. The one-entry `PendingID` and `PendingPosition` identify97 at logical position2. `ResultBytes` comes from actual strict expansion. No absent call1 field or pending neural probability is filled with zero.
+
+The full trace retains `tokenizer_*`, then each actual `call0_*`/`call1_*` forward and optional sampling operation, its decision and append, actual `result_*` strict decoding, and finish. Source counting gives236 default sampling steps/227 tensors or198 greedy steps/147 tensors for the same real default path. The maximum source bound is436 steps: forward311, sampler46, prompt55, decoder18 and outer6. The conservative signed bound476 is also below480 and the trace cap512. These counts explain complete retention; none is runtime evidence.
+
+## Input limits and honest numerical evidence
+
+The raw state contains text, the original26 numeric tiny-model fields, then strategy, temperature, topK, topP, seed and maxNew. String type is checked first; all numeric fields validate in their original order before Unicode or prompt-domain semantics. Strategy must be integer0 or1; τ∈[1/4,4], integer k1..V, 0<p≤1, integer seed0..4294967295, integer maxNew1..2. E/U entries lie in [−2,2], biases in [−4,4], and merges is integer0..2. Invalid inactive parameters or sampling controls invalidate even a greedy or EOS-stopping state. No coercion, extra fields or accessors are accepted.
+
+The prompt is raw a/b text, at most6 UTF-8 bytes, with no trimming or normalization. Validation checks more than6 UTF-16 units before malformed surrogates, then actual byte length, then alphabet and finally empty text. Empty text is UNAVAILABLE. Actual BPE must produce1..3 prompt IDs; a longer prefix is UNSUPPORTED_SIZE and is never cropped. This is a new three-token prompt boundary, not a hidden relaxation of IV-44's two-token prompt helper.
+
+Each executed forward retains all57 real tensor records and all primitive steps. Prompt BPE, actual choices, RNG operations, append/stop decisions and final strict decoding remain evidence too. An absent call or greedy sampling branch has no fabricated arrays to inspect. Row-work counts and score-cell counts describe this bounded uncached program, not benchmarks. The two-call worst case uses lengths2 and3, not two calls of length3: a length3 observed prefix can only emit once before context stopping. No trace truncation is justified by calling a pending tail an unobserved row.
+
+An independent **conditional witness** checks this actual path: independently tokenize the prompt, verify the current observed-prefix forward record, bind the choice logits to its actual final row, verify the filter arithmetic and exact RNG, then append the verified emission. Repeat only if the declared stop policy permits it. It must also check copies, aliases, shapes, orders, absent branches and final decoding. A fixed seed guarantees the integer uniform stream; it does not guarantee one universal floating-point token path near probability boundaries across elementary libraries. A different ID cannot be hidden inside a larger numeric tolerance.
+
+The numerical bounds assume the declared four-ulp elementary-library allowance, nearest binary64 rounding, gradual underflow and unfused products/additions. An ulp is a spacing unit between adjacent representable values at the relevant magnitude. These are explicit conditions for the independent enclosures, not measured properties of an environment checked in this chapter.
+
+The algebra above is an independent manual derivation, not an executed numerical acceptance check. The ordinary finite-precision operation order, transcendental bounds, actual UI, Python parity and full witness validators still require the deferred owner validation. All checks remain UNRUN under the resource hold. IV-08 and IV-25 remain source-protected, not runtime-frozen.
+
+## Read the actual Python loop and its complete local closure
+
+All eleven panels below import the maintained source files as raw text. Keep their relative directories intact. NumPy is the external numerical dependency; the loaders and command-line handling use Python's standard library. The wrapper supports defaults, one complete replacement JSON state and `-` for JSON on standard input. Missing fields are errors, not a partial update merged with reset values. Displaying this source does not run it or establish numerical parity.
+
+**1. Chapter wrapper — `code/python/p11/iv47.py`.** `derive_iv47` returns the complete guarded generation record, including texts. Invalid inputs produce the typed unavailable triple instead of a stale successful trace. The wrapper's `source_self_check` is an explicit deferred leaf.
+
+<PythonSource source={wrapperSource} />
+
+**2. Bounded loop — `code/python/p11/generation_reference.py`.** `generation_state` validates all33 raw fields. `generation_prompt` enforces the new three-token bound, obtains actual IV39 prompt evidence once and preserves the original raw text. `_tokenizer_rules` reconstructs the actual learned rules. `generation_record` calls `forward_tiny` on each real observed prefix, chooses from its last row, gathers raw model P at the selected class and, sampling only, saves its temperature-base and final-policy probabilities. Follow the append, stop and continuation branches before the strict final decoder. The returned record keeps complete actual operands,57 tensors per call and detached texts; no final emitted ID receives a fictional forward call.
+
+<PythonSource source={generationSource} />
+
+**3. Sampling mechanics — `code/python/p11/sampling_reference.py`.** `sample_next` receives that call's actual last-row logits and current seed. It computes temperature division, full stable base P, public-ID tie ranking, top-k and top-p masses and divisions, public-order CDF, exact LCG and half-open predicates. `rng_step` returns the actual next state; a single-candidate decision still advances it. This helper is not called in greedy mode.
+
+<PythonSource source={samplingSource} />
+
+**4. Full scaled-base distribution — `code/python/p11/choice_reference.py`.** `direct_distribution` records max, each shifted exponential, compact-order sum, logS, LSE and probabilities. Its own greedy metadata is a separate decision at scaled logits. Neither its greedy NextProbability nor the unscaled forward winner can replace model P at a sampled non-greedy class.
+
+<PythonSource source={choiceSource} />
+
+**5. Same numerical decoder — `code/python/p10/tiny_reference.py`.** `forward_tiny` gathers actual IDs and computes layer normalization, Q/K/value projections, absolute-position RoPE, causal attention, residuals, the second normalization, three-coordinate FFN and readout. `_class_row` computes every actual class probability row. The file also contains IV-43 objective code, but this generation path calls the ID-based forward directly, without targets, loss or derivatives. Real NumPy float64/int32/bool arrays back the full tensor evidence.
+
+<PythonSource source={tinySource} />
+
+**6. Actual prompt BPE composition — `code/python/p09/iv39.py`.** `derive_iv39` trains on fixed `abab`, applies requested merges to the separate prompt, and retains both real reconstructions with EOS off. This supplies the prompt IDs and rules; it is never called again on decoded characters after an emission.
+
+<PythonSource source={iv39Source} />
+
+**7. Learned rules and strict inverse — `code/python/p09/bpe_reference.py`.** `train_bpe` counts pairs, resolves the declared numeric ties and replaces disjoint occurrences. `encode_bpe` applies rules in rank order. `decode_bpe_ids` expands the actual final IDs using those rules and strips EOS only when instructed by the actual EOS stop. Read this code to distinguish appending `[256,256]` from freshly tokenizing `abab`.
+
+<PythonSource source={bpeSource} />
+
+**8. Strict Unicode/UTF-8 codec — `code/python/p09/token_reference.py`.** `utf16_length`, `utf8_encode` and `utf8_decode` keep UTF-16 storage units, Unicode scalars and emitted bytes distinct. Malformed scalars are rejected rather than silently normalized or replaced. Integer token/byte storage stays separate from neural features.
+
+<PythonSource source={tokenSource} />
+
+**9. Head operations — `code/python/p06/head_reference.py`.** `project_heads` computes all projection products and explicit layout changes, `attend_heads` retains raw scores, permissions, allowed-only normalization and value mixtures, and `join_heads` assembles the head with its output projection. The tiny caller supplies its actual identity projections and fixed one-head shape; the helper's separate default is not a hidden generation configuration.
+
+<PythonSource source={headSource} />
+
+**10. Normalization and residuals — `code/python/p07/component_reference.py`.** `feature_norm` saves means, centered squares, population variance and epsilon-inside-root division. `same_shape_add` validates matching dimensions before residual addition. These operations are local to feature rows, so they do not introduce a future-token dependency.
+
+<PythonSource source={componentSource} />
+
+**11. Actual FFN — `code/python/p07/ffn_reference.py`.** `feed_forward` computes all hidden products, biases, ReLUs and output sums in the stated order. The hand example's third hidden zero is a genuine computed coordinate, not an omitted branch or a fourth token.
+
+<PythonSource source={ffnSource} />
+
+All new loaders resolve from their own `__file__`; they do not depend on an unrelated current-directory helper. The reused tiny loader temporarily binds its actual component module while loading the unchanged FFN, then restores any previous binding. The guarded boundary handles the separately loaded numerical-fault families, including the tokenizer and sampler. Python records are detached JSON containers; the TypeScript snapshot additionally freezes its copies.
+
+Seven files in this IV47 closure declare `source_self_check`: wrapper, generation, sampling, choice, tiny, IV39 and BPE. Only the existing IV39 check calls another file's check, its BPE check. Thus a later deliberate plan has six explicit calls plus that one nested edge, without separately invoking a duplicate BPE module's check. Across IV46/47 together, IV46 adds one wrapper leaf: eight declaring files, seven explicit calls plus the same nested BPE check. Token/head/component/FFN declare none. No check runs on import or normal queries, and all such calls remain UNRUN here.
+
+## How to reason through the graded checks
+
+For a current-state question, start from the actual prompt IDs rather than character count. List each executed call's observed IDs and final row, then distinguish selected ID, logical append and later consumed input. Add the call lengths to obtain work; count draws only in sampling strategy. Apply EOS before budget before context when more than one stop condition seems possible. For a transfer question, change the stated input and derive the new branch; do not invent a call just to fill a table or assume that a final emitted token was already processed. When a question asks about probability, distinguish raw forward P at the selected class, temperature-scaled base P and final-policy P. Read the requested value for the current prefix, not a remembered default decimal.
+
+The five actual lab questions use these mechanisms:
+
+1. **What makes this an actual autoregressive generation loop?** Each real call uses the currently observed ID prefix; only its final row chooses one emitted ID. Append it, check stopping and continue only when allowed. Tokenize the prompt once, preserve IDs and absolute positions, and leave the last emission pending. No prewritten output string or mandatory extra call supplies the mechanism.
+2. **Which counts match the actual call lengths, generated IDs and consumed-generated flags?** One call emits one ID. Sum `CallLengths` for `workTokens`; read `ConsumedGenerated` for which earlier emissions entered later calls. Reset has two calls/emissions, work3 and one newly consumed ID. Final pending output and old-prefix recomputation explain why these are different counts; they do not imply an invisible cache or measured latency.
+3. **Which interpretation of the selected probabilities is valid?** Sampling's raw model P comes from the actual unscaled last row at the selected class, separately from that class's temperature-base and final-policy P. Borrowing a different greedy winner's probability is wrong. The greedy branch instead preserves its real model P, leaves the seed unchanged and creates no sampled probability or RNG evidence. A deterministic or one-candidate choice does not overwrite model P with1.
+4. **Which stopping interpretation matches the current reason and pending ID?** In the EOS branch, the marker remains logical output but decoding strips it and no later call gathers it. In the context branch, an emitted logical fourth ID remains pending because processing four observed inputs is forbidden. In the budget branch, budget stops before a possible context reason, while EOS would have won first. No branch secretly crops, resets positions or invents a pending row's Y/logits/P.
+5. **With text=ab, merges2, greedy, maxNew2, every U=0, b3=4 and every other bias−4, which result preserves token boundaries?** The prompt is `[256]`. Readout ignores Y because U=0, so actual class3/public256 has score4 and every other active class score−4 at every call. Greedy therefore emits256 twice: calls process `[256]` then `[256,256]`, and retained result `[256,256,256]` decodes to `ababab`. The final256 remains pending, zero draws are consumed, and no retokenization merges the existing IDs into257 or converts repetition into EOS.
+
+## Recap and bridge
+
+- Each choice belongs to the actual final computed row conditional on its observed prefix.
+- Reset calls on a and aa emit aa and reconstruct aaa, using two draws and three work rows.
+- Only the first generated a is consumed by a later call; the last emission remains pending.
+- EOS precedes budget, which precedes context; a logical fourth ID does not imply a T=4 call.
+- This loop recomputes full prefixes with zero cache entries and allows repetitions.
+
+Part XII introduces reusable keys and values and asks when a cached calculation agrees with this explicit uncached reference.

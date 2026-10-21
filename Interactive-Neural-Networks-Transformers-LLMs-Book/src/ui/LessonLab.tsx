@@ -20,6 +20,7 @@ export function LessonLab({id,title,initial,controls,derive,exercises,projection
   const [answers,setAnswers] = useState<Record<string,number>>({});
   const result = useMemo(() => { try { return traceFrom(derive(state)); } catch (error) { return unavailable(error); } },[state,derive]);
   const defined = !invalid && result.status === 'defined' ? result : undefined;
+  const errorDescription = invalid || result.status === 'unavailable' ? `${id}-error` : undefined;
   const frame = defined?.steps[Math.min(cursor,defined.steps.length-1)];
   const showsUpdatedState = !!frame?.state && Object.entries(state).some(([key,value]) => frame.state![key] !== value);
   const questions = useMemo(() => defined ? exercises(defined,state) : [],[defined,state,exercises]);
@@ -55,7 +56,7 @@ export function LessonLab({id,title,initial,controls,derive,exercises,projection
   const controlGroups = [...new Set(controls.flatMap(control => control.group ? [control.group] : []))];
   function renderControl(control: NumericControl) {
     return (<label key={control.key} for={`${id}-${control.key}`}>
-      {control.label}{control.choices ? <select id={`${id}-${control.key}`} name={control.key} value={drafts[control.key]} onChange={event => edit(control.key,event.currentTarget.value)} aria-invalid={!!invalid} aria-describedby={invalid ? `${id}-error` : undefined}>{control.choices.map(choice=><option key={choice.value} value={choice.value}>{choice.label}</option>)}</select> : <input id={`${id}-${control.key}`} name={control.key} type="number" min={control.min} max={control.max} step={control.step ?? 'any'} value={drafts[control.key]} onInput={event => edit(control.key,event.currentTarget.value)} aria-invalid={!!invalid} aria-describedby={invalid ? `${id}-error` : undefined}/>}
+      {control.label}{control.choices ? <select id={`${id}-${control.key}`} name={control.key} value={drafts[control.key]} onChange={event => edit(control.key,event.currentTarget.value)} aria-invalid={!!invalid} aria-describedby={errorDescription}>{control.choices.map(choice=><option key={choice.value} value={choice.value}>{choice.label}</option>)}</select> : <input id={`${id}-${control.key}`} name={control.key} type="number" min={control.min} max={control.max} step={control.step ?? 'any'} value={drafts[control.key]} onInput={event => edit(control.key,event.currentTarget.value)} aria-invalid={!!invalid} aria-describedby={errorDescription}/>}
     </label>);
   }
   return <section class="lesson-lab" aria-labelledby={`${id}-lab-title`} data-lesson={id}>

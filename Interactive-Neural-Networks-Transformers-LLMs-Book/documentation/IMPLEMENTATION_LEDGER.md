@@ -1,6 +1,6 @@
 # Book IV implementation ledger
 
-Updated: 2026-10-21 (Europe/Berlin). Source implementation active. Runtime validation deferred until the user confirms FluxGeo M4/M5 completion AND authorizes Book IV machine use. Heavy validation campaigns executed: **0**. No publication authorization.
+Updated: 2026-10-22 (Europe/Berlin). Source implementation active. Runtime validation deferred until the user confirms FluxGeo M4/M5 completion AND authorizes Book IV machine use. Heavy validation campaigns executed: **0**. No publication authorization.
 
 Branch: feature/book-iv-implementation. Baseline: 1e2f2ba48b86a12033e1c16e2cb8bb2c4b2c46ae. One locked durable linked worktree: ../interactive-books-worktrees/book-iv-development. Canonical main initially clean; protected Book I/II/III tree IDs match original dossier. Read-only remote-tip lookup initially failed DNS, then succeeded with authorized network access: remote main remains 1e2f2ba.
 
@@ -18,12 +18,12 @@ Branch: feature/book-iv-implementation. Baseline: 1e2f2ba48b86a12033e1c16e2cb8bb
 | p08 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Three positional mechanisms; supplementary independent precision audit |
 | p09 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Three complete Unicode/vocabulary/learned-BPE chapters; two sequential source packets |
 | p10 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Complete four-chapter language-model Part; two sequential source packets |
-| p11 | IN PROGRESS — IV44/45 SOURCE-REVIEWED; IV46/47 pending | DEFERRED | Nine bounded packet-A contributors closed; owner integration |
+| p11 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Four complete inference chapters; all packet authors closed; owner integration |
 | p12–p15 | Not started | DEFERRED | Sequential Parts |
 
-Substantive chapter sources authored and source-reviewed: **45/66** (IV-01–IV-45). Part source checkpoints complete: **10/15**. Planned registrations do not count as lessons.
+Substantive chapter sources authored and source-reviewed: **47/66** (IV-01–IV-47). Part source checkpoints complete: **11/15**. Planned registrations do not count as lessons.
 
-Current checkpoint: Part XI packet A IV44/45 source gate complete under dispatch/p11a.md; local source commit pending. Next packet B IV46/47 must complete before whole Part XI commit. Accepted source count45/66,225 corrective exercises and10/15 full Parts. All runtime acceptance remains deferred.
+Current checkpoint: whole Part XI IV44–47 source gate complete under dispatch/p11a.md and p11b.md. Accepted source count47/66,235 corrective exercises and11/15 full Parts. Whole-XI local source commit follows; exact SHA is recorded immediately afterward. Part XII begins only after that commit. All runtime acceptance remains deferred.
 
 Validation evidence: none. No tests, oracle programs, fixture generators, typechecks, builds, installations, browsers, scans, benchmarks or training executed. Static source reading is not runtime evidence.
 
@@ -116,3 +116,9 @@ Part X source commit: **a16a9c634334bce34dbd3c1e0b4bb041b2d78053**. Worktree cle
 Part XI packet A dispatch: Pascal independent mathematics FIRST, Mendel actual numerical inventory before final UI, Chandrasekhar canonical NumPy and Harvey beginner teaching. Four fresh bounded authors, exact disjoint paths in dispatch/p11a.md. All eight Part X contributors closed before XI. Owner locally reviews causal-prefix arithmetic, integration, reuse and self-check invocation graph. No new chapter counted or runtime claim.
 
 Part XI packet A closure: two substantive interactive chapters/ten corrective exercises, actual EOS-off learned BPE and unchanged observed-ID decoder with explicit uncached prefill/append/EOS/no-retokenization evidence, direct stable logits/P/compact-greedy mechanism, maintained nine/two-file NumPy closures, independent Fraction/Decimal120/interval authorities,28valid/36bad patches plus7direct-prompt cases, complete unit/V3/V5 and14declared browser scenarios. Owner and Laplace independently read full A/B2/C/tenactualanswers/E; Sagan independently closed final F-P11-1/2/3 after exactcopy/max/last-row-mutation and h²/24/2R/selfcheck-graph review. All nine contributors CLOSED with0nested/0heavy/0Git; staged predecessors closed before transfers. Exact44/45 registry complete; source45/66,225exercises,10/15wholeParts. RuntimeV0–V6/types/production/browser/a11y/offline/visual UNRUN; IV08/25 source-protected, NOT runtime-frozen. No push/merge/release/deploy.
+
+Part XI packet A source commit: **c4236b4408925af783be5db66f2a5605a7482af9**. Worktree clean after commit; all nine contributors CLOSED. Signed packet B46/47 follows dispatch/p11b.md with declared filter order, exact LCG, bounded real generation/stop/pending-tail rules and conditional independent witness authority. Source45/66,225exercises,10/15wholeParts; runtime0.
+
+Packet p11b dispatched after c4236b4 to four fresh disjoint roles Jason independent-first, Locke numerical-first/UI, Banach canonical NumPy and Ampere teaching. Owner independently derived exact LCG preimages for uniforms0 and1/2 and the half-open-CDF boundary case, with modular identities in OWNER_DERIVATIONS; independent D review required before fixture adoption. Conditional-witness authority validates real saved arithmetic and exact branch predicates; no universal near-boundary cross-library token claim. Source45/66,225exercises,10/15wholeParts, all runtime0.
+
+Part XI source closure: four substantive interactive chapters/twenty corrective exercises now integrate actual learned BPE, uncached prefill/decode, direct logits/greedy, temperature/top-k/nucleus/LCG selection and complete bounded generation. PacketB preserves all real forward/sampler/tokenizer/decoder evidence, three selected-class probabilities, exact IDs/half-open RNG/stop/pending-tail contracts, complete three/eleven-file canonical closures, independent full conditional RN/Decimal120 witnesses, handmade fixtures, four unit/platform assurance sources and24declared browser scenarios. WholeXI has38declared browser scenarios, not executed cases. Owner/Dewey independently read all final A/B/C/D2/tenanswers/E; Dirac closed core/copy/precision/API/ARIA obligations, and fresh Archimedes reconciled final publication/late sources, closing F-B-0/F-B-1 IN SOURCE. All nine packetB contributors CLOSED with0nested/0heavy/0Git; predecessors closed before ownership transfer. Shared numeric controls now describe the existing model-error alert; no numerical/state/trace/grade behavior changed. Source47/66,235exercises,11/15Parts. All V0–V6/types/production/browser/a11y/offline/visual execution UNRUN; IV08/25 SOURCE-PROTECTED, NOT runtime-frozen. No push/merge/release/deploy.

@@ -1,0 +1,217 @@
+---
+chapterId: IV-46
+title: "Temperature, Top-k and Nucleus Sampling"
+description: "Follow temperature, score ranking, top-k and nucleus renormalization, then use an exact recorded seed draw to select a public token ID from the final distribution."
+prerequisites: [IV-45, VIII.10]
+---
+
+import IV46Lab from '../IV46Lab';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import PythonSource from '../../../ui/PythonSource.astro';
+import wrapperSource from '../../../../code/python/p11/iv46.py?raw';
+import samplingSource from '../../../../code/python/p11/sampling_reference.py?raw';
+import choiceSource from '../../../../code/python/p11/choice_reference.py?raw';
+
+A model can assign several possible next tokens positive probability. Always taking the largest score gives one kind of continuation; drawing from a distribution gives another. To understand that draw, we need to see which tokens remain eligible, how their probabilities change, and exactly where the random number lands.
+
+**Learning objective:** Apply temperature and filtering in a declared order.
+
+<IV46Lab client:load />
+
+At reset the active scores are `(1,0,0)` for a, b and EOS. Temperature is1, top-k is3, top-p is1 and the seed is0. The exact real distribution is `(e,1,1)/(e+2)`, where e=exp(1). Both filters retain all three tokens, and the first recorded uniform draw selects a/97. Being selected does not change a's probability to1.
+
+Change one raw score, temperature, top-k, top-p or seed, then follow the newly derived distribution and draw. **Active compact sampling class to inspect** reads a saved class without changing the graded answers. **Calculation step** selects a trace operation independently; its matching operation row is marked when present. Raw edits, **Reset example** and trace navigation clear grades. The live questions use the actual current record, including its retained maps and exact predicates, rather than whichever class you inspect.
+
+Review <PrerequisiteLink id="IV-45" /> for stable softmax and greedy selection. Book II's <PrerequisiteLink id="VIII.10" /> explains reproducible random streams; <PrerequisiteLink id="VII.6" /> develops the probability normalization. Book III's <PrerequisiteLink id="III-16" /> connects logits to multiclass probabilities, and <PrerequisiteLink id="III-39" /> distinguishes numerical reliability from a reproducibility claim. Here the scores are editable direct inputs, not measurements or outputs of a trained model.
+
+## Give the arrays names before filtering
+
+A **token** is an output piece named by a public integer ID. A **logit** is its real score before normalization. A **class** is one possible output item; a **compact index** is its address in the small array. The public ID's size does not determine that address.
+
+<div class="table-scroll" role="region" aria-label="Sampling vocabulary in compact storage order" tabindex="0">
+<table>
+<caption>Public token names and compact storage addresses</caption>
+<thead><tr><th scope="col">Compact index c</th><th scope="col">Public ID</th><th scope="col">Piece</th><th scope="col">Active vocabulary</th></tr></thead>
+<tbody>
+<tr><th scope="row">0</th><td>97</td><td>a</td><td>V=3,4,5</td></tr>
+<tr><th scope="row">1</th><td>98</td><td>b</td><td>V=3,4,5</td></tr>
+<tr><th scope="row">2</th><td>512</td><td>EOS, end of sequence</td><td>V=3,4,5</td></tr>
+<tr><th scope="row">3</th><td>256</td><td>ab</td><td>V=4,5</td></tr>
+<tr><th scope="row">4</th><td>257</td><td>abab</td><td>V=5</td></tr>
+</tbody>
+</table>
+</div>
+
+V is the active class count, an integer3..5. Raw scores `z0` through `z4` form five stored entries; only the first V enter this distribution. All five still validate. Inactive classes have no active probability entry. By contrast, a class removed by a filter is still an active class with an exact zero in the filtered array.
+
+A **tensor** is an array with named dimensions. Raw scores have shape `[5]`; active logits and each full probability or keep-mask vector have shape `[V]`, one entry per Class. A keep-mask answers yes/no for every active class. A ranked list gives the compact address and public ID at each Rank, so ranking never silently renames the class axis. The CDF has its own sampling order, explained below. IDs and indices are integers; probabilities and scores use binary64 floating-point numbers. Formatting their digits is separate from calculation.
+
+## Temperature changes relative weights
+
+**Temperature**, written τ (tau), is a positive divisor applied to every active logit:
+
+$$
+s_c=z_c/\tau.
+$$
+
+Here c visits compact classes0 through V−1, z is the raw logit vector and s is the scaled vector. This chapter accepts τ in [1/4,4]. Smaller positive τ enlarges score differences; larger τ reduces them. It changes a decision distribution without changing any model weights. Temperature0 is rejected: it is not a request to divide by zero or secretly switch to greedy mode.
+
+Stable softmax first finds the maximum m of the computed s values, then forms shifted values d, exponential weights w and a running sum S:
+
+$$
+m=\max_c s_c,\quad d_c=s_c-m,\quad w_c=\exp(d_c),
+\quad S_0=0,\quad S_{c+1}=S_c+w_c,\quad P_c=w_c/S_V.
+$$
+
+The exponential exp(x)=eˣ is positive in exact real arithmetic. The denominator is accumulated in **compact order**, starting at0. Subtracting the same m from all scores cancels a common exponential factor, so it preserves the real distribution while avoiding unnecessarily large exponentials. At least one shifted value is0 and has weight1. The saved log-sum-exp is `m+ln(S_V)`, where ln is the natural logarithm; it is normalization evidence, not a sampled ID.
+
+P is the **base distribution**, before filtering. For two classes i,j, real probabilities satisfy `P_i/P_j=exp((z_i−z_j)/τ)`. This explains temperature through an actual ratio rather than a promise about better text. Positive scaling preserves order in real arithmetic. Computed division can collapse a tiny difference: the smallest positive binary64 input divided by4 can round to0. The filter therefore ranks its actual computed s values.
+
+## Top-k, then top-p, with two real renormalizations
+
+A **rank** orders candidates by decreasing computed scaled logit, breaking an exact score tie by **increasing public ID**. Do not sort printed probabilities, rounded labels or compact addresses. This rule deliberately differs from IV-45's greedy rule, which retains the lowest compact index on a computed-logit tie.
+
+Write r₀,r₁,… for the compact indices in ranked order. Integer **top-k**, k, keeps the first k ranked entries, where 1≤k≤V. It is a count, not a probability or a percentage. Add the stored base probabilities of those entries in rank order, starting at0, to obtain positive mass Mₖ. Divide each retained base probability by that mass:
+
+$$
+M_k=\sum_{j=0}^{k-1}P_{r_j},\qquad
+Q_c=\begin{cases}P_c/M_k&c\text{ retained by top-k},\\0&\text{otherwise}.\end{cases}
+$$
+
+Q is the **top-k distribution**. The sum sign means the ordered additions just described; it does not authorize a library to reorder them. Renormalizing makes the retained probabilities relative to the smaller set. Simply zeroing removed entries would generally leave total mass below1.
+
+**Nucleus sampling**, also called **top-p**, keeps a short leading portion of this same ranked top-k list. Its threshold p is a probability in (0,1]. Starting at0, accumulate Q in rank order and retain entries through the **first one whose cumulative value is at least p**, including that crossing token. Here p is a control, distinct from the vector P. If no earlier entry crosses, the retained list runs to its end. For **p=1 the declared rule retains every top-k entry**, even if rounded additions reach1 early. No smaller prefix is substituted.
+
+Let N be the resulting retained set and Mₚ its mass, obtained by adding the retained Q entries in rank order. The final distribution R is
+
+$$
+M_p=\sum_{c\in N}^{\text{rank order}}Q_c,\qquad
+R_c=\begin{cases}Q_c/M_p&c\in N,\\0&c\notin N.\end{cases}
+$$
+
+The positive-support requirement is essential: there must be a retained entry with positive stored probability, and each normalizer must be positive. No epsilon, replacement distribution or invented token repairs an invalid set. The first ranked positive item is retained for a positive p. Some retained helper entries may have probability0 after genuine underflow; retained count and positive-support count need not mean the same thing.
+
+Top-p is applied **after** top-k renormalization. For example, at reset choose k=2 and p=3/4. The retained base mass is `(e+1)/(e+2)`, Q is `(e/(e+1),1/(e+1),0)`, and its first cumulative value is below3/4 because e<3. The second entry crosses, so both remain. Applying p to the unrenormalized original probabilities would be a different algorithm.
+
+The order can also change the actual retained set. With the same k=2 but p=2/3, e>2 gives `e/(e+1)>2/3`, so the renormalized first entry alone crosses. The original base `e/(e+2)` is below2/3 because e<4. Applying that threshold before top-k renormalization would therefore retain an extra token. These inequalities use exact real expressions, separate from each saved rounded calculation.
+
+## Work every filter stage of the default by hand
+
+These are exact real expressions. The software saves each actual rounded division, exponential and addition; it does not replace those operations with this algebra.
+
+At V=3, z=(1,0,0), τ=1, k=3, p=1, scaled logits are `(1,0,0)`, maximum1, shifts `(0,−1,−1)` and weights `(1,1/e,1/e)`. Define Z=e+2. The compact denominator is `((0+1)+1/e)+1/e=Z/e`; base P is `(e/Z,1/Z,1/Z)`.
+
+The rank order is a, b, EOS: score1 first, then the score0 tie resolved by IDs98 before512. All three survive top-k. The complete intermediate arithmetic is:
+
+<div class="table-scroll" role="region" aria-label="Default ranked top-k mass top-p cumulative and final probability calculations" tabindex="0">
+<table>
+<caption>Every default retained-mass and cumulative step, in exact real expressions</caption>
+<thead><tr><th scope="col">Rank; compact/public</th><th scope="col">Base P</th><th scope="col">Top-k running mass</th><th scope="col">Q after full mass division</th><th scope="col">Top-p running Q</th><th scope="col">Kept at p=1; final R</th></tr></thead>
+<tbody>
+<tr><th scope="row">0; 0/97</th><td>e/Z</td><td>e/Z</td><td>e/Z</td><td>e/Z</td><td>yes; e/Z</td></tr>
+<tr><th scope="row">1; 1/98</th><td>1/Z</td><td>(e+1)/Z</td><td>1/Z</td><td>(e+1)/Z</td><td>yes; 1/Z</td></tr>
+<tr><th scope="row">2; 2/512</th><td>1/Z</td><td>(e+2)/Z=1</td><td>1/Z</td><td>(e+2)/Z=1</td><td>yes; 1/Z</td></tr>
+</tbody>
+</table>
+</div>
+
+The final kept-Q mass runs through `e/Z`, `(e+1)/Z`,1 again, so its real final value is1. Every final division still occurs. Software is not permitted to assume that the stored masses equal1 exactly or omit those operands. With k=1 instead, Mₖ=e/Z, Q=(1,0,0), Mₚ=1 and R=(1,0,0). Sampling still consumes one draw in that one-candidate case.
+
+## A CDF turns one uniform number into one ID
+
+The recorded **uniform draw** u lies on the finite grid `{0,1/2³²,…,(2³²−1)/2³²}` in [0,1): it may be0 and cannot be1. This pseudorandom stream is deterministic from its seed; it is not a sequence of independent continuous random variables. A **cumulative distribution function**, or CDF, adds final probabilities in a declared order. Here that order is **ascending public ID among retained entries**, separate from score rank. Start C₀=0, add the actual saved R of each retained item, and select the first **positive-probability** entry with `u < cumulative`.
+
+This assigns half-open intervals: an entry occupies `[previous cumulative, new cumulative)`. Equality with its upper boundary belongs to the following interval. A retained zero has no interval width and cannot be selected. If finite summation leaves the final cumulative at or below u despite u<1, the policy selects the **last positive** entry and records the fallback; it does not silently change the last CDF value to1.
+
+The last-positive rule is a defensive policy with an actual recorded flag. This chapter establishes no reachable positive-fallback fixture in the current V≤5, uint32-LCG domain. Inventing u=1 would violate the input stream, and forcing the last cumulative to1 would erase the arithmetic being taught.
+
+For reset, score rank and public order happen to coincide. The intervals are a: `[0,e/Z)`, b: `[e/Z,(e+1)/Z)`, EOS: `[(e+1)/Z,1)`. An exact reachable boundary example uses V=3, raw logits `(0,0,−1)`, temperature1, k=2, p=1 and seed2782269413. The retained a/b base probabilities are the same stored positive number x. The ordered mass is x+x=2x exactly here, so both normalized values are exactly1/2; final mass1 leaves finalP=`(1/2,1/2,0)`. The retained-entry CDF is `[1/2,1]`, with no removed EOS candidate. This seed produces next state2147483648 and u=1/2, as derived below. The first entry fails `u<1/2`, the second passes `u<1`, so **b/98** is selected. This is a manual exact-arithmetic anchor, not an executed fixture.
+
+## Reconstruct the seed arithmetic, without an opaque RNG
+
+A **seed** is the integer starting state of a deterministic stream. The Book III **linear congruential generator**, abbreviated LCG, uses one update per sampling decision:
+
+$$
+s_{\mathrm{next}}=(1664525s_{\mathrm{seed}}+1013904223)\bmod 4294967296,
+\qquad u=s_{\mathrm{next}}/4294967296.
+$$
+
+Here s_seed is the RNG state, distinct from the scaled logits s; the word modulo means retain the nonnegative remainder after division. Its modulus is2³². The resulting u is a dyadic fraction, an integer divided by a power of2, represented exactly in binary64. This is a teaching generator, not a cryptographic source or NumPy-PCG equivalent. A finite grid and a deterministic recurrence do not imply that repeated runs have exact empirical frequencies equal to the categorical probabilities, or that successive draws are independent.
+
+With seed0, the product is0, addition gives1013904223, and the remainder is1013904223. Thus `u=1013904223/4294967296`. Multiplying the numerator by3 gives3041712669, strictly less than4294967296; hence u<1/3. Since e>1, `e/(e+2)>1/3`. Therefore the first interval selects **ID97**, with final selection probability e/(e+2), candidate count3 and next seed1013904223.
+
+TypeScript's `Math.imul` retains the low32 product as a signed integer, then addition and `>>>0` give the unsigned state. Python integer modulo gives the same unsigned transition. At maximal seed4294967295, the signed low product is−1664525; adding1013904223 gives1012239698, already unsigned. An unsigned state can exceed signed-int32 limits, so RNG-state evidence uses exactly integer-valued **float64**, not a wrapped signed-int32 token tensor. All integers through2³²−1 are exactly representable there. The stream is explicit evidence, not `Math.random()`.
+
+The boundary seed can also be established with integer arithmetic. With modulus M=4294967296 and multiplier a=1664525, `7306M=31379031064576` and `18851643a=31379031064575`; their difference is1. Thus −18851643, or its unsigned representative4276115653, is the inverse multiplier modulo M. Direct multiplication gives `1664525·634785765+1013904223=1056617789390848=246013M`, so seed634785765 produces next0 and u0. Adding M/2 to that seed gives2782269413; because the multiplier is odd, its next state shifts by M/2 to2147483648, producing u=1/2 exactly. Both this input seed and its next state exceed signed-int32 limits. This proof concerns exact integers; no RNG program was run.
+
+## Two counterexamples to casual sorting
+
+With V=5, `z2=z3=1` and the other scores0, the top score is shared by EOS512 and ab256. Filtering ranks **ab256 first**, so k=1 samples ab. IV-45 greedy instead selects **EOS512**, because compact2 precedes compact3. Equal scores do not make these policies interchangeable.
+
+With V=5 and all scores0, base P=(1/5,1/5,1/5,1/5,1/5). For k=3, the public-ID tie order retains97,98,256: compact indices0,1,3. The base retained mass runs1/5,2/5,3/5; Q in compact storage is `(1/3,1/3,0,1/3,0)`. At p=1 all three remain. A compact-prefix implementation retaining0,1,2 would incorrectly include EOS512. Reading the maps prevents that mistake.
+
+## Follow the saved numerical record
+
+The first four summaries are `sampledID`, `sampledProbability`, `candidateCount` and `nextSeed`. At reset their exact-real or integer hand values are97, e/(e+2),3 and1013904223. This is a numeric record with `status,outputs,steps,tensors`; it does not invent a text result. `baseGreedyID` and `baseGreedyProbability` describe the scaled-base helper's greedy winner, separately from the final sampled ID and FinalP.
+
+Follow `sample_scale`, the real `sample_base_*` operations, `sample_rank`, `sample_topk_mass`, `sample_topk_normalize`, `sample_nucleus`, `sample_final_mass`, `sample_final_normalize`, `sample_cdf`, `sample_rng` and `sample_select`. Each stage retains its actual operands, running values and decisions. `setup` and `finish` surround them. A single stage may save several coordinate calculations; it is not permission to discard their evidence.
+
+In the tensor inspector, `InputLogits` and `ScaledLogits` have one value per active Class. `BaseP`, `TopKP` and `FinalP` show the three distributions in compact order. `RankCompact` and `RankIDs` map score rank; `TopKRunning` and `TopKMass` show its retained base mass. `NucleusBefore`, `NucleusRunning`, `NucleusCrossed` and `NucleusContinue` show every actual visit and its threshold predicates; `FinalMask` has all V keep decisions. `FinalRunning` and `FinalMass` show the second normalization's actual mass. `CDFCompact`, `CDFIDs`, `CDFBefore` and `CDFRunning` use CDFEntry order, whose length is candidateCount rather than necessarily V. At the two-candidate half-open example they contain only a and b, not a padded EOS entry. `RNGState`, `RNGArithmetic` and `Uniform` expose the exact state endpoints, low product/increment/sum and dyadic draw. `SampledRow`, `SampledID` and `SampledProbability` gather the actual final decision. `RawZ` still retains all five validated raw scores.
+
+By manual source count the sampler has19 steps at V3 and39 tensors; the chapter adds setup/finish and RawZ, giving21 steps and40 tensors. These are source inventory counts, not an executed measurement or numerical acceptance.
+
+## Thin tails, invalid inputs and the scope of reproducibility
+
+All raw z values lie in [−40,40]; τ≥1/4 makes scaled values lie in [−160,160]. Shifted differences are at least−320. Their exponential tails remain positive and representable in binary64 under gradual underflow; printing0 does not justify clipping them. At p=1 they remain retained whenever top-k includes them, even if a leading rounded cumulative has reached1.
+
+The reusable sampler accepts finite derived logits beyond slider bounds. For `(0,−1000,−1000)` at τ=1, the tail exponentials can underflow to actual stored0. Keeping a zero is permitted; selecting it or accepting an all-zero support is not. Overflowing intermediate arithmetic remains an error. No fallback manufactures a probability distribution from invalid arithmetic.
+
+For a retained-zero example, use that helper with logits `(−1000,0,0)`, temperature1, k=3, p=1 and seed634785765. When the first exponential underflows to0, final P is `(0,1/2,1/2)` and public-order CDF is `(0,1/2,1)`. The derived u is exactly0: a has no positive interval, so the first selectable item is b/98. This helper example does not enlarge the raw chapter bounds.
+
+The exact raw state has V, all five z fields, temperature, topK, topP and seed. It requires own data fields only, with no getters, missing/extra/symbol fields or coercion. Numeric validation follows that order: integer V3..5; all five bounded logits; τ in [1/4,4]; integer k1..V; 0<p≤1; integer seed0..4294967295. Zero k is not a disabled filter, and zero p or τ is invalid. Nonnumeric/nonfinite values give NONFINITE; finite domain violations give INVALID_INPUT. Valid inactive logits still validate. A failed edit has no new defined sample to present.
+
+A fixed seed fixes the uniform stream. It does **not** guarantee identical floating-point branches across elementary-math libraries near a top-p or CDF boundary. The independent review strategy checks a **conditional witness**: independently bound the actual logits and stable probabilities, then treat those saved binary64 probabilities as exact operands for independently rounded mass additions, divisions and cumulative comparisons. It verifies the maps, first crossing, RNG and selected ID against that actual path. In generation it also reconstructs each prefix from previously verified emissions. It cannot accept a wrong ID by widening a probability tolerance, invent a subset within a loose error band, or impose one ideal-real path on every library.
+
+Those numerical enclosures are conditional on the declared library-error premises, including the four-ulp elementary-function allowance, round-to-nearest binary64, gradual underflow and separate products/additions without fused contraction. An ulp is one spacing unit between neighboring representable values at the relevant magnitude. These premises must be checked in the later validation environment; reading the source does not establish them.
+
+The default derivation has a visible margin: u<1/3<P_a. Near-boundary cases need their actual records checked separately. Neither a hand proof nor source inspection is an executed oracle, parity test or browser check. Temperature and filtering offer explicit choice policies; they do not prove improved language quality, eliminate repetition or train a model.
+
+## Read the complete maintained Python calculation
+
+The three disclosures below are raw imports of the actual maintained Python files. Preserve their relative locations. NumPy is the external numerical dependency; other imports use the standard library. Source display does not execute Python or establish parity. The chapter wrapper supports defaults, a complete replacement JSON state, and `-` for JSON on standard input. A partial object is invalid, not a patch merged with reset values.
+
+**1. Chapter entry — `code/python/p11/iv46.py`.** `derive_iv46` calls the guarded complete calculation, returning the numeric record or its typed unavailable reason. Its explicit leaf `source_self_check` is a deferred declaration, not part of import or a normal query.
+
+<PythonSource source={wrapperSource} />
+
+**2. Actual sampling mechanics — `code/python/p11/sampling_reference.py`.** `sampling_state` checks all ten fields; `sampling_options` first checks its explicit V, then every option. `rng_step` derives the signed low product and unsigned modulo transition using integers. `sample_next` validates the actual dense logits, divides each by temperature and calls the maintained stable distribution. Follow the NumPy float64 arrays through rank-ordered top-k mass, first-crossing top-p visits, the second mass division, public-order CDF and exact selection predicates. NumPy int32 stores IDs/maps/0-or-1 decisions; exactly integer-valued float64 stores unsigned RNG evidence. `compute_sampling` adds RawZ, setup, finish, summaries and every flattened actual step output, without replacing the real intermediates by ideal formulas.
+
+<PythonSource source={samplingSource} />
+
+**3. Reused stable full distribution — `code/python/p11/choice_reference.py`.** `direct_distribution` retains its maximum, shifts, exponentials, ordered denominator, logS, LSE, all active probabilities and separate strict-logit greedy evidence. The sampler uses its actual probabilities; the helper's greedy winner is not the sampled ID. Its `ChoiceTrace` stores real input/output operands, and `_tensor` serializes actual NumPy arrays into detached JSON metadata. No model/tokenizer import is needed just to obtain the fixed five-ID map.
+
+<PythonSource source={choiceSource} />
+
+Loaders resolve adjacent files from `__file__`, independently of the caller's working directory. The exact IV46 closure is these three files; it does not secretly require an old inference wrapper. The wrapper, sampling helper and reused choice file each declare an explicit leaf `source_self_check`. None calls another check. A later owner must invoke those three deliberately after clearance; imports and default/complete-JSON/stdin queries perform no implicit checking. No such call was made here.
+
+## How to work with the graded checks
+
+First predict from the current raw state. Then follow the scaled score, rank-to-compact/public maps, retained mass and cumulative values before choosing an answer in the lab. Keep base P, top-k Q and final R separate: a question about the selected probability requires the final saved distribution. For a seed question, work the integer transition before locating u in the CDF. For a tie question, name both the declared order and the public IDs. This procedure also applies after edits; the reset ID alone is not an explanation.
+
+The lab's five actual questions follow that progression:
+
+1. **Which sequence defines this sampling policy, and what does temperature change?** Divide by positive temperature, compute full stable P, rank, apply top-k and normalize, retain the first top-p crossing and normalize, then sample the public-ID CDF. Temperature changes scores, not weights. Neither printed probabilities nor a missing draw can replace these operations.
+2. **Which storage and normalization statement matches the current V, topK and candidateCount?** `RawZ[5]` retains inactive raw values; `BaseP`, `TopKP` and `FinalP` each retain V compact coordinates. `TopKRunning` has topK entries and `CDFIDs` has candidateCount retained entries. Read the actual two masses rather than assuming either equals1. Public ID512 does not allocate513 classes, and filtering does not turn compact addresses into new public IDs.
+3. **Which result and draw policy agree with the saved seed, nextSeed, u and CDF?** Read the current sampled ID and FinalP at its compact class. With fallback0, the first positive strict interval wins; if the actual flag is1, the answer instead follows the recorded last-positive policy. Do not manufacture that branch by inventing u=1. Every sampling decision consumes one draw, including candidateCount1, and unsigned state evidence remains exact integer-valued float64.
+4. **What order and selected-probability meaning does the current record use?** Compare actual scaled scores first; exact ties then use public IDs. The prompt distinguishes tied from all-distinct scores. `FinalP[sampledRow]` is the selected policy probability, separate from base greedy metadata. In the five-class EOS/ab tie, public256 wins filtering while compact2/EOS512 wins IV-45 greedy.
+5. **At V3 logits `(0,0,−1)`, temperature1, topK2, topP1 and seed2782269413, which ID is selected?** The exact transition gives2147483648 and u=1/2. Equal retained probabilities give the actual two-entry CDF `[1/2,1]`. The first strict comparison fails at equality; b/98 wins the next interval. Removed EOS does not receive an invented CDF entry, and a retained zero would not win at u0.
+
+## Recap and bridge
+
+- Divide by positive temperature, compute base P, rank, keep top-k, renormalize, keep the top-p prefix and renormalize again.
+- Rank ties use public IDs; CDF order uses public IDs independently of score rank.
+- A strict CDF comparison assigns upper-boundary equality to the next positive interval.
+- One sampling decision consumes one explicit LCG draw, including a one-candidate distribution.
+- Fixed uniforms do not universalize floating-point decisions across libraries.
+
+IV-47 feeds each selected nonterminal ID into the next actual model call, while making EOS, token budget and context stopping explicit.
