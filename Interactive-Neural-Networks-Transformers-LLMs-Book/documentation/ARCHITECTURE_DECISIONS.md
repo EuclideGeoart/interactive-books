@@ -1,0 +1,24 @@
+# Book IV architecture decisions
+
+## 2026-10-21 — M0 design adoption
+
+The owner adopts dossier AD-01–AD-14 subject to these explicit corrections from the user's new authorization. Historical claims stay in documentation/dossier; they are not live repository facts.
+
+- Use feature/book-iv-implementation and one locked book-iv-development checkout, superseding foundation-only names. Initial worktree inventory: canonical main only; sibling worktree directory empty. Main clean at 1e2f2ba; all three book tree IDs match dossier. Remote lookup failed DNS; no current remote-tip claim.
+- Proceed serially after independent static source/pedagogy review. Runtime acceptance/freeze and V0–V6 remain deferred; later Parts may use source-reviewed IV-08/IV-25 contracts without claiming tested references.
+- Retain exact 66 chapter identities and 15 Part boundaries. Retain column math, explicit row batches, feature-last transformer axes, true=allowed masks, fully masked unavailable, and ReLU zero subgradient 0 with nondifferentiability warning.
+- Foundation bound: rank ≤4, each dimension ≤64, ≤4096 tensor elements, ≤512 trace steps. Reject nonfinite input/intermediates, ragged tensors and unsupported bounds. Part controls may impose tighter domain limits. Bounds deliberately support tiny inspectable examples, not a general ML engine.
+- Define pure NumericalResult with tensors, scalar outputs and operation steps. Display formatting never feeds arithmetic. Detached, frozen, acyclic JSON trace snapshots reject exotic objects, cycles and nonfinite numbers. Manual step navigation has no timer; editing creates a fresh trace and returns to its first displayed state.
+- Build independent Astro 5/Preact/MDX/KaTeX shell using the already source-audited Book III dependency versions. No dependency install, lock resolution or upgrades under hold. New package declares only required dependencies. No shared runtime import from published books.
+- Physical Part manifests bind exact plan ID, title, slug, MDX file and frontmatter. p10/p15 are explicit supported cases. Planned pages are not links. External prerequisites use source-inspected mappings and separate HTTP(S) bases; live URL checks deferred.
+- Visual direction: a computation notebook, warm paper/ink with vermilion signals and restrained teal outputs; serif lesson text, system sans controls, monospace values. Part cards use small domain diagrams and compact numbered progression. A searchable dedicated contents page replaces a permanent sidebar. No illustration generation, animation engine or dependency added.
+- Source-only protected references remain under Part p02/p05 ownership. B independently derives expectations before reading A's source; the owner resolves integration findings. Full source footprints and future hashes are not runtime freeze evidence.
+- Original annotations inviting author commits or owner execution now yield to owner-only commits and the global no-execution hold. Copyright reserved, no inferred reuse/publication license.
+
+Independent M0 review: documentation/foundation/M0_MATH_REVIEW.md (pending author delivery at initial checkpoint). No architectural permission requested: the user explicitly assigns architecture ownership and authorizes these compatible choices.
+
+## Independent M0 refinements adopted
+
+Plato's independent review (foundation/M0_MATH_REVIEW.md) supports the 66-row sequence and exact reference arithmetic. The owner adopts these source-level clarifications: IV-34 permutation equivariance holds without positions for unmasked attention or with a correspondingly permuted mask P M Pᵀ, not arbitrary permutations under a fixed causal mask; IV-10 distinguishes reverse VJP vᵀJ / Jᵀv from forward JVP Jv; IV-27 separates storage-preserving reshape from a declared index permutation; ReLU(0) itself is nonsmooth, while some parameter partials or degenerate full compositions may still be smooth. eta=2 remains in IV-08's control range to show a genuine loss increase. Runtime verification and reference freeze remain deferred.
+
+The native Git worktree was created/locked successfully. Optional desktop attachment returned “not a managed worktree”; this does not affect the authorized native linked checkout. No replacement or extra checkout was created.

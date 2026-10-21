@@ -1,0 +1,1155 @@
+{
+  "status": "M0 design adopted for source implementation; runtime validation deferred",
+  "sourceBaseline": "1e2f2ba48b86a12033e1c16e2cb8bb2c4b2c46ae",
+  "generatedFor": "Book IV independent foundation review",
+  "totalChapters": 66,
+  "totalParts": 15,
+  "protectedBookTrees": {
+    "I": "96aaf3a70b3d21c2f736c20509af20426c01a22f",
+    "II": "0e1121b8121dfac9d41af8df45573d07ca15e87a",
+    "III": "281faaf802e22ed5d9a90427547de21367fa1d32"
+  },
+  "parts": [
+    {
+      "id": "p01",
+      "numeral": "I",
+      "title": "Neural Network Foundations",
+      "first": "IV-01",
+      "last": "IV-05",
+      "chapters": 5,
+      "exitCondition": "Distinguish fixed computation from trained parameters; see shapes and losses."
+    },
+    {
+      "id": "p02",
+      "numeral": "II",
+      "title": "Learning, Backpropagation and Optimization",
+      "first": "IV-06",
+      "last": "IV-15",
+      "chapters": 10,
+      "exitCondition": "Calculate the full backward pass by hand before using autograd."
+    },
+    {
+      "id": "p03",
+      "numeral": "III",
+      "title": "Embeddings",
+      "first": "IV-16",
+      "last": "IV-18",
+      "chapters": 3,
+      "exitCondition": "Treat token IDs as indices and learn distributed vectors from a loss."
+    },
+    {
+      "id": "p04",
+      "numeral": "IV",
+      "title": "Sequence Models",
+      "first": "IV-19",
+      "last": "IV-21",
+      "chapters": 3,
+      "exitCondition": "Model ordered states and understand recurrent gradient limitations."
+    },
+    {
+      "id": "p05",
+      "numeral": "V",
+      "title": "Self-Attention",
+      "first": "IV-22",
+      "last": "IV-26",
+      "chapters": 5,
+      "exitCondition": "Compute single-head attention with exact masks and faithful probabilities."
+    },
+    {
+      "id": "p06",
+      "numeral": "VI",
+      "title": "Multi-Head Attention",
+      "first": "IV-27",
+      "last": "IV-29",
+      "chapters": 3,
+      "exitCondition": "Separate independent heads and reconstruct the projected output."
+    },
+    {
+      "id": "p07",
+      "numeral": "VII",
+      "title": "Transformer Blocks",
+      "first": "IV-30",
+      "last": "IV-33",
+      "chapters": 4,
+      "exitCondition": "Assemble residual, normalization and MLP mechanics."
+    },
+    {
+      "id": "p08",
+      "numeral": "VIII",
+      "title": "Positional Information",
+      "first": "IV-34",
+      "last": "IV-36",
+      "chapters": 3,
+      "exitCondition": "Describe and compute positional signals and RoPE."
+    },
+    {
+      "id": "p09",
+      "numeral": "IX",
+      "title": "Tokenization",
+      "first": "IV-37",
+      "last": "IV-39",
+      "chapters": 3,
+      "exitCondition": "Convert Unicode text to reversible token IDs using deterministic algorithms."
+    },
+    {
+      "id": "p10",
+      "numeral": "X",
+      "title": "Language Modeling",
+      "first": "IV-40",
+      "last": "IV-43",
+      "chapters": 4,
+      "exitCondition": "Compute causal likelihoods and next-token training losses."
+    },
+    {
+      "id": "p11",
+      "numeral": "XI",
+      "title": "Autoregressive Inference",
+      "first": "IV-44",
+      "last": "IV-47",
+      "chapters": 4,
+      "exitCondition": "Trace prefill, decoding, probabilities and controlled sampling."
+    },
+    {
+      "id": "p12",
+      "numeral": "XII",
+      "title": "KV Cache",
+      "first": "IV-48",
+      "last": "IV-50",
+      "chapters": 3,
+      "exitCondition": "Verify cached decoding and understand costs and invalidation."
+    },
+    {
+      "id": "p13",
+      "numeral": "XIII",
+      "title": "Training Language Models",
+      "first": "IV-51",
+      "last": "IV-54",
+      "chapters": 4,
+      "exitCondition": "Explain data flow, optimizer steps, checkpoints and limitations."
+    },
+    {
+      "id": "p14",
+      "numeral": "XIV",
+      "title": "Fine-Tuning and Alignment",
+      "first": "IV-55",
+      "last": "IV-58",
+      "chapters": 4,
+      "exitCondition": "Inspect adaptation methods, preference objectives and their limits."
+    },
+    {
+      "id": "p15",
+      "numeral": "XV",
+      "title": "Modern LLM Architectures",
+      "first": "IV-59",
+      "last": "IV-66",
+      "chapters": 8,
+      "exitCondition": "Evaluate architectural variants and integrated systems with explicit caveats."
+    }
+  ],
+  "chapters": [
+    {
+      "id": "IV-01",
+      "part": "p01",
+      "title": "From Fixed Neurons to Learning",
+      "slug": "from-fixed-neurons-to-learning",
+      "prerequisites": [
+        "III-40",
+        "III-41",
+        "III-05"
+      ],
+      "learningObjective": "Separate a forward computation, target, loss, gradient and parameter update.",
+      "flagshipInteraction": "Toggle target and inspect an initially unchanged neuron, then perform a declared update.",
+      "numericalBoundary": "No learned parameters or training claims without an actual optimizer step.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-02",
+      "part": "p01",
+      "title": "Parameters, Batches and Tensor Shapes",
+      "slug": "parameters-batches-and-tensor-shapes",
+      "prerequisites": [
+        "IV-01",
+        "II.9",
+        "III-02"
+      ],
+      "learningObjective": "Translate one-column examples to explicit row-sample batches.",
+      "flagshipInteraction": "Rearrange X, W and b dimensions; reject illegal matrix multiplication and broadcasting.",
+      "numericalBoundary": "Distinguish [B,D] batches from D×1 mathematical column vectors.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-03",
+      "part": "p01",
+      "title": "Activations, Derivatives and Saturation",
+      "slug": "activations-derivatives-and-saturation",
+      "prerequisites": [
+        "IV-02",
+        "III.6",
+        "III-40"
+      ],
+      "learningObjective": "Compute activation outputs and one-sided derivatives without claiming all points differentiable.",
+      "flagshipInteraction": "Manipulate preactivations and inspect ReLU, sigmoid and tanh slopes together.",
+      "numericalBoundary": "ReLU at zero is nondifferentiable; display selected subgradient convention.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-04",
+      "part": "p01",
+      "title": "A Trainable MLP Forward Pass",
+      "slug": "a-trainable-mlp-forward-pass",
+      "prerequisites": [
+        "IV-02",
+        "IV-03",
+        "III-41"
+      ],
+      "learningObjective": "Calculate all hidden and output values for a trainable multilayer perceptron.",
+      "flagshipInteraction": "Inspect shape-aware per-neuron products and activation tensors, including two samples.",
+      "numericalBoundary": "No silent bias broadcasting; reject nonfinite intermediate arithmetic.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-05",
+      "part": "p01",
+      "title": "Losses, Targets and Reduction Rules",
+      "slug": "losses-targets-and-reduction-rules",
+      "prerequisites": [
+        "IV-04",
+        "III-16",
+        "VII.4"
+      ],
+      "learningObjective": "Compare squared error, binary cross-entropy and multiclass NLL with declared reduction.",
+      "flagshipInteraction": "Change target, logits and reduction mode; trace samplewise and averaged losses.",
+      "numericalBoundary": "Stable logits-to-loss evaluation; no log(0) manufactured as finite.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-06",
+      "part": "p02",
+      "title": "Computational Graphs and Local Derivatives",
+      "slug": "computational-graphs-and-local-derivatives",
+      "prerequisites": [
+        "IV-05",
+        "III.10"
+      ],
+      "learningObjective": "Associate every graph node with values and local partial derivatives.",
+      "flagshipInteraction": "Inspect a scalar DAG with shared subexpressions and local gradient contributions.",
+      "numericalBoundary": "Differentiate actual DAG edges; do not duplicate shared-node gradients.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-07",
+      "part": "p02",
+      "title": "Reverse-Mode Chain Rule and Gradient Accumulation",
+      "slug": "reverse-mode-chain-rule-and-gradient-accumulation",
+      "prerequisites": [
+        "IV-06",
+        "III.6",
+        "III.8"
+      ],
+      "learningObjective": "Compute adjoints in reverse topological order, including fan-out sums.",
+      "flagshipInteraction": "Walk a backward trace with arrows showing local factors and accumulated adjoints.",
+      "numericalBoundary": "Vector-Jacobian orientation and accumulation order must be explicit.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-08",
+      "part": "p02",
+      "title": "One Training Step: Hand-Derived Backpropagation",
+      "slug": "one-training-step-hand-derived-backpropagation",
+      "prerequisites": [
+        "IV-07",
+        "IV-03",
+        "III-41"
+      ],
+      "learningObjective": "Derive every parameter gradient of a tiny two-layer net and verify a full update.",
+      "flagshipInteraction": "REFERENCE A: trace forward, loss, four gradients, parameter update and new loss.",
+      "numericalBoundary": "Use exact Fraction fixture and differentiable finite differences; declare ReLU(0) rule.",
+      "role": "reference",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-09",
+      "part": "p02",
+      "title": "Backpropagation Through a Multi-Neuron Layer",
+      "slug": "backpropagation-through-a-multi-neuron-layer",
+      "prerequisites": [
+        "IV-08",
+        "II.10"
+      ],
+      "learningObjective": "Generalize scalar backward equations to a hidden vector and matrix gradient.",
+      "flagshipInteraction": "Edit two hidden neurons and inspect outer-product gradient and shared loss.",
+      "numericalBoundary": "Distinguish W, Wᵀ, and gradient shapes; accumulation over neurons is exact.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-10",
+      "part": "p02",
+      "title": "Jacobians, VJPs and Batch Gradients",
+      "slug": "jacobians-vjps-and-batch-gradients",
+      "prerequisites": [
+        "IV-09",
+        "III.9"
+      ],
+      "learningObjective": "Connect component gradients to Jacobian-vector products and sample reductions.",
+      "flagshipInteraction": "Switch between per-sample gradients and correctly scaled averaged batch gradients.",
+      "numericalBoundary": "Separate sum versus mean; reject accidental sample/feature axis swap.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-11",
+      "part": "p02",
+      "title": "Gradient Checking and Kinks",
+      "slug": "gradient-checking-and-kinks",
+      "prerequisites": [
+        "IV-10",
+        "III.14"
+      ],
+      "learningObjective": "Compare central finite differences with independent analytical gradients.",
+      "flagshipInteraction": "Vary epsilon and plot truncation versus roundoff, including a ReLU kink.",
+      "numericalBoundary": "No unique finite-difference check at a nondifferentiable point.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-12",
+      "part": "p02",
+      "title": "Gradient Descent, SGD and Mini-Batches",
+      "slug": "gradient-descent-sgd-and-mini-batches",
+      "prerequisites": [
+        "IV-10",
+        "VI.4",
+        "VI.7",
+        "III-09"
+      ],
+      "learningObjective": "Apply deterministic update rules and compare full-batch versus mini-batch paths.",
+      "flagshipInteraction": "Replay individual parameter moves and true loss changes on a tiny dataset.",
+      "numericalBoundary": "One update may increase loss; no monotonicity claim for arbitrary steps.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-13",
+      "part": "p02",
+      "title": "Momentum, Adam and Optimizer State",
+      "slug": "momentum-adam-and-optimizer-state",
+      "prerequisites": [
+        "IV-12",
+        "VI.6",
+        "VI.8"
+      ],
+      "learningObjective": "Compute velocity, Adam moments, bias correction and updates by hand.",
+      "flagshipInteraction": "Inspect optimizer internal state across replayable deterministic steps.",
+      "numericalBoundary": "Declare epsilon placement, timestep, Adam variant and finite denominators.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-14",
+      "part": "p02",
+      "title": "PyTorch Autograd as an Independent Check",
+      "slug": "pytorch-autograd-as-an-independent-check",
+      "prerequisites": [
+        "IV-11",
+        "IV-09"
+      ],
+      "learningObjective": "Relate hand-computed derivatives to framework autograd without hiding them.",
+      "flagshipInteraction": "Side-by-side manual trace and optional PyTorch gradient table.",
+      "numericalBoundary": "Offline NumPy version remains complete; framework is optional, never core runtime.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-15",
+      "part": "p02",
+      "title": "Initialization, Regularization and Gradient Pathologies",
+      "slug": "initialization-regularization-and-gradient-pathologies",
+      "prerequisites": [
+        "IV-12",
+        "IV-13",
+        "III-12"
+      ],
+      "learningObjective": "Explain activation/gradient magnitude and parameter penalties.",
+      "flagshipInteraction": "Alter depth, initialization and regularization; inspect real gradient norms.",
+      "numericalBoundary": "Show vanishing/exploding gradients and loss-vs-weight-decay distinctions.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-16",
+      "part": "p03",
+      "title": "Token IDs and Embedding Lookup Tables",
+      "slug": "token-ids-and-embedding-lookup-tables",
+      "prerequisites": [
+        "IV-04",
+        "I.8"
+      ],
+      "learningObjective": "Map discrete IDs to selected rows of a learned parameter matrix.",
+      "flagshipInteraction": "Edit vocabulary indices and see exact row retrieval and tensor shape.",
+      "numericalBoundary": "Out-of-range IDs are invalid; repeated IDs point to the same parameter row.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-17",
+      "part": "p03",
+      "title": "Embedding Geometry and Similarity",
+      "slug": "embedding-geometry-and-similarity",
+      "prerequisites": [
+        "IV-16",
+        "II.4",
+        "III-18"
+      ],
+      "learningObjective": "Explore similarities, distances and coordinate-dependent projections.",
+      "flagshipInteraction": "Drag embedding vectors and compare cosine, Euclidean and dot scores.",
+      "numericalBoundary": "Zero-norm cosine is unavailable, not zero; toy similarities are not semantics.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-18",
+      "part": "p03",
+      "title": "How Embeddings Learn From Gradients",
+      "slug": "how-embeddings-learn-from-gradients",
+      "prerequisites": [
+        "IV-16",
+        "IV-08"
+      ],
+      "learningObjective": "Calculate sparse lookup gradients and repeated-index accumulation.",
+      "flagshipInteraction": "Train a tiny lookup-plus-classifier with real updated embedding rows.",
+      "numericalBoundary": "Repeated IDs sum gradient contributions; untouched rows remain unchanged.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-19",
+      "part": "p04",
+      "title": "Sequences, Order and Recurrent State",
+      "slug": "sequences-order-and-recurrent-state",
+      "prerequisites": [
+        "IV-18"
+      ],
+      "learningObjective": "Define ordered samples, shared recurrent parameters and temporal state.",
+      "flagshipInteraction": "Move sequence items and recompute each hidden state h_t from scratch.",
+      "numericalBoundary": "Sequence order changes outputs; padding/state reset and shape are explicit.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-20",
+      "part": "p04",
+      "title": "Recurrent Networks and Backpropagation Through Time",
+      "slug": "recurrent-networks-and-backpropagation-through-time",
+      "prerequisites": [
+        "IV-19",
+        "IV-09"
+      ],
+      "learningObjective": "Unroll a small RNN and differentiate through shared temporal weights.",
+      "flagshipInteraction": "Trace h1,h2,h3, one loss and time-accumulated parameter derivatives.",
+      "numericalBoundary": "Explicit detach/truncation policy; shared weights receive summed gradients.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-21",
+      "part": "p04",
+      "title": "Long Dependencies and Recurrent Limitations",
+      "slug": "long-dependencies-and-recurrent-limitations",
+      "prerequisites": [
+        "IV-20"
+      ],
+      "learningObjective": "Compute Jacobian products to expose vanishing and exploding gradients.",
+      "flagshipInteraction": "Compare tanh recurrence, a simple gate and depth/time curves.",
+      "numericalBoundary": "Avoid promising a gate perfectly solves long-range memory.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-22",
+      "part": "p05",
+      "title": "Queries, Keys and Values as Projections",
+      "slug": "queries-keys-and-values-as-projections",
+      "prerequisites": [
+        "IV-16",
+        "II.9"
+      ],
+      "learningObjective": "Compute Q, K and V from the same token representations with distinct weights.",
+      "flagshipInteraction": "Edit projection matrices and inspect every output coordinate.",
+      "numericalBoundary": "Separate row-feature projection convention from column-vector mathematics.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-23",
+      "part": "p05",
+      "title": "Dot-Product Attention Scores and Scaling",
+      "slug": "dot-product-attention-scores-and-scaling",
+      "prerequisites": [
+        "IV-22",
+        "II.4"
+      ],
+      "learningObjective": "Compute each query-key dot product and its 1/sqrt(d_k) scaling.",
+      "flagshipInteraction": "Highlight one query row, all dot products and the scaling divisor.",
+      "numericalBoundary": "Orientation and d_k>0 must be explicit; scaling is not normalization.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-24",
+      "part": "p05",
+      "title": "Masking and Numerically Stable Softmax",
+      "slug": "masking-and-numerically-stable-softmax",
+      "prerequisites": [
+        "IV-23",
+        "VII.7"
+      ],
+      "learningObjective": "Apply causal/padding masks then rowwise stable softmax.",
+      "flagshipInteraction": "Toggle allowed positions and inspect masked logits, max-shift and denominator.",
+      "numericalBoundary": "Masked weights exactly zero; fully masked rows rejected as unavailable.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-25",
+      "part": "p05",
+      "title": "Self-Attention: Complete Numerical Trace",
+      "slug": "self-attention-complete-numerical-trace",
+      "prerequisites": [
+        "IV-22",
+        "IV-23",
+        "IV-24"
+      ],
+      "learningObjective": "Derive X→Q,K,V→QKᵀ→scale→mask→softmax→AV without gaps.",
+      "flagshipInteraction": "REFERENCE B: select any token, expand every contribution and weighted value.",
+      "numericalBoundary": "Stable softmax along key axis; shapes/axes and mask semantics frozen.",
+      "role": "reference",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-26",
+      "part": "p05",
+      "title": "Causal, Bidirectional and Padding Attention",
+      "slug": "causal-bidirectional-and-padding-attention",
+      "prerequisites": [
+        "IV-25"
+      ],
+      "learningObjective": "Contrast different allowed-key sets using the same real projected tensors.",
+      "flagshipInteraction": "Swap masks and recompute full numerical attention and downstream outputs.",
+      "numericalBoundary": "No information leakage from future keys under causal mode; all-masked unavailable.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-27",
+      "part": "p06",
+      "title": "Separating Attention Heads and Dimensions",
+      "slug": "separating-attention-heads-and-dimensions",
+      "prerequisites": [
+        "IV-25"
+      ],
+      "learningObjective": "Reshape concatenated projections into named head-specific axes.",
+      "flagshipInteraction": "Partition a projected tensor into H heads and inspect exact index mapping.",
+      "numericalBoundary": "Require H*Dk matching projection features; reshaping cannot reorder values.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-28",
+      "part": "p06",
+      "title": "Independent Attention Heads",
+      "slug": "independent-attention-heads",
+      "prerequisites": [
+        "IV-27"
+      ],
+      "learningObjective": "Execute separate head-specific score, mask, softmax and value paths.",
+      "flagshipInteraction": "Compare two heads with different projections and recomputed maps.",
+      "numericalBoundary": "No decorative maps; per-head scores/probabilities drive each output.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-29",
+      "part": "p06",
+      "title": "Head Concatenation and Output Projection",
+      "slug": "head-concatenation-and-output-projection",
+      "prerequisites": [
+        "IV-28",
+        "II.10"
+      ],
+      "learningObjective": "Concatenate real head outputs and apply an explicit output matrix.",
+      "flagshipInteraction": "Trace one token through concatenation and W_O to a final D vector.",
+      "numericalBoundary": "Head axis layout and output dimensions fixed; no hidden transpose.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-30",
+      "part": "p07",
+      "title": "Residual Connections and Gradient Paths",
+      "slug": "residual-connections-and-gradient-paths",
+      "prerequisites": [
+        "IV-29",
+        "IV-09"
+      ],
+      "learningObjective": "Calculate residual addition and its gradient contributions.",
+      "flagshipInteraction": "Toggle residual and inspect identical-shaped sums and gradient branches.",
+      "numericalBoundary": "Shape equality mandatory; residual does not guarantee gradient stability.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-31",
+      "part": "p07",
+      "title": "Layer Normalization and RMS Normalization",
+      "slug": "layer-normalization-and-rms-normalization",
+      "prerequisites": [
+        "IV-30",
+        "VIII.3"
+      ],
+      "learningObjective": "Compute mean, variance/RMS, epsilon and affine scale parameters.",
+      "flagshipInteraction": "Edit one token vector and inspect both normalization variants.",
+      "numericalBoundary": "Normalize feature axis only; use declared biased variance and epsilon policy.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-32",
+      "part": "p07",
+      "title": "Position-Wise Feed-Forward Networks",
+      "slug": "position-wise-feed-forward-networks",
+      "prerequisites": [
+        "IV-30",
+        "IV-09"
+      ],
+      "learningObjective": "Apply token-independent MLP operations using shared parameters.",
+      "flagshipInteraction": "Compare separate token paths through two affine layers and nonlinearity.",
+      "numericalBoundary": "No token-to-token mixing inside the FFN; nonfinite output invalid.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-33",
+      "part": "p07",
+      "title": "A Complete Transformer Block",
+      "slug": "a-complete-transformer-block",
+      "prerequisites": [
+        "IV-29",
+        "IV-30",
+        "IV-31",
+        "IV-32"
+      ],
+      "learningObjective": "Compose attention, residual, normalization and FFN in order.",
+      "flagshipInteraction": "Trace each intermediate tensor of one pre-norm decoder block.",
+      "numericalBoundary": "Freeze pre-norm ordering, masks, dimensions and numerical projection.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-34",
+      "part": "p08",
+      "title": "Why Position Matters to Attention",
+      "slug": "why-position-matters-to-attention",
+      "prerequisites": [
+        "IV-25",
+        "IV-33"
+      ],
+      "learningObjective": "Demonstrate that attention without positional signals is permutation equivariant.",
+      "flagshipInteraction": "Reorder tokens with and without position signals and recompute outputs.",
+      "numericalBoundary": "Compare with corresponding permutation of outputs, not raw row identities.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-35",
+      "part": "p08",
+      "title": "Learned and Sinusoidal Position Embeddings",
+      "slug": "learned-and-sinusoidal-position-embeddings",
+      "prerequisites": [
+        "IV-34"
+      ],
+      "learningObjective": "Compute additive position vectors and compare parameterized and fixed schemes.",
+      "flagshipInteraction": "Edit positions and inspect sinusoidal coordinates and embedding sums.",
+      "numericalBoundary": "Out-of-range learned positions unavailable; no unmentioned extrapolation.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-36",
+      "part": "p08",
+      "title": "Rotary Position Embeddings (RoPE)",
+      "slug": "rotary-position-embeddings-rotary-position",
+      "prerequisites": [
+        "IV-35",
+        "IV-25"
+      ],
+      "learningObjective": "Rotate paired query/key feature coordinates by positional angles.",
+      "flagshipInteraction": "Inspect exact pair rotations and relative-position dot-product identity.",
+      "numericalBoundary": "Head feature width even; declare base/frequencies and rounding tolerances.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-37",
+      "part": "p09",
+      "title": "From Unicode Text to Token IDs",
+      "slug": "from-unicode-text-to-token-ids",
+      "prerequisites": [
+        "IV-16"
+      ],
+      "learningObjective": "Distinguish characters, code points, UTF-8 bytes and vocabulary IDs.",
+      "flagshipInteraction": "Inspect byte sequences and exact decode for varied Unicode strings.",
+      "numericalBoundary": "Round-trip original bytes; no implicit Unicode normalization.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-38",
+      "part": "p09",
+      "title": "Subwords and Vocabulary Trade-Offs",
+      "slug": "subwords-and-vocabulary-trade-offs",
+      "prerequisites": [
+        "IV-37"
+      ],
+      "learningObjective": "Compare character, byte and subword granularity on sample texts.",
+      "flagshipInteraction": "Vary segmentation rules and inspect token counts and coverage.",
+      "numericalBoundary": "Out-of-vocabulary policy and special-token collision must be declared.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-39",
+      "part": "p09",
+      "title": "Byte-Pair Encoding: A Full Merge Trace",
+      "slug": "byte-pair-encoding-a-full-merge-trace",
+      "prerequisites": [
+        "IV-38"
+      ],
+      "learningObjective": "Perform deterministic byte-level BPE training and encoding step by step.",
+      "flagshipInteraction": "Modify a tiny corpus and trace pair counts, tie-breaks, merges and decoding.",
+      "numericalBoundary": "Deterministic tie-breaking; UTF-8 round-trip and merge-rank consistency.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-40",
+      "part": "p10",
+      "title": "Autoregressive Next-Token Prediction",
+      "slug": "autoregressive-next-token-prediction",
+      "prerequisites": [
+        "IV-26",
+        "IV-39"
+      ],
+      "learningObjective": "Form a causal conditional distribution p(x_t|x_<t).",
+      "flagshipInteraction": "Inspect logits/probabilities conditioned on each real preceding token.",
+      "numericalBoundary": "No context beyond declared receptive field; toy distributions only.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-41",
+      "part": "p10",
+      "title": "Teacher Forcing and Shifted Targets",
+      "slug": "teacher-forcing-and-shifted-targets",
+      "prerequisites": [
+        "IV-40"
+      ],
+      "learningObjective": "Align input and target token positions in a causal training example.",
+      "flagshipInteraction": "Highlight which logits predict which next-token IDs and masked losses.",
+      "numericalBoundary": "Ignore padding where declared; no off-by-one or future-token exposure.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-42",
+      "part": "p10",
+      "title": "Cross-Entropy, NLL and Perplexity",
+      "slug": "cross-entropy-nll-and-perplexity",
+      "prerequisites": [
+        "IV-41",
+        "VII.4",
+        "VII.7"
+      ],
+      "learningObjective": "Compute token NLL, sequence loss, average and perplexity.",
+      "flagshipInteraction": "Edit logits and target positions; show stable logsumexp derivation.",
+      "numericalBoundary": "Perplexity exp(mean NLL) only for valid denominators; no cross-token averaging ambiguity.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-43",
+      "part": "p10",
+      "title": "End-to-End Tiny Language-Model Objective",
+      "slug": "end-to-end-tiny-language-model-objective",
+      "prerequisites": [
+        "IV-33",
+        "IV-36",
+        "IV-39",
+        "IV-42"
+      ],
+      "learningObjective": "Connect token IDs, embeddings, causal block, logits, and shifted loss.",
+      "flagshipInteraction": "Trace a tiny decoder network and one full training objective.",
+      "numericalBoundary": "No claim the toy model is a production LLM; no opaque pretrained weights.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-44",
+      "part": "p11",
+      "title": "Prefill and Single-Token Decode",
+      "slug": "prefill-and-single-token-decode",
+      "prerequisites": [
+        "IV-43"
+      ],
+      "learningObjective": "Distinguish processing a prompt from subsequent decoding calls.",
+      "flagshipInteraction": "Trace token counts, causal positions and computed logits for prefill/decode.",
+      "numericalBoundary": "Causal masking, absolute positions and cache state explicitly aligned.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-45",
+      "part": "p11",
+      "title": "From Logits to the Next Token",
+      "slug": "from-logits-to-the-next-token",
+      "prerequisites": [
+        "IV-44",
+        "VII.6"
+      ],
+      "learningObjective": "Calculate greedy selection and deterministic tie resolution.",
+      "flagshipInteraction": "Change token logits and inspect normalized probabilities and argmax.",
+      "numericalBoundary": "Stated tie-breaking; invalid nonfinite logits rejected.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-46",
+      "part": "p11",
+      "title": "Temperature, Top-k and Nucleus Sampling",
+      "slug": "temperature-top-k-and-nucleus-sampling",
+      "prerequisites": [
+        "IV-45",
+        "VIII.10"
+      ],
+      "learningObjective": "Apply temperature and filtering in a declared order.",
+      "flagshipInteraction": "Inspect filtered distributions and a reproducible uniform draw.",
+      "numericalBoundary": "No temperature zero division; require valid nonempty candidate set.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-47",
+      "part": "p11",
+      "title": "Complete Autoregressive Generation Trace",
+      "slug": "complete-autoregressive-generation-trace",
+      "prerequisites": [
+        "IV-44",
+        "IV-45",
+        "IV-46"
+      ],
+      "learningObjective": "Generate a short sequence with inspectable logits and deterministic RNG.",
+      "flagshipInteraction": "Step through each generated token, context, probabilities and RNG draw.",
+      "numericalBoundary": "EOS, context cap, repetition, stopping and seed semantics explicit.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-48",
+      "part": "p12",
+      "title": "Keys, Values and the Cache Invariant",
+      "slug": "keys-values-and-the-cache-invariant",
+      "prerequisites": [
+        "IV-44",
+        "IV-25"
+      ],
+      "learningObjective": "Identify which per-layer past tensors a decoder can reuse.",
+      "flagshipInteraction": "Record token-by-token K/V growth and distinguish new queries.",
+      "numericalBoundary": "Caching is valid only when past projected values are unchanged.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-49",
+      "part": "p12",
+      "title": "Cached Versus Uncached Decoding",
+      "slug": "cached-versus-uncached-decoding",
+      "prerequisites": [
+        "IV-48",
+        "IV-47"
+      ],
+      "learningObjective": "Independently compute cached and full-prefix outputs for each step.",
+      "flagshipInteraction": "Toggle cache and inspect equivalent tokens/logits under controlled arithmetic.",
+      "numericalBoundary": "Explicit positional and mask parity; floating-order differences distinguished.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-50",
+      "part": "p12",
+      "title": "KV Cache Memory, Latency and Invalidation",
+      "slug": "kv-cache-memory-latency-and-invalidation",
+      "prerequisites": [
+        "IV-49"
+      ],
+      "learningObjective": "Calculate cache footprint and demonstrate relevant invalidations.",
+      "flagshipInteraction": "Vary L,Hkv,T,Dk,Dv,bits and inspect allocations and step work.",
+      "numericalBoundary": "No invented latency speedups; changing model/position requires invalidation.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-51",
+      "part": "p13",
+      "title": "Training Data, Packing and Causal Boundaries",
+      "slug": "training-data-packing-and-causal-boundaries",
+      "prerequisites": [
+        "IV-39",
+        "IV-41"
+      ],
+      "learningObjective": "Turn short documents into training chunks and loss masks.",
+      "flagshipInteraction": "Pack toy documents with separators and inspect allowed cross-boundary context.",
+      "numericalBoundary": "No copyrighted corpora; explicitly forbid leakage where isolation declared.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-52",
+      "part": "p13",
+      "title": "Language-Model Training Steps and Batches",
+      "slug": "language-model-training-steps-and-batches",
+      "prerequisites": [
+        "IV-43",
+        "IV-51",
+        "IV-13"
+      ],
+      "learningObjective": "Calculate token losses, reduced gradients and one optimizer update.",
+      "flagshipInteraction": "Trace a tiny model over a batch from logits to new parameters.",
+      "numericalBoundary": "Loss masking/reduction and optimizer-state determinism explicit.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-53",
+      "part": "p13",
+      "title": "Checkpoints and Reproducible Resumption",
+      "slug": "checkpoints-and-reproducible-resumption",
+      "prerequisites": [
+        "IV-52",
+        "III-39"
+      ],
+      "learningObjective": "Explain exact trainable and RNG state needed to resume.",
+      "flagshipInteraction": "Stop/restart toy training with optimizer moments and data iterator state.",
+      "numericalBoundary": "State losslessness and nondeterministic backend limitations honestly.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-54",
+      "part": "p13",
+      "title": "Scaling Limits and Generalization",
+      "slug": "scaling-limits-and-generalization",
+      "prerequisites": [
+        "IV-52",
+        "III-04",
+        "III-36"
+      ],
+      "learningObjective": "Distinguish capacity, compute, data quality and evaluation uncertainty.",
+      "flagshipInteraction": "Explore a small measured training/validation experiment, not invented scaling curves.",
+      "numericalBoundary": "Toy curves cannot imply universal scaling laws or frontier performance.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-55",
+      "part": "p14",
+      "title": "Pretraining, Fine-Tuning and Transfer",
+      "slug": "pretraining-fine-tuning-and-transfer",
+      "prerequisites": [
+        "IV-52"
+      ],
+      "learningObjective": "Compare which model parameters/data/objectives change in adaptation.",
+      "flagshipInteraction": "Fine-tune a tiny pretrained-by-us toy model on a small task.",
+      "numericalBoundary": "Separate adaptation from memorization; show held-out evaluation.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-56",
+      "part": "p14",
+      "title": "Low-Rank Adaptation (LoRA)",
+      "slug": "low-rank-adaptation-lora",
+      "prerequisites": [
+        "IV-55",
+        "II.10"
+      ],
+      "learningObjective": "Derive W+alpha/r·BA and compute gradients and trainable counts.",
+      "flagshipInteraction": "Adjust rank and inspect real low-rank updates and output differences.",
+      "numericalBoundary": "Shapes and rank constraints; zero-initialized branch update policy declared.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-57",
+      "part": "p14",
+      "title": "Preference Data and Optimization Objectives",
+      "slug": "preference-data-and-optimization-objectives",
+      "prerequisites": [
+        "IV-55",
+        "VII.1"
+      ],
+      "learningObjective": "Define scored/ranked pairs and a transparent preference loss.",
+      "flagshipInteraction": "Evaluate a pairwise logistic objective with editable log-probabilities.",
+      "numericalBoundary": "No claim that preference optimization establishes objective truth/safety.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-58",
+      "part": "p14",
+      "title": "Alignment, Safety and Evaluation Limits",
+      "slug": "alignment-safety-and-evaluation-limits",
+      "prerequisites": [
+        "IV-57",
+        "III-35"
+      ],
+      "learningObjective": "Distinguish training objectives, evaluation proxies and observed behavior.",
+      "flagshipInteraction": "Compare small rubric-scored outputs with annotator disagreements.",
+      "numericalBoundary": "A metric or toy preference is not an alignment guarantee.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-59",
+      "part": "p15",
+      "title": "Decoder-Only Transformer Anatomy",
+      "slug": "decoder-only-transformer-anatomy",
+      "prerequisites": [
+        "IV-43",
+        "IV-47"
+      ],
+      "learningObjective": "Locate embeddings, repeated blocks, output head and causal decoding.",
+      "flagshipInteraction": "Traverse an end-to-end model graph using actual tiny tensors.",
+      "numericalBoundary": "Architectural diagram is faithful to displayed toy computation only.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-60",
+      "part": "p15",
+      "title": "Encoder, Decoder and Cross-Attention Variants",
+      "slug": "encoder-decoder-and-cross-attention-variants",
+      "prerequisites": [
+        "IV-59",
+        "IV-25"
+      ],
+      "learningObjective": "Contrast bidirectional encoders, causal decoders and cross-attention.",
+      "flagshipInteraction": "Compute self- and cross-attention with distinct Q versus K/V origins.",
+      "numericalBoundary": "Mask semantics and T_q≠T_k supported explicitly.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-61",
+      "part": "p15",
+      "title": "Multi-Query and Grouped-Query Attention",
+      "slug": "multi-query-and-grouped-query-attention",
+      "prerequisites": [
+        "IV-29",
+        "IV-50"
+      ],
+      "learningObjective": "Explain query-head to key/value-head mappings and memory tradeoffs.",
+      "flagshipInteraction": "Vary Hq/Hkv and inspect exact sharing and computed cache sizes.",
+      "numericalBoundary": "Hq divisible by Hkv; heads sharing K/V are not independent projections.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-62",
+      "part": "p15",
+      "title": "Mixture-of-Experts Routing",
+      "slug": "mixture-of-experts-routing",
+      "prerequisites": [
+        "IV-33"
+      ],
+      "learningObjective": "Compute router scores, top-k dispatch and gated expert outputs.",
+      "flagshipInteraction": "Route a small token batch to real toy expert MLPs.",
+      "numericalBoundary": "Capacity overflow/ties/lost tokens use an explicit policy, not hidden.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-63",
+      "part": "p15",
+      "title": "Quantization and Numerical Approximation",
+      "slug": "quantization-and-numerical-approximation",
+      "prerequisites": [
+        "IV-59",
+        "VIII.1"
+      ],
+      "learningObjective": "Quantize small weight tensors and measure reconstructed output error.",
+      "flagshipInteraction": "Change bit width and per-tensor/per-channel scaling.",
+      "numericalBoundary": "Clipping, zero point, saturation, rounding and error measured independently.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-64",
+      "part": "p15",
+      "title": "Inference Systems: Throughput and Latency",
+      "slug": "inference-systems-throughput-and-latency",
+      "prerequisites": [
+        "IV-50",
+        "IV-61",
+        "IV-63"
+      ],
+      "learningObjective": "Reason about prefill, decode, batching and memory-bound tradeoffs.",
+      "flagshipInteraction": "Compute analytical resource estimates and compare separately measured toy timings.",
+      "numericalBoundary": "No fabricated benchmark numbers or unproven speedup claims.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-65",
+      "part": "p15",
+      "title": "Evaluating LLMs, Leakage and Reliability",
+      "slug": "evaluating-llms-leakage-and-reliability",
+      "prerequisites": [
+        "IV-58",
+        "III-35",
+        "III-39"
+      ],
+      "learningObjective": "Examine evaluation design, leakage, calibration and uncertainty.",
+      "flagshipInteraction": "Score a tiny disclosed test set and alter leakage conditions.",
+      "numericalBoundary": "Do not generalize from toy evaluation to real-world reliability.",
+      "role": "chapter",
+      "status": "proposed"
+    },
+    {
+      "id": "IV-66",
+      "part": "p15",
+      "title": "From Text to Output: Full-Stack LLM Capstone",
+      "slug": "from-text-to-output-full-stack-llm-capstone",
+      "prerequisites": [
+        "IV-59",
+        "IV-60",
+        "IV-61",
+        "IV-62",
+        "IV-63",
+        "IV-64",
+        "IV-65"
+      ],
+      "learningObjective": "Trace text → bytes/BPE → embeddings → positioned block → logits → decode.",
+      "flagshipInteraction": "One integrated, editable, offline-capable numerical execution trace.",
+      "numericalBoundary": "Toy model clearly labeled; no hidden API/model call or invented output.",
+      "role": "chapter",
+      "status": "proposed"
+    }
+  ]
+}
