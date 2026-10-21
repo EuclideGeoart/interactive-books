@@ -1,0 +1,178 @@
+---
+chapterId: IV-26
+title: "Causal, Bidirectional and Padding Attention"
+description: "Hold projections fixed, change allowed keys, and recompute every probability and output coordinate for bidirectional, causal and padding attention."
+prerequisites: [IV-25]
+---
+
+import IV26Lab from '../IV26Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p05/iv26.py?raw';
+import attentionSource from '../../../../code/python/p05/attention_reference.py?raw';
+import valueSource from '../../../../code/python/p05/value_reference.py?raw';
+
+The same sequence can be used for different tasks. Reading a completed sequence may permit access to later positions; predicting while a sequence grows must exclude information from its future. Storage may also contain padding positions that should supply no information. We will change those access rules while keeping the input rows and projection weights fixed, then calculate the resulting messages again.
+
+**Learning objective:** Contrast different allowed-key sets using the same real projected tensors.
+
+Start with <PrerequisiteLink id="IV-25" /> for the complete weighted-value trace. Book II's <PrerequisiteLink id="VII.7" /> reviews stable softmax; Book III's <PrerequisiteLink id="III-41" /> separates computing representations from learning them. All weights here are hand-set, and the access rule alone cannot make a toy understand language.
+
+## Change the rule, inspect the whole result
+
+<IV26Lab client:load />
+
+Reset is **bidirectional**: every active key may contribute to every query. Change only the mask to causal, then compare the first output. Next restore reset, choose padding-only and set `valid2=0`. Inspect the retained last query and its new probabilities and value contributions. The worked calculations below use exactly these edits.
+
+The probability inspector and output inspector have independent labelled batch/query selectors; the output inspector also selects a value feature. Match their labels to compare one coordinate's operands. Both read the same complete result. The saved trace selection is independent of these views, and does not replace the full result with a partially computed tensor. Editing inputs recomputes all stages, resets trace selection and clears graded answers.
+
+## Vocabulary, symbols and axes
+
+A **mask** is a Boolean permission rule: true permits a query–key pair; false forbids it. **Causal** permits earlier and current positions. **Bidirectional** permits both earlier and later positions within this sequence. **Padding** is an explicit declaration that a stored position is invalid as a key. It is not inferred from its numerical contents.
+
+B counts independent sequences, T active positions, D=2 input features, Dk query/key features and Dv value features. Queries Q compare with keys K; values V carry the coordinates combined using probabilities P. A **tensor** is an array with named axes. Input embeddings X have shape `[B,T,2]`; WQ/WK have `[2,Dk]`, WV `[2,Dv]`; Q/K have `[B,T,Dk]` and V `[B,T,Dv]`. Scores, allowed flags, logits and probabilities P each have `[B,T,T]`, axes `B,Query,Key`. Output O has `[B,T,Dv]`, axes `B,Query,Dv`.
+
+Indices b, i, j and f mean batch, query, key and value feature, starting at zero. For a row, $A_i$ denotes the set of allowed keys; it is not an extra tensor. The weighted sum keeps b, i and f fixed:
+
+$$
+O[b,i,f]=\sum_{j=0}^{T-1}P[b,i,j]V[b,j,f].
+$$
+
+Start at zero; for each key compute its product, add it immediately to the running sum, then move to the next key. A forbidden probability is exactly zero, but its $0\cdot V$ product is still recorded. There is no extra average over positions or features.
+
+## Four modes, one permission predicate
+
+<div class="table-scroll" role="region" aria-label="Four attention mask modes" tabindex="0">
+
+| Code | Mode | Key j belongs to query i's allowed set when… |
+| --- | --- | --- |
+| 0 | Bidirectional | j is any active key |
+| 1 | Causal | $j\leq i$ |
+| 2 | Padding only | `validj=1` |
+| 3 | Causal + padding | $j\leq i$ **and** `validj=1` |
+
+</div>
+
+The symbol $\leq$ includes equality: causal query zero may use key zero. Mode 3 is an **intersection**, requiring both conditions. Flags `valid0`, `valid1`, `valid2` are deliberately shared across batches, and mask **keys only**. No mode deletes a query row or changes T. Modes 0 and 1 ignore flags for permissions, although all stored flags remain validated, including inactive ones.
+
+## Keep the projections and raw scores fixed
+
+At reset X rows are $(1,0),(0,1),(1,1)$ and every weight matrix is identity. For each of Q, K and V, feature pairs are calculated as
+
+$$
+(1\cdot1+0\cdot0,1\cdot0+0\cdot1)=(1,0),\quad
+(0\cdot1+1\cdot0,0\cdot0+1\cdot1)=(0,1),\quad
+(1\cdot1+1\cdot0,1\cdot0+1\cdot1)=(1,1).
+$$
+
+Thus Q=K=V=X. Dot products multiply matching query/key features, then sum. Their rows are $(1\cdot1+0\cdot0,1\cdot0+0\cdot1,1\cdot1+0\cdot1)=(1,0,1)$; $(0\cdot1+1\cdot0,0\cdot0+1\cdot1,0\cdot1+1\cdot1)=(0,1,1)$; and $(1\cdot1+1\cdot0,1\cdot0+1\cdot1,1\cdot1+1\cdot1)=(1,1,2)$.
+
+Divide each by $\sqrt{Dk}=\sqrt2$. Put $a=1/\sqrt2$, $r=\exp(a)$, where $\exp(z)=e^z$ and $\exp(0)=1$. Scores are $(a,0,a),(0,a,a),(a,a,2a)$. A **logit** is the softmax input score plus the common shift, zero at reset. Changing only the mask changes none of these projections or scores.
+
+Write $\ell_j$ for key j’s logit. For each row, maximum m is taken over allowed logits only. Allowed terms are $\exp(\ell_j-m)$; forbidden terms are zero. Add terms from zero in key order for denominator d, then divide each term by d. This **softmax** normalizes over keys. Maximum subtraction cancels a common exponential factor, so it preserves real ratios while avoiding huge positive exponentials.
+
+## Complete bidirectional reset
+
+All keys are allowed. Define $h=1+2r$ and $g=2+r$ solely to shorten the following exact expressions.
+
+<div class="table-scroll" role="region" aria-label="All bidirectional softmax intermediates" tabindex="0">
+
+| Query | Maximum and all subtractions | Terms | Denominator and probabilities |
+| --- | --- | --- | --- |
+| 0 | $m=a;\ a-a=0,\ 0-a=-a,\ a-a=0$ | $(1,1/r,1)$ | $((0+1)+1/r)+1=h/r;\ P=(r,1,r)/h$ |
+| 1 | $m=a;\ 0-a=-a,\ a-a=0,\ a-a=0$ | $(1/r,1,1)$ | $((0+1/r)+1)+1=h/r;\ P=(1,r,r)/h$ |
+| 2 | $m=2a;\ a-2a=-a,\ a-2a=-a,\ 2a-2a=0$ | $(1/r,1/r,1)$ | $((0+1/r)+1/r)+1=g/r;\ P=(1,1,r)/g$ |
+
+</div>
+
+For example query zero divides terms by h/r: $1/(h/r)=r/h$, $(1/r)/(h/r)=1/h$, and $1/(h/r)=r/h$. The same divisions give the remaining rows. Every output coordinate is then:
+
+<div class="table-scroll" role="region" aria-label="All bidirectional output products and running sums" tabindex="0">
+
+| Output, batch 0 | Key products 0, 1, 2 | Running sum after each key |
+| --- | --- | --- |
+| Query 0, feature 0 | $(r/h)\cdot1=r/h,\ (1/h)\cdot0=0,\ (r/h)\cdot1=r/h$ | $0+r/h=r/h;\ r/h+0=r/h;\ r/h+r/h=2r/h$ |
+| Query 0, feature 1 | $(r/h)\cdot0=0,\ (1/h)\cdot1=1/h,\ (r/h)\cdot1=r/h$ | $0+0=0;\ 0+1/h=1/h;\ 1/h+r/h=(1+r)/h$ |
+| Query 1, feature 0 | $(1/h)\cdot1=1/h,\ (r/h)\cdot0=0,\ (r/h)\cdot1=r/h$ | $0+1/h=1/h;\ 1/h+0=1/h;\ 1/h+r/h=(1+r)/h$ |
+| Query 1, feature 1 | $(1/h)\cdot0=0,\ (r/h)\cdot1=r/h,\ (r/h)\cdot1=r/h$ | $0+0=0;\ 0+r/h=r/h;\ r/h+r/h=2r/h$ |
+| Query 2, feature 0 | $(1/g)\cdot1=1/g,\ (1/g)\cdot0=0,\ (r/g)\cdot1=r/g$ | $0+1/g=1/g;\ 1/g+0=1/g;\ 1/g+r/g=(1+r)/g$ |
+| Query 2, feature 1 | $(1/g)\cdot0=0,\ (1/g)\cdot1=1/g,\ (r/g)\cdot1=r/g$ | $0+0=0;\ 0+1/g=1/g;\ 1/g+r/g=(1+r)/g$ |
+
+</div>
+
+Query zero's output is $(2r/(1+2r),(1+r)/(1+2r))$. Switch only to causal mode: allowed keys become 100, 110, 111. Query zero has sole term one and P=(1,0,0); its two sums are $((0+1\cdot1)+0\cdot0)+0\cdot1=1$ and $((0+1\cdot0)+0\cdot1)+0\cdot1=0$. The first output becomes (1,0) with identical X and weights. Query one becomes $(1/(1+r),r/(1+r))$; query two is unchanged because it already permits every active key.
+
+## Remove key two and recompute all outputs
+
+Restore reset, select padding-only and set `valid2=0`, leaving the other flags one. Every allowed row is now 110. With $k=1+r$, stable normalization gives:
+
+<div class="table-scroll" role="region" aria-label="Padding-only changed-mask normalization" tabindex="0">
+
+| Query | Maximum; allowed subtractions | All terms; denominator | Divisions give P |
+| --- | --- | --- | --- |
+| 0 | $a;\ a-a=0,\ 0-a=-a$ | $(1,1/r,0);\ ((0+1)+1/r)+0=k/r$ | $(r/k,1/k,0)$ |
+| 1 | $a;\ 0-a=-a,\ a-a=0$ | $(1/r,1,0);\ ((0+1/r)+1)+0=k/r$ | $(1/k,r/k,0)$ |
+| 2 | $a;\ a-a=0,\ a-a=0$ | $(1,1,0);\ ((0+1)+1)+0=2$ | $(1/2,1/2,0)$ |
+
+</div>
+
+The last query's maximum is now a, even though its forbidden key-two score is 2a. Forbidden logits do not enter the maximum or denominator. V is unchanged. Here is the complete downstream recomputation:
+
+<div class="table-scroll" role="region" aria-label="All changed-mask output products and running sums" tabindex="0">
+
+| Output, batch 0 | Key products 0, 1, 2 | Running sum after each key |
+| --- | --- | --- |
+| Query 0, feature 0 | $(r/k)\cdot1=r/k,\ (1/k)\cdot0=0,\ 0\cdot1=0$ | $0+r/k=r/k;\ r/k+0=r/k;\ r/k+0=r/k$ |
+| Query 0, feature 1 | $(r/k)\cdot0=0,\ (1/k)\cdot1=1/k,\ 0\cdot1=0$ | $0+0=0;\ 0+1/k=1/k;\ 1/k+0=1/k$ |
+| Query 1, feature 0 | $(1/k)\cdot1=1/k,\ (r/k)\cdot0=0,\ 0\cdot1=0$ | $0+1/k=1/k;\ 1/k+0=1/k;\ 1/k+0=1/k$ |
+| Query 1, feature 1 | $(1/k)\cdot0=0,\ (r/k)\cdot1=r/k,\ 0\cdot1=0$ | $0+0=0;\ 0+r/k=r/k;\ r/k+0=r/k$ |
+| Query 2, feature 0 | $(1/2)\cdot1=1/2,\ (1/2)\cdot0=0,\ 0\cdot1=0$ | $0+1/2=1/2;\ 1/2+0=1/2;\ 1/2+0=1/2$ |
+| Query 2, feature 1 | $(1/2)\cdot0=0,\ (1/2)\cdot1=1/2,\ 0\cdot1=0$ | $0+0=0;\ 0+1/2=1/2;\ 1/2+0=1/2$ |
+
+</div>
+
+O rows are $(r/k,1/k),(1/k,r/k),(1/2,1/2)$. Query two remains present, reads the first two keys and produces a full output. This is key masking, not deletion of a position. Switch to causal + padding with the same flags: allowed rows are 100, 110, 110, so only query zero changes to (1,0).
+
+## Empty intersections and blank-looking vectors
+
+Keep combined mode and turn `valid0=0`, with `valid1=valid2=1`. Query zero is causally permitted only key zero, which padding forbids. Its allowed set is empty. There is no maximum or normalized distribution; the **whole result** becomes unavailable with `FULLY_MASKED_ROW`, identifying batch and query. Neither a fabricated zero output nor deleting that query implements the requested computation. All flags zero in padding-only mode is another empty-set example; causal mode ignores the flags instead.
+
+A valid all-zero embedding is different. With the identity maps it produces K=V=(0,0), and its score is zero. If allowed, its exponential is positive in real arithmetic and enters normalization even though its weighted V contribution is zero. For instance, make reset position two zero while keeping it valid and bidirectional: query zero scores become $(a,0,0)$ and P becomes $(r,1,1)/(r+2)$. O is $(r/(r+2),1/(r+2))$. Masking that key instead gives $(r/(r+1),1/(r+1))$. Blank-looking numerical content and declared padding have different effects.
+
+## Why future exclusion is conditional
+
+Fix earlier X rows, weights, dimensions, shift and mask policy. For an earlier causal query i, Q_i and all permitted K_j/V_j with $j\leq i$ use unchanged inputs. Changing a later row cannot affect that earlier output: future probabilities are exactly zero, and normalization ignores forbidden scores. A displayed future score may change without being used. Bidirectional outputs may change because future keys remain permitted.
+
+This assumes no earlier operation already copied future information into earlier embeddings. Changing shared weights or earlier position representations also breaks the conditions. Masking here cannot undo upstream leakage or establish causality for an entire training pipeline.
+
+## Further counterexamples and the actual Python
+
+Reset, choose causal mode, then load the nonsymmetric example from IV-25. Query two originally has probabilities $(r^2,1,r^3)/(1+r^2+r^3)$ and V rows $(1,-1),(2,0),(3,-1)$. Enable combined mode with `valid2=0`: ratios become $(r^2,1,0)/(1+r^2)$, so O becomes $((r^2+2)/(1+r^2),-r^2/(1+r^2))$. Masking recomputes signed mixtures too; it does not replace V with probabilities.
+
+B=2 keeps batches independent while deliberately sharing validity flags. Dk and Dv may differ: score scaling uses Dk, output width uses Dv. T=1 gives O=V if its sole key is allowed, otherwise unavailable. Repeated keys can have equal weights; zero or identical values can hide changes in P. A common shift of ±10000 preserves real ratios but can round score differences in binary64. An allowed tiny probability may underflow to zero; count Boolean permissions rather than nonzero printed probabilities. The expressions above are manual real identities, not measured decimal results.
+
+The chapter composes the same stages as IV-25, with a different default mode:
+
+<PythonSource source={python} />
+
+The shared attention helper implements the allowed predicate, maximum, exponentials and divisions:
+
+<PythonSource source={attentionSource} />
+
+The value helper consumes those exact probabilities and projected values:
+
+<PythonSource source={valueSource} />
+
+Read `row_b_i` for `allowedj`, `termj`, denominator and `pj`; then read `mix_b_i_f` for each product and immediately updated running sum. Both helpers use real arrays and scalar operations. The trace stores products before running fields for inspection; that record layout does not mean all products execute before all additions. Every stored scalar is validated, including ignored flags and inactive slots. These files are supplied for later owner execution; no numerical, browser or parity run is claimed.
+
+## Five exercises matched to the lab
+
+1. **What does the causal allowed-key rule j≤i mean?** Query i can use its own position and earlier positions. Padding is a separate condition; combined mode requires both. No query is deleted.
+2. **Reset to bidirectional attention. Put a=1/sqrt(2), r=exp(a). What is the first output row?** It is $(2r/(1+2r),(1+r)/(1+2r))$: probabilities $(r,1,r)/(1+2r)$ weight values $(1,0),(0,1),(1,1)$. The answer (1,0) belongs to causal mode, while $(r/(1+r),1/(1+r))$ belongs to padding-only with key two forbidden.
+3. **For the current starting inputs, batch 0, query 0 uses the displayed mask mode and active T. How many keys are allowed by its saved Boolean mask?** Count the true flags saved in `row_0_0`, considering only active T keys and the current mode. Reset gives three; causal gives one; padding-only with valid2=0 gives two. An allowed probability rounded to zero still counts. This question fixes batch/query zero independently of view selections.
+4. **Keep earlier X rows, all projection weights, dimensions and mask policy fixed. Change only a later token row. Which statement holds for an earlier causal output?** It cannot change here, provided earlier representations contain no future information already mixed into them. Future displayed scores are forbidden; a prior layer's leak cannot be repaired by this mask.
+5. **Choose T=3, causal + padding mode, valid0=0 and valid1=valid2=1. What happens to the complete attention result?** The whole result is unavailable: query zero's causal and valid-key sets have empty intersection. There is no denominator or weighted output for that row. Deleting it or inventing zeros would change the operation.
+
+## Recap and bridge
+
+Permissions change P and therefore O while projections and unmasked scores stay fixed. Causal means earlier-or-self; padding removes keys and retains queries; combined mode intersects the conditions. Empty allowed rows reject the whole calculation. Future exclusion requires unchanged earlier representations without upstream leakage. Part VI begins with <PrerequisiteLink id="IV-27" />, separating several heads while preserving the axes and mask rules established here.

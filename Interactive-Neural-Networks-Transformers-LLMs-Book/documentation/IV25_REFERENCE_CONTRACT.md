@@ -1,6 +1,6 @@
 # IV-25 — Protected self-attention numerical reference (Wave C design)
 
-**Status: M0 frozen-semantics proposal, unimplemented.** Do **not** dispatch later multi-head attention/transformer Parts until implementation, independent validation and owner freeze of this chapter.
+**Status: SOURCE-PROTECTED — SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED.** Explicit human authorization on2026-10-21 supersedes the historical runtime-before-next-wave rule. Dependent source Parts may proceed after independent mathematical/source review and owner integration, always labelled SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED. No reference is runtime-accepted or frozen before genuine V0–V6 acceptance.
 
 ## Canonical operation
 
@@ -56,4 +56,6 @@ Full precision and separately derived exponential ratios are oracle authority; p
 
 ## Owner acceptance freeze
 
-One owner-run combined V0–V6 campaign, independent source/math reviewer, minimum desktop/tablet/mobile in light/dark, selected-token dot/score/softmax/weighted-value visual integrity, keyboard/touch and state fork, root/subpath/offline. Immutable reference footprint records source hashes and mathematical signatures. No Part VI or VII starts before this freeze. Evolution of the reference requires a bounded correction, refreshed independent checks and downstream impact review.
+One owner-run combined V0–V6 campaign, independent source/math reviewer, minimum desktop/tablet/mobile in light/dark, selected-token dot/score/softmax/weighted-value visual integrity, keyboard/touch and state fork, root/subpath/offline. Immutable reference footprint records source hashes and mathematical signatures. The human-authorized source-only lane may implement Parts VI/VII after the independent static source gate; runtime acceptance, publication and release still require this complete campaign. Evolution of the reference requires a bounded correction, refreshed independent checks and downstream impact review.
+
+Currentsourceimplementation: Part V complete, fiveactualchapters. IV25 protectedpath/semantics inventory is references/IV25_SOURCE_FOOTPRINT.json. Exact33-field UIstate includesB1..2,T1..3,Dk/Dv1..2,Dfixed2,allinactiveinput/weight slots,maskmode0..3,threevalidityflags andcommonshift. Tensororder X,WQ,WK,WV,Q,K,V,raw,scores,allowed,logits,probabilities,O. Scalarloopsandactualrecords areindependentlysource-reviewed; bothreferencesstillrequiredeferredV0–V6 before runtimefreeze.

@@ -19,3 +19,5 @@
 - Source inspection found that PYTHONOPTIMIZE could strip oracle assertions from the runner. The runner now requests Python -E; a deferred regression source requires an intentionally failing oracle to remain a failure under PYTHONOPTIMIZE=2. This correction and regression are unexecuted.
 
 - Part III introduces coupled pointer-coordinate input patches through the existing workbench validator. Actual pointer capture/cancel, SVG coordinate transforms/letterboxing, numeric-keyboard equivalence, trace/exercise reset and all prior workbench consumers remain deferred browser checks.
+
+- Part V introduces a shared real projection/score/key-mask/softmax/value path with variable active batch/time/key/value widths. IV25 numerical contracts are source-protected only after its final independent static gate, never runtime-frozen. All downstream Parts inherit unexecuted kernel/libm/typing/record/view risks; actual V0–V6 must validate foundations and both protected references first, and any correction requires downstream impact review. Common-shift conditioning, signed weighted-value outputs and allowed-underflow versus maskzero need their separate declared comparisons.

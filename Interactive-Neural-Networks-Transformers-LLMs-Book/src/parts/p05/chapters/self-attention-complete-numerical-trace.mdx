@@ -1,0 +1,195 @@
+---
+chapterId: IV-25
+title: "Self-Attention: Complete Numerical Trace"
+description: "Follow every projection, score, mask, softmax term and weighted-value sum to compute all coordinates of a complete one-head attention output."
+prerequisites: [IV-22, IV-23, IV-24]
+---
+
+import IV25Lab from '../IV25Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p05/iv25.py?raw';
+import attentionSource from '../../../../code/python/p05/attention_reference.py?raw';
+import valueSource from '../../../../code/python/p05/value_reference.py?raw';
+
+Suppose each position in a sequence holds a small numerical message. We have already calculated how strongly each position weights the available messages. Now we use those weights to combine the messages themselves. This final step completes one **self-attention head**: one set of query, key and value projections followed by one weighted combination per query.
+
+**Learning objective:** Derive X→Q,K,V→QKᵀ→scale→mask→softmax→AV without gaps.
+
+Review <PrerequisiteLink id="IV-22" />, <PrerequisiteLink id="IV-23" /> and <PrerequisiteLink id="IV-24" /> for the three earlier stages. Book II's <PrerequisiteLink id="II.9" /> explains multiplying a row by a weight column; <PrerequisiteLink id="II.4" /> explains the dot products below. This is an authored arithmetic example with hand-set weights. No training or understanding of text is implied.
+
+## Begin with the complete editable calculation
+
+<IV25Lab client:load />
+
+Reset selects a causal mask, identity weights and three rows. Inspect output O, then select an output batch, query and feature to reveal its probability–value products and running sums. The probability inspector has its own batch/query selection; match the labels when comparing them. Both views read the same complete numerical result. Trace navigation independently selects a saved operation, rather than changing which input produced the full results.
+
+Try changing only WV first. The probabilities stay fixed, while values and their mixture can change. Reset before following the hand trace. An input edit recomputes the chain and clears previous exercise answers; a view selection merely changes what you inspect.
+
+## What is being combined?
+
+A **token** is an item at a sequence position; this lesson starts with its supplied numerical representation, an **embedding**. A **tensor** is an array with named axes. B counts independent sequences, T positions, D=2 input features, Dk query/key features and Dv value features. Zero-based indices b, i, j and f select a batch, query position, key position and value feature respectively.
+
+<div class="table-scroll" role="region" aria-label="Complete attention shapes and named axes" tabindex="0">
+
+| Quantity | Shape | Meaning of axes |
+| --- | --- | --- |
+| X | `[B,T,2]` | batch, position, input feature |
+| WQ, WK | `[2,Dk]` | input feature, query/key feature |
+| WV | `[2,Dv]` | input feature, value feature |
+| Q, K | `[B,T,Dk]` | batch, position, comparison feature |
+| V | `[B,T,Dv]` | batch, key position, value feature |
+| raw, scores, allowed, logits, P | `[B,T,T]` | batch, query, key |
+| O | `[B,T,Dv]` | batch, query, value feature |
+
+</div>
+
+A query Q is the asking side of a comparison; a key K is its candidate side. V supplies the coordinates to mix. These are computational roles, not English questions or semantic labels. P holds normalized nonnegative weights over keys; O holds weighted value coordinates, which may be negative and need not sum to one. Some texts name the probability matrix A: their AV is our PV.
+
+For each batch, matrix multiplication has matching inner dimensions: P is `[T,T]`, V is `[T,Dv]`, so O is `[T,Dv]`. The repeated dimension is **Key**. There is no sum over batches or value features:
+
+$$
+O[b,i,f]=\sum_{j=0}^{T-1}P[b,i,j]V[b,j,f].
+$$
+
+The summation sign means add one contribution for each key j. Start each coordinate’s running sum at zero. For each key, compute its product, add it immediately to the running sum, then move to the next key. A forbidden key still has an actual product $0\cdot V[b,j,f]=0$. Do not divide by T or Dv afterward: P already supplies normalized weights.
+
+## Stage 1: project every input row
+
+At reset B=1, T=3, Dk=Dv=2 and
+
+$$
+X=\begin{bmatrix}1&0\\0&1\\1&1\end{bmatrix},\qquad W_Q=W_K=W_V=I_2.
+$$
+
+Here $I_2$ is the two-feature identity matrix. A **projection** here is a linear map, with no bias or activation. For each of Q, K and V, both feature products and their sum are:
+
+<div class="table-scroll" role="region" aria-label="Identity projection arithmetic for each coordinate" tabindex="0">
+
+| Position | Feature 0 | Feature 1 |
+| --- | --- | --- |
+| 0 | `1·1+0·0=1+0=1` | `1·0+0·1=0+0=0` |
+| 1 | `0·1+1·0=0+0=0` | `0·0+1·1=0+1=1` |
+| 2 | `1·1+1·0=1+0=1` | `1·0+1·1=0+1=1` |
+
+</div>
+
+Thus Q=K=V=X. In general they differ. For example, $Q[b,i,f]=X[b,i,0]W_Q[0,f]+X[b,i,1]W_Q[1,f]$: the input **row** multiplies a weight **column**. The equivalent column-vector equation uses transposed weights. Identity matrices hide that orientation distinction.
+
+## Stage 2: compare, then scale
+
+A **dot product** multiplies matching features and adds. The superscript in $QK^{\mathsf T}$ means transpose, exchanging K's position and feature axes within each batch. Every reset raw score is:
+
+<div class="table-scroll" role="region" aria-label="All nine query key dot products" tabindex="0">
+
+| Query | Key 0 | Key 1 | Key 2 |
+| --- | --- | --- | --- |
+| 0 | `1·1+0·0=1` | `1·0+0·1=0` | `1·1+0·1=1` |
+| 1 | `0·1+1·0=0` | `0·0+1·1=1` | `0·1+1·1=1` |
+| 2 | `1·1+1·0=1` | `1·0+1·1=1` | `1·1+1·1=2` |
+
+</div>
+
+Divide each raw score by $\sqrt{Dk}=\sqrt2$, the positive square root of the comparison width. Write $a=1/\sqrt2$. The score rows become $(a,0,a)$, $(0,a,a)$ and $(a,a,2a)$. Scaling uses Dk, not T or Dv. It moderates dot-product magnitude; these signed scores are still not probabilities.
+
+## Stage 3: mask and normalize every row
+
+A **causal mask** permits key j only when $j\leq i$, so allowed rows are 100, 110 and 111. A one means permitted. A **logit** is an input to softmax; here it equals score plus the common shift, which is zero at reset.
+
+Write $\ell_j$ for key j’s logit. For each row choose the maximum m over allowed logits. For an allowed key form $u_j=\exp(\ell_j-m)$, where $\exp(z)=e^z$; for a forbidden key set $u_j=0$. Sum the terms in key order to get d, then divide: $p_j=u_j/d$. Let $r=\exp(a)$, so $\exp(-a)=1/r$.
+
+<div class="table-scroll" role="region" aria-label="Every default stable softmax row" tabindex="0">
+
+| Query | Allowed subtractions | All terms | Denominator | All divisions, simplified |
+| --- | --- | --- | --- | --- |
+| 0 | `a−a=0` | $(1,0,0)$ | $((0+1)+0)+0=1$ | $(1/1,0/1,0/1)=(1,0,0)$ |
+| 1 | $0-a=-a,\ a-a=0$ | $(1/r,1,0)$ | $((0+1/r)+1)+0=(1+r)/r$ | $(1/(1+r),r/(1+r),0)$ |
+| 2 | $a-2a=-a,\ a-2a=-a,\ 2a-2a=0$ | $(1/r,1/r,1)$ | $((0+1/r)+1/r)+1=(2+r)/r$ | $(1/(2+r),1/(2+r),r/(2+r))$ |
+
+</div>
+
+Subtracting m cancels a common exponential factor from numerator and denominator without changing real ratios. All allowed differences are nonpositive; at least one term is $\exp(0)=1$, so d is positive. Forbidden keys have no shifted-logit operation. Their exact zero probabilities come from the mask rule.
+
+## Stage 4: calculate all six output coordinates
+
+Keep b=0 implicit. Each row below lists products for keys 0, 1 and 2, alongside all three running sums starting from zero. The code interleaves each product with its immediate addition before moving to the next key. Values are $V_0=(1,0)$, $V_1=(0,1)$ and $V_2=(1,1)$.
+
+<div class="table-scroll" role="region" aria-label="Every canonical output product and running sum" tabindex="0">
+
+| Output | Products in key order | Running sums after keys 0, 1, 2 |
+| --- | --- | --- |
+| $O[0,0,0]$ | $1\cdot1=1,\ 0\cdot0=0,\ 0\cdot1=0$ | $0+1=1;\ 1+0=1;\ 1+0=1$ |
+| $O[0,0,1]$ | $1\cdot0=0,\ 0\cdot1=0,\ 0\cdot1=0$ | $0+0=0;\ 0+0=0;\ 0+0=0$ |
+| $O[0,1,0]$ | $1/(1+r)\cdot1=1/(1+r),\ r/(1+r)\cdot0=0,\ 0\cdot1=0$ | $0+1/(1+r)=1/(1+r);\ 1/(1+r)+0=1/(1+r);\ 1/(1+r)+0=1/(1+r)$ |
+| $O[0,1,1]$ | $1/(1+r)\cdot0=0,\ r/(1+r)\cdot1=r/(1+r),\ 0\cdot1=0$ | $0+0=0;\ 0+r/(1+r)=r/(1+r);\ r/(1+r)+0=r/(1+r)$ |
+| $O[0,2,0]$ | $1/(2+r)\cdot1=1/(2+r),\ 1/(2+r)\cdot0=0,\ r/(2+r)\cdot1=r/(2+r)$ | $0+1/(2+r)=1/(2+r);\ 1/(2+r)+0=1/(2+r);\ 1/(2+r)+r/(2+r)=(1+r)/(2+r)$ |
+| $O[0,2,1]$ | $1/(2+r)\cdot0=0,\ 1/(2+r)\cdot1=1/(2+r),\ r/(2+r)\cdot1=r/(2+r)$ | $0+0=0;\ 0+1/(2+r)=1/(2+r);\ 1/(2+r)+r/(2+r)=(1+r)/(2+r)$ |
+
+</div>
+
+Therefore the output rows are
+
+$$
+O_0=(1,0),\quad O_1=\left(\frac1{1+r},\frac r{1+r}\right),\quad
+O_2=\left(\frac{1+r}{2+r},\frac{1+r}{2+r}\right).
+$$
+
+These are exact real expressions, not measured decimals or a promise of identical floating-point rounding. Query two's output coordinates happen to match; its probability row has three entries and is a different object. Each output coordinate combines the corresponding feature from **every key**, rather than combining different features from one value.
+
+## Recompute after removing a key
+
+Keep reset inputs, choose causal + padding and set `valid2=0`. Query two now allows only keys zero and one. Their scores are both a: maximum a, subtractions $a-a=0,a-a=0$, terms $(1,1,0)$ and denominator $((0+1)+1)+0=2$. Thus P becomes $(1/2,1/2,0)$.
+
+Feature zero forms $1/2\cdot1=1/2$, then $0+1/2=1/2$; next $1/2\cdot0=0$, then $1/2+0=1/2$; finally $0\cdot1=0$, then $1/2+0=1/2$. Feature one forms $1/2\cdot0=0$, then $0+0=0$; next $1/2\cdot1=1/2$, then $0+1/2=1/2$; finally $0\cdot1=0$, then $1/2+0=1/2$. O becomes $(1/2,1/2)$. The last query survives; only its key permission changed.
+
+## Signed values expose a second misconception
+
+Load the nonsymmetric example after reset. It uses
+
+$$
+W_Q=\begin{bmatrix}1&2\\0&1\end{bmatrix},\quad
+W_K=\begin{bmatrix}0&1\\1&0\end{bmatrix},\quad
+W_V=\begin{bmatrix}1&-1\\2&0\end{bmatrix}.
+$$
+
+The projections are Q rows $(1,2),(0,1),(1,3)$, K rows $(0,1),(1,0),(1,1)$ and V rows $(1,-1),(2,0),(3,-1)$. For example V's last row is $(1\cdot1+1\cdot2,1\cdot(-1)+1\cdot0)=(3,-1)$. Raw scores are rows $(2,1,3),(1,0,1),(3,1,4)$.
+
+Under the causal mask, query zero returns $(1,-1)$. Query one's probabilities are $(r,1,0)/(r+1)$. Its first coordinate adds $r/(r+1)\cdot1+1/(r+1)\cdot2+0\cdot3=(r+2)/(r+1)$; its second adds $r/(r+1)\cdot(-1)+1/(r+1)\cdot0+0\cdot(-1)=-r/(r+1)$.
+
+For query two, let $h=1+r^2+r^3$. Probabilities are $(r^2,1,r^3)/h$. The two sums are $(r^2\cdot1+1\cdot2+r^3\cdot3)/h$ and $(r^2\cdot(-1)+1\cdot0+r^3\cdot(-1))/h$. They give $((r^2+2+3r^3)/h,-(r^2+r^3)/h)$. A negative output is legitimate: nonnegative probabilities multiply signed values.
+
+In real arithmetic each coordinate lies between the smallest and largest allowed value coordinate, because its nonnegative weights sum to one. This **convex combination** property does not make O a probability vector. No extra softmax or absolute value belongs on O.
+
+## Read the exact programs and their records
+
+The chapter program composes the stages:
+
+<PythonSource source={python} />
+
+The original helper supplies validation, projections, scores and normalization:
+
+<PythonSource source={attentionSource} />
+
+The value helper performs the final products and sequential sums:
+
+<PythonSource source={valueSource} />
+
+Follow `project_Q_b_t_f`, `score_b_i_j` and `row_b_i` into `mix_b_i_f`. In the mix step, `p0,v0` through the last key are operands; `product0` onward are products, `running0` onward are sums, and `value` is the final coordinate. Alias `o000` means O[0,0,0]. O is the last tensor, with axes `B,Query,Dv`. The loops preserve separate batches and explicit arithmetic order; displayed source is the actual implementation, not a second formula engine.
+
+## Boundaries worth exploring
+
+Set Dk=1 and Dv=2: comparison uses one feature and divisor one, but outputs still have two coordinates. Dv=1 keeps the first WV output column and both input features. B=2 adds an independent sequence; T=1 with its key allowed gives P=1 and O=V at that position. Repeated keys can share probabilities, while repeated value coordinates can make different distributions produce the same output. Zero values can hide a genuine probability change.
+
+Padding flags declare key validity; zero input vectors do not declare padding. A fully masked query makes the entire result unavailable with `FULLY_MASKED_ROW`. Stable softmax avoids large positive exponentials but cannot preserve arbitrarily tiny positive tails in binary64, the stored double-precision number format. Read allowed flags to distinguish forbidden zero from underflow zero. A common shift cancels in real ratios; large stored additions can round away differences. Inputs and weights are finite and bounded, including inactive slots. Nothing here establishes that a heatmap explains a trained model's reasoning.
+
+## Five exercises matched to the lab
+
+1. **What does one output coordinate O[b,i,f] combine?** The same value feature f across keys, weighted by this query’s probabilities. Keep b, i and f fixed; form P[b,i,j] times V[b,j,f] for each key j and immediately add to the running sum. The query/key feature sum happened earlier in scoring. There is no extra division by T or Dv.
+2. **With B=1, T=3, Dk=2 and Dv=1, what is the complete output shape?** `[1,3,1]`. P has shape `[1,3,3]` and V `[1,3,1]`; their matching key axis is summed, leaving batch, query and value feature. `[1,3,2]` confuses Dk with Dv; `[1,3,3]` describes the probability tensor. Both input-feature rows still participate when projecting to one value feature.
+3. **For the current starting inputs, batch 0, query 0, value feature 0 has saved products shown in the lab. Starting at 0, what is its final weighted sum?** Read `mix_0_0_0`: each `productj` is added to the preceding running sum in ascending j, and its final `value` is O[0,0,0], alias `o000`. Reset gives `((0+1·1)+0·0)+0·1=1`. After edits use the current products and `runningj` fields, not the reset answer. The question fixes these coordinates independently of view selectors.
+4. **Keep X, WQ, WK, dimensions, mask and shift fixed, and edit only WV. Which dependency claim is correct?** V and O may change; Q, K, scores and P stay unchanged. WV supplies only V, which the unchanged P then mixes. An inactive-feature edit, zero operand or cancellation can leave an output unchanged, so “every output must change” is incorrect.
+5. **Counterexample: two allowed V coordinates are −2 and 4, with probabilities 3/4 and 1/4. What is the output coordinate?** It is $-1/2$, a valid signed weighted sum. First product $(3/4)(-2)=-3/2$, first running sum $0+(-3/2)=-3/2$; second product $(1/4)4=1$, final sum $-3/2+1=-1/2$. This lies between −2 and 4. The weights are probabilities; output values need not be. Dividing again would incorrectly give −1/4.
+
+## Recap and bridge
+
+Projections produce three roles; dot products and scaling produce scores; allowed-key softmax produces P; explicit weighted sums produce O. Follow each product and its immediate running-sum update. Probabilities are normalized over keys, while value outputs may be signed. Next, <PrerequisiteLink id="IV-26" /> holds projections fixed and changes which keys may contribute, then recomputes the complete outputs.

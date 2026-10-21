@@ -1,0 +1,31 @@
+{
+  "provenance":"Hand-literal full weighted recomputations under changed allowed-key sets. r=exp(1/sqrt(Dk)); polynomial exponent-to-rational-coefficient maps are exact expressions, not rounded outputs.",
+  "cases":[
+    {"id":"bidirectional chapter default","patch":{},"raw":[1,0,1,0,1,1,1,1,2],"V":[1,0,0,1,1,1],"rows":[
+      {"powers":[1,0,1],"denominator":{"0":1,"1":2},"numerators":[{"1":2},{"0":1,"1":1}]},
+      {"powers":[0,1,1],"denominator":{"0":1,"1":2},"numerators":[{"0":1,"1":1},{"1":2}]},
+      {"powers":[0,0,1],"denominator":{"0":2,"1":1},"numerators":[{"0":1,"1":1},{"0":1,"1":1}]}]},
+    {"id":"causal same projection","patch":{"mode":1},"raw":[1,0,1,0,1,1,1,1,2],"V":[1,0,0,1,1,1],"rows":[
+      {"powers":[0,null,null],"denominator":{"0":1},"numerators":[{"0":1},{}]},
+      {"powers":[0,1,null],"denominator":{"0":1,"1":1},"numerators":[{"0":1},{"1":1}]},
+      {"powers":[0,0,1],"denominator":{"0":2,"1":1},"numerators":[{"0":1,"1":1},{"0":1,"1":1}]}]},
+    {"id":"padding last key retains last query","patch":{"mode":2,"valid2":0},"raw":[1,0,1,0,1,1,1,1,2],"V":[1,0,0,1,1,1],"rows":[
+      {"powers":[1,0,null],"denominator":{"0":1,"1":1},"numerators":[{"1":1},{"0":1}]},
+      {"powers":[0,1,null],"denominator":{"0":1,"1":1},"numerators":[{"0":1},{"1":1}]},
+      {"powers":[0,0,null],"denominator":{"0":2},"numerators":[{"0":1},{"0":1}]}]},
+    {"id":"intersection keeps query two","patch":{"mode":3,"valid2":0},"raw":[1,0,1,0,1,1,1,1,2],"V":[1,0,0,1,1,1],"rows":[
+      {"powers":[0,null,null],"denominator":{"0":1},"numerators":[{"0":1},{}]},
+      {"powers":[0,1,null],"denominator":{"0":1,"1":1},"numerators":[{"0":1},{"1":1}]},
+      {"powers":[0,0,null],"denominator":{"0":2},"numerators":[{"0":1},{"0":1}]}]},
+    {"id":"middle key removed","patch":{"mode":2,"valid1":0},"raw":[1,0,1,0,1,1,1,1,2],"V":[1,0,0,1,1,1],"rows":[
+      {"powers":[0,null,0],"denominator":{"0":2},"numerators":[{"0":2},{"0":1}]},
+      {"powers":[0,null,1],"denominator":{"0":1,"1":1},"numerators":[{"0":1,"1":1},{"1":1}]},
+      {"powers":[0,null,1],"denominator":{"0":1,"1":1},"numerators":[{"0":1,"1":1},{"1":1}]}]},
+    {"id":"padding first key still retains query zero","patch":{"mode":2,"valid0":0},"raw":[1,0,1,0,1,1,1,1,2],"V":[1,0,0,1,1,1],"rows":[
+      {"powers":[null,0,1],"denominator":{"0":1,"1":1},"numerators":[{"1":1},{"0":1,"1":1}]},
+      {"powers":[null,0,0],"denominator":{"0":2},"numerators":[{"0":1},{"0":2}]},
+      {"powers":[null,0,1],"denominator":{"0":1,"1":1},"numerators":[{"1":1},{"0":1,"1":1}]}]}
+  ],
+  "fullyMasked":[{"mode":3,"valid0":0},{"mode":2,"valid0":0,"valid1":0,"valid2":0},{"T":1,"mode":2,"valid0":0,"valid1":1,"valid2":1}],
+  "badPatches":[{"mode":4},{"mode":1.5},{"valid2":2},{"T":1,"mode":0,"valid2":2},{"shift":10000.001},{"B":0},{"Dv":3},{"T":1,"wv11":5}]
+}

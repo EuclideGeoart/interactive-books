@@ -12,12 +12,12 @@ Branch: feature/book-iv-implementation. Baseline: 1e2f2ba48b86a12033e1c16e2cb8bb
 | p02 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Four packets + IV-08 M1; commit recorded in next checkpoint |
 | p03 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Ptolemy implementation; Socrates independent assurance |
 | p04 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Noether + Huygens/Beauvoir implementation; Halley independent assurance; incident recorded |
-| p05 | Packet A22–24 source-reviewed;25–26 pending | DEFERRED | Four bounded roles plus fresh E2E-source handoff |
+| p05 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Two bounded packets; IV25 source-protected, no runtime freeze |
 | p06–p15 | Not started | DEFERRED | Sequential Parts |
 
-Substantive chapter sources authored and source-reviewed: **24/66** (IV-01–IV-24). Part source checkpoints complete: **4/15**. Planned registrations do not count as lessons.
+Substantive chapter sources authored and source-reviewed: **26/66** (IV-01–IV-26). Part source checkpoints complete: **5/15**. Planned registrations do not count as lessons.
 
-Current checkpoint: Part V packet A22–24 source gate complete. Next: protected complete trace IV25 and mask comparisons IV26. 120 corrective exercises source-reviewed;4/15 full Parts complete. All runtime acceptance remains deferred.
+Current checkpoint: Part V Self-Attention source gate complete,5/5chapters. Next: Part VI Multi-Head Attention27–29. 130 corrective exercises source-reviewed;5/15 full Parts complete. All runtime acceptance remains deferred.
 
 Validation evidence: none. No tests, oracle programs, fixture generators, typechecks, builds, installations, browsers, scans, benchmarks or training executed. Static source reading is not runtime evidence.
 
@@ -64,3 +64,7 @@ Latest human update: FOUR concurrent subagents globally, only lead dispatches, n
 Part IV source commit: **f10fa84dc94a86f2e08a8550f810de5c1494c269**. Part V packet A22–24 now dispatched under the four-agent lead-only policy.
 
 p05a closure: three substantive chapters/15gradedexercises, actualprojection/score/keymask-softmax computations and canonicalPython independently source-reviewed. Planck authored36manualcases, exactpolynomial/expandedbilinear/Decimalreciprocal-ratio authorities and units; freshMcClintock authored8E2Ecases after acknowledgedscope transfer. Allstaticfindings closed; allagentsclosedwith0nested/0heavyexecution. Owner correctedparityorder/exactfields/shiftconditioning and browser-source selector/signedzero issues byinspection. Workdirincident relocated7exactnewfiles; canonicalmain andprotectedBooks unchanged. Source24/66,120exercises,4/15completeParts; runtimevalidationdeferred.
+
+p05a source commit: **52a2e53c4a64237c257b13b1637a0ce5b7400ea1**. Fourfreshboundedassignments nowbeginIV25/26; allprioragentsclosed. Source24/66; noprotectedreferencefreezeorvalidationclaim.
+
+Part V closure: fiveactualsubstantivechapters,25correctiveexercises,canonicalPythonand55literalcases acrossindependentprojection/score/ratio/valueauthorities. IV25 preservescompleteQKV→dot/scale→mask→stableP→allweightedproducts/running/Otrace; sourceprotectedfootprintcreated, runtimefreezeDEFERRED. Teslaindependentlyreviewedallnewmath/teaching/10answers/parentV3V5; ownerreadallsources, includingfinaltinyweighted-outputcase requiringnonzero relativecomparison. Ownerwithdrawnstale-snapshotassemblyfindingdocumentedwithcommittedsourceevidence; correctcodeunchanged. Allagentsclosed0nested/0heavy. Source26/66,5/15Parts,130exercises; allruntimeacceptanceunrun.

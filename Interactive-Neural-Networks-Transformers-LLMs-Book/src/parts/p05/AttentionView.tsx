@@ -13,6 +13,7 @@ export default function AttentionView({ result, lesson, selectedStep, patchInput
   const find = (id: string) => result.tensors.find(value => value.id === id)!;
   const scored = result.tensors.some(value => value.id === 'scores');
   const normalized = result.tensors.some(value => value.id === 'probabilities');
+  const mixed = result.tensors.some(value => value.id === 'O');
   const projectionRows = result.steps.filter(step => step.id.startsWith('project_') && step.inputs.b === b);
   const scoreRows = result.steps.filter(step => step.id.startsWith('score_') && step.inputs.b === b && step.inputs.i === i);
   const row = result.steps.find(step => step.id === `row_${b}_${i}`);
@@ -30,7 +31,7 @@ export default function AttentionView({ result, lesson, selectedStep, patchInput
     </div>;
   }
   return <section aria-label={`${lesson} actual attention operands`}>
-    <h3>Token rows → separate projections{scored ? ' → query–key scores' : ''}{normalized ? ' → allowed-key probabilities' : ''}</h3>
+    <h3>Token rows → separate projections{scored ? ' → query–key scores' : ''}{normalized ? ' → allowed-key probabilities' : ''}{mixed ? ' → weighted value outputs' : ''}</h3>
     <p>These are hand-set weights, not a trained model. D=2 always counts input features. Dk={Dk} counts query/key features; Dv={Dv} counts value features. All indices start at zero. Inactive stored slots remain validated but do not appear in active tensors.</p>
     <button type="button" onClick={() => patchInputs({ ...PROJECTION_DEFAULTS, wq00: 1, wq01: 2, wq10: 0, wq11: 1, wk00: 0, wk01: 1, wk10: 1, wk11: 0, wv00: 1, wv01: -1, wv10: 2, wv11: 0 })}>Load nonsymmetric example: reset inputs and projection weights</button>
     <p>The example button restores B=1, T=3, Dk=Dv=2 and X=[[1,0],[0,1],[1,1]], then sets three different matrices. {normalized ? 'Mask mode, validity and shift keep their current values.' : 'Inspect the separate Q, K and V results below.'} Reset example above restores every lesson default.</p>
@@ -103,7 +104,7 @@ export default function AttentionView({ result, lesson, selectedStep, patchInput
         })}</tbody>
       </table></div>
       <p>exp(z) means the positive exponential function e raised to z. An allowed maximum has shifted value 0 and exp(0)=1, so the denominator is at least 1. Other allowed terms may underflow to 0 for very negative shifted values. The boolean mask distinguishes that rounded zero from a forbidden key.</p>
-      <p>Adding a common shift cancels exactly in real arithmetic; adding and subtracting ±10000 can lose low bits in binary64. This lab stops at probabilities. IV-25 adds weighted value sums; no value mixing is performed here.</p>
+      <p>Adding a common shift cancels exactly in real arithmetic; adding and subtracting ±10000 can lose low bits in binary64. {mixed ? 'This complete result also contains weighted value products and output vectors. Inspect those saved products and running sums in the output section below.' : 'This lab stops at probabilities. IV-25 adds weighted value sums; no value mixing is performed here.'}</p>
     </>}
   </section>;
 }

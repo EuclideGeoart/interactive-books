@@ -8,7 +8,8 @@
     "design": "SOURCE_REVIEWED",
     "source": "SOURCE_REVIEWED",
     "runtimeValidation": "DEFERRED",
-    "referenceIV08": "SOURCE_PROTECTED_NOT_RUNTIME_FROZEN"
+    "referenceIV08": "SOURCE_PROTECTED_NOT_RUNTIME_FROZEN",
+    "referenceIV25": "SOURCE_PROTECTED_NOT_RUNTIME_FROZEN"
   },
   "parts": [
     {
@@ -209,14 +210,14 @@
       "title": "Self-Attention",
       "range": "IV-22\u2013IV-26",
       "expectedChapters": 5,
-      "sourceStatus": "IN_PROGRESS",
-      "oracleAndTestsAuthored": false,
-      "staticSourceReview": "PENDING",
+      "sourceStatus": "SOURCE_REVIEWED",
+      "oracleAndTestsAuthored": true,
+      "staticSourceReview": "SOURCE-REVIEWED \u2014 RUNTIME VALIDATION DEFERRED",
       "runtimeValidation": "DEFERRED",
       "commit": null,
       "openIssues": [
-        "IV25/26 not yet implemented; full Part V source incomplete.",
-        "All runtime acceptance remains deferred; no V0\u2013V6/build/typing/browser/MDX/a11y/offline evidence."
+        "All runtime acceptance remains deferred: NumPy/environment, syntax/types/MDX, numerical/oracle/V3/V5 correctness, browser/a11y/offline/visual behavior unverified.",
+        "IV25 source protected only; runtime acceptance/freeze deferred; downstream source must preserve its numerical contracts."
       ],
       "baseline": "f10fa84dc94a86f2e08a8550f810de5c1494c269",
       "packets": [
@@ -268,14 +269,55 @@
             "prevention": "All commands explicitly name absolute BookIV workdir; absolute write targets preferred.",
             "runtimeExecution": false
           },
-          "commit": null,
+          "commit": "52a2e53c4a64237c257b13b1637a0ce5b7400ea1",
           "sourceReviewFindings": "Closed product-count wording, exact exercise outline alignment, parity key order/discrete/shift scope/absolute budget, DOM signed zero/scroll selector/reset helper; no remaining static blocker."
+        },
+        {
+          "id": "p05b",
+          "chapterIds": [
+            "IV-25",
+            "IV-26"
+          ],
+          "status": "SOURCE-REVIEWED \u2014 RUNTIME VALIDATION DEFERRED",
+          "baseline": "52a2e53c4a64237c257b13b1637a0ce5b7400ea1",
+          "runtimeValidation": "DEFERRED",
+          "agents": [
+            {
+              "name": "Boyle",
+              "id": "01a15eda-4a4d-7c50-8448-7e1ac3bd0a3e",
+              "effort": "xhigh",
+              "scope": "TS weighted kernel/full25/26 models and labs/ValueView"
+            },
+            {
+              "name": "Ramanujan",
+              "id": "01a15eda-4ab1-79b2-8b7a-7ea429608fd0",
+              "effort": "high",
+              "scope": "three new canonical Python sources"
+            },
+            {
+              "name": "Newton",
+              "id": "01a15eda-4b21-7df3-9d72-bade747ecde9",
+              "effort": "high",
+              "scope": "two complete beginner MDX lessons"
+            },
+            {
+              "name": "Tesla",
+              "id": "01a15eda-4b8b-7451-84e8-d3156aa13f95",
+              "effort": "xhigh",
+              "scope": "independent value/mask authority,fixtures,unit/E2E and fullsource review"
+            }
+          ],
+          "commit": null,
+          "sourceReviewFindings": "Closed interleaving/shorthand arithmetic, actual exercise-outline alignment and unexplained UI type wording; owner stale-helper assembly finding withdrawn after committed-source reread; correct13-record assembly retained.",
+          "literalWeightedCases": 19
         }
       ],
       "sourceReviewedChapterIds": [
         "IV-22",
         "IV-23",
-        "IV-24"
+        "IV-24",
+        "IV-25",
+        "IV-26"
       ],
       "contributors": [
         "Averroes Sol High: projection/score/masked-softmax TS kernels/labs/view",
@@ -283,7 +325,11 @@
         "Faraday Sol High: three substantive beginner MDX lessons",
         "Planck Sol Extra High: independent polynomial/Fraction/bilinear/Decimal reciprocal ratios,36fixtures,unit/fullsource review",
         "McClintock Sol High: fresh browser-test source after D handoff",
-        "Owner: architecture, manual derivations, fullsource review, corrected V5, workdir relocation and integration"
+        "Owner: architecture, manual derivations, fullsource review, corrected V5, workdir relocation and integration",
+        "Boyle Sol Extra High: full weighted-value TS models/labs/view",
+        "Ramanujan Sol High: canonical value continuation/Python and correct current-helper evidence",
+        "Newton Sol High: complete attention and changed-mask beginner lessons",
+        "Tesla Sol Extra High: independent weighted quotient/coefficient authorities,19literal cases,unit/E2E/fullsource review"
       ]
     },
     {
@@ -435,7 +481,9 @@
     "IV-21",
     "IV-22",
     "IV-23",
-    "IV-24"
+    "IV-24",
+    "IV-25",
+    "IV-26"
   ],
   "heavyCampaignsExecuted": 0,
   "sourceCheckpoints": {
@@ -448,11 +496,12 @@
     "p02d": "d384b3f88a4d0940932869943b0daee1182c3f15",
     "p02": "d384b3f88a4d0940932869943b0daee1182c3f15",
     "p03": "2b562a1caab9a27d484b468b1e86700ebbceb1c4",
-    "p04": "f10fa84dc94a86f2e08a8550f810de5c1494c269"
+    "p04": "f10fa84dc94a86f2e08a8550f810de5c1494c269",
+    "p05a": "52a2e53c4a64237c257b13b1637a0ce5b7400ea1"
   },
-  "completedSourceParts": 4,
-  "nextPacket": "p05b: IV-25\u2013IV-26",
-  "sourceReviewedExercises": 120,
+  "completedSourceParts": 5,
+  "nextPacket": "p06: IV-27\u2013IV-29",
+  "sourceReviewedExercises": 130,
   "coordinationPolicy": {
     "maximumConcurrentAgents": 4,
     "dispatchOwner": "lead only",
