@@ -1,0 +1,15 @@
+{
+  "chapterId":"IV-09","status":"HAND_AUTHORED_NOT_EXECUTED","source":"documentation/parts/p02/PACKET_B_MATH_REVIEW.md",
+  "defaultState":{"x0":2,"x1":-1,"w00":1,"w01":0.5,"w10":-0.5,"w11":1,"b0":0.25,"b1":2.5,"v0":0.5,"v1":-1,"c":0.25,"y":1},
+  "cases":[
+    {"id":"default","patch":{},"scalars":{"prediction":"5/8","error":"-3/8","loss":"9/128","dC":"-3/8"},"arrays":{"z":["7/4","1/2"],"a":["7/4","1/2"],"slopes":["1","1"],"dV":["-21/32","-3/16"],"dA":["-3/16","3/8"],"dZ":["-3/16","3/8"],"dW":["-3/8","3/16","3/4","-3/8"],"dB":["-3/16","3/8"],"dX":["-3/8","9/32"],"inputContributions":["-3/16","-3/16","-3/32","3/8"],"forwardJacobian":["1","-3/4"]}},
+    {"id":"inactive-second","patch":{"b1":0.5},"scalars":{"prediction":"9/8","error":"1/8","loss":"1/128","dC":"1/8"},"arrays":{"z":["7/4","-3/2"],"a":["7/4","0"],"slopes":["1","0"],"dV":["7/32","0"],"dA":["1/16","-1/8"],"dZ":["1/16","0"],"dW":["1/8","-1/16","0","0"],"dB":["1/16","0"],"dX":["1/16","1/32"],"inputContributions":["1/16","0","1/32","0"],"forwardJacobian":["1/2","1/4"]}},
+    {"id":"kink-second","patch":{"b1":2},"scalars":{"prediction":"9/8","error":"1/8","loss":"1/128","dC":"1/8"},"arrays":{"z":["7/4","0"],"a":["7/4","0"],"slopes":["1","0"],"dV":["7/32","0"],"dA":["1/16","-1/8"],"dZ":["1/16","0"],"dW":["1/8","-1/16","0","0"],"dB":["1/16","0"],"dX":["1/16","1/32"],"inputContributions":["1/16","0","1/32","0"],"forwardJacobian":["1/2","1/4"]}},
+    {"id":"both-inactive","patch":{"b0":-2,"b1":0.5},"scalars":{"prediction":"1/4","error":"-3/4","loss":"9/32","dC":"-3/4"},"arrays":{"z":["-1/2","-3/2"],"a":["0","0"],"slopes":["0","0"],"dV":["0","0"],"dA":["-3/8","3/4"],"dZ":["0","0"],"dW":["0","0","0","0"],"dB":["0","0"],"dX":["0","0"],"inputContributions":["0","0","0","0"],"forwardJacobian":["0","0"]}},
+    {"id":"zero-error","patch":{"y":0.625},"scalars":{"prediction":"5/8","error":"0","loss":"0","dC":"0"},"arrays":{"z":["7/4","1/2"],"a":["7/4","1/2"],"slopes":["1","1"],"dV":["0","0"],"dA":["0","0"],"dZ":["0","0"],"dW":["0","0","0","0"],"dB":["0","0"],"dX":["0","0"],"inputContributions":["0","0","0","0"],"forwardJacobian":["1","-3/4"]}},
+    {"id":"nonsymmetric-active","patch":{"x0":-1,"x1":2,"w00":0.5,"w01":1,"w10":-2,"w11":0.25,"b0":-0.5,"b1":0.75,"v0":-1.5,"v1":0.5,"c":-0.25},"scalars":{"prediction":"-1/8","error":"-9/8","loss":"81/128","dC":"-9/8"},"arrays":{"z":["1","13/4"],"a":["1","13/4"],"slopes":["1","1"],"dV":["-9/8","-117/32"],"dA":["27/16","-9/16"],"dZ":["27/16","-9/16"],"dW":["-27/16","27/8","9/16","-9/8"],"dB":["27/16","-9/16"],"dX":["63/32","99/64"],"inputContributions":["27/32","9/8","27/16","-9/64"],"forwardJacobian":["-7/4","-11/8"]}}
+  ],
+  "badPatches":[{"x0":20.001},{"x1":-20.001},{"w00":21},{"w01":-21},{"w10":21},{"w11":-21},{"b0":21},{"b1":-21},{"v0":21},{"v1":-21},{"c":21},{"y":-21}],
+  "invalidRequiredKinds":["missing","inherited","NaN","+Infinity","-Infinity","string","null","array","sparse-array"],
+  "gradientPolicy":"ReLU zero selects slope 0; no claim of differentiability and no finite differences at/crossing kinks."
+}

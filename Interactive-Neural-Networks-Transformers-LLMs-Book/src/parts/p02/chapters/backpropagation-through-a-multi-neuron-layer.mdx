@@ -1,0 +1,225 @@
+---
+chapterId: IV-09
+title: "Backpropagation Through a Multi-Neuron Layer"
+description: "Differentiate one real loss through two hidden neurons, inspect the outer-product weight gradient, and accumulate input paths with an explicit transpose."
+prerequisites: [IV-08, II.10]
+---
+
+import IV09Lab from '../IV09Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p02/iv09.py?raw';
+import helpers from '../../../../code/python/p02/layer_reference.py?raw';
+
+A hidden layer can calculate several useful quantities from the same input. Each neuron has its own weights, yet all its outputs may contribute to one prediction and one loss. How should that single loss send feedback to all those weights? And when two neurons both use the same input, how do their effects combine?
+
+We will answer with two input coordinates and two hidden neurons. The numbers are hand-set teaching inputs, not trained measurements. Edit a weight or bias below: the prediction, actual loss, local slopes and full gradients all recompute from the same calculation. There is no parameter update in this chapter.
+
+<IV09Lab client:load />
+
+Start with **forward_hidden_0**, then seek **reverse_hidden_0**, **outer_01** and **input_1**. The operation panel explains the selected step; the tables summarize the completed calculation. **Reset example** restores every input. For a review of the scalar reverse pass, use <PrerequisiteLink id="IV-08" />; matrix shapes are introduced in <PrerequisiteLink id="II.10" />.
+
+## What the layer stores
+
+A **neuron** here means a weighted sum, a bias addition and an activation function. A **layer** collects two such neurons using the same input. Its **parameters** are adjustable weights and biases. An **activation** is the value after applying the activation function. Our activation is ReLU, which keeps positive values and replaces negative values with zero.
+
+We use mathematical columns. The input is $x=[2,-1]^T$: two coordinates of one sample, rather than two samples. A superscript $T$ means **transpose**, which exchanges rows and columns. The hidden weights and biases are
+
+$$
+W=\begin{bmatrix}1&1/2\\-1/2&1\end{bmatrix},\qquad
+b=\begin{bmatrix}1/4\\5/2\end{bmatrix}.
+$$
+
+Row zero of $W$ belongs to hidden neuron zero; row one belongs to neuron one. Its columns identify input coordinates. Indexing begins at zero, so `w01` means neuron zero's weight on input one. The readout row $v=[1/2,-1]$ combines both hidden activations into a scalar prediction, with readout bias $c=1/4$. The desired scalar target is $y=1$.
+
+| Quantity | Shape | What the axes count |
+| --- | --- | --- |
+| $x$ | `[2,1]` | input coordinate, column |
+| $W$ | `[2,2]` | hidden neuron, input coordinate |
+| $b,z,a$ | `[2,1]` | hidden neuron, column |
+| $v$ | `[1,2]` | readout, hidden neuron |
+| prediction, $c,y,L$ | scalar | one number each |
+| $dW$ | `[2,2]` | hidden neuron, input coordinate |
+| $dX$ | `[2,1]` | input coordinate, column |
+
+These dimensions are fixed. All twelve scalar controls accept finite values from $-20$ through $20$. A missing, malformed or out-of-range input is unavailable; the program does not silently insert defaults, reshape an input or clamp a value.
+
+## First compute the real prediction and loss
+
+A **preactivation**, $z$, is the weighted sum including bias, before ReLU. The forward calculation is
+
+$$
+z=Wx+b,\qquad a=\operatorname{ReLU}(z),\qquad
+p=va+c,\qquad e=p-y,\qquad L=e^2/2.
+$$
+
+Here $p$ is named `prediction` in code, $e$ is `error`, and $L$ is `loss`. The half-square loss measures error magnitude without its sign. Its derivative with respect to prediction will preserve the signed error.
+
+Expand the hidden rows in the order used by the program:
+
+$$
+z_0=(1)(2)+(1/2)(-1)+1/4=2-1/2+1/4=7/4,
+$$
+
+$$
+z_1=(-1/2)(2)+(1)(-1)+5/2=-1-1+5/2=1/2.
+$$
+
+Both are positive, so $a_0=7/4$ and $a_1=1/2$. The readout gives
+
+$$
+p=(1/2)(7/4)+(-1)(1/2)+1/4
+=7/8-1/2+1/4=5/8.
+$$
+
+Therefore $e=5/8-1=-3/8$, and
+
+$$
+L=\frac12\left(-\frac38\right)^2=\frac9{128}.
+$$
+
+This is one scalar target. The two hidden neurons do not introduce a divisor of two into the objective. They are intermediate calculations, not two independently averaged examples.
+
+## A backward number measures sensitivity
+
+Write $dA_h$ for the loss derivative with respect to activation $a_h$; similarly, `dW01` means $\partial L/\partial W_{0,1}$. These code names denote derivatives, not tiny changes already made to the parameters. A **gradient** collects derivatives for all coordinates of a variable. It describes the local rate of loss change near the current inputs.
+
+The **chain rule** multiplies sensitivities along a dependency path. Since $L=e^2/2$ and $e=p-y$, the upstream prediction derivative is
+
+$$
+\frac{\partial L}{\partial p}=e=-3/8.
+$$
+
+This same number reaches every readout operand through its own local factor. For $v_h$, that factor is $a_h$; for $a_h$, it is $v_h$; for bias $c$, it is one:
+
+$$
+dV=e\,a^T=\begin{bmatrix}-21/32&-3/16\end{bmatrix},\qquad dC=e=-3/8,
+$$
+
+$$
+dA=v^T e=\begin{bmatrix}-3/16\\3/8\end{bmatrix}.
+$$
+
+For example, $dV_0=(-3/8)(7/4)=-21/32$. The second hidden activation receives a positive sensitivity because its negative readout weight multiplies the negative error: $dA_1=(-1)(-3/8)=3/8$. A shared loss does not mean all its parameter derivatives have the same sign.
+
+## Pass through the local ReLU slopes
+
+Away from zero, ReLU's slope is one for positive preactivation and zero for negative preactivation. Define $s_h$ as this selected slope. Multiplication is coordinate by coordinate:
+
+$$
+dZ_h=dA_h s_h.
+$$
+
+Both default slopes are one, so $dZ=[-3/16,3/8]^T$. Hidden bias enters its preactivation with local factor one, giving $dB=dZ$.
+
+At exactly $z_h=0$, ReLU has no unique derivative: approaching from the left gives slope zero and approaching from the right gives slope one. This program chooses backward value zero there. The choice is explicit and reproducible, but it does not establish differentiability. Later numerical gradient checks must exclude both a kink and a perturbation interval crossing one.
+
+## Why the weight gradient is an outer product
+
+For a single weight $W_{h,d}$, only preactivation $z_h$ directly contains that weight, multiplied by input $x_d$. Thus
+
+$$
+\frac{\partial L}{\partial W_{h,d}}=dZ_h x_d.
+$$
+
+An **outer product** forms all pairwise products between a column and a row. Multiplying $dZ:[2,1]$ by $x^T:[1,2]$ fills four cells without summing either of the two meaningful axes:
+
+$$
+dW=dZ\,x^T
+=\begin{bmatrix}-3/16\\3/8\end{bmatrix}
+\begin{bmatrix}2&-1\end{bmatrix}
+=\begin{bmatrix}-3/8&3/16\\3/4&-3/8\end{bmatrix}.
+$$
+
+The first row is $(-3/16)[2,-1]$. The second is $(3/8)[2,-1]$. Each row preserves which hidden neuron received that sensitivity; each column preserves which input multiplied the weight. Consequently $dW$ has the same hidden-by-input axes as $W$. Replacing it with its transpose would assign derivatives to different parameters, even though both arrays happen to be square.
+
+The repeated value $-3/8$ in two cells is incidental. The off-diagonal derivatives $3/16$ and $3/4$ differ, so exchanging them is a detectable error. Always follow axes rather than guessing from a matrix's visible size.
+
+## Inputs collect contributions from both neurons
+
+An input coordinate is used in both hidden rows. Its loss derivative must therefore add both paths:
+
+$$
+dX_d=W_{0,d}dZ_0+W_{1,d}dZ_1.
+$$
+
+The explicit arithmetic is
+
+$$
+dX_0=(1)(-3/16)+(-1/2)(3/8)
+=-3/16-3/16=-3/8,
+$$
+
+$$
+dX_1=(1/2)(-3/16)+(1)(3/8)
+=-3/32+12/32=9/32.
+$$
+
+In matrix notation, $dX=W^T dZ$. The actual transpose is
+
+$$
+W^T=\begin{bmatrix}1&-1/2\\1/2&1\end{bmatrix}.
+$$
+
+Its rows now enumerate inputs and its columns enumerate hidden neurons. The inspector keeps `W` and `WTranspose` as distinct records. The `dXContributions` table places inputs in rows and neuron paths in columns, so each row's sum is visible. Taking only the last neuron contribution would repeat the accumulation mistake from the earlier shared-node graph.
+
+Input derivatives are useful when this layer is connected to an earlier layer. In an isolated supervised example, computing $dX$ does not imply we should change observed input data. An optimizer's choice of parameters to update is a separate matter.
+
+## Check the forward sensitivity before applying the loss seed
+
+A **Jacobian** lists output derivatives with respect to input coordinates. Our prediction has one output, so its Jacobian is a row, shape `[1,2]`. Away from a ReLU kink,
+
+$$
+J_p=v\operatorname{diag}(s)W.
+$$
+
+The diagonal matrix places $s_0,s_1$ on its diagonal and zero elsewhere. At defaults both slopes are one:
+
+$$
+(J_p)_0=(1/2)(1)+(-1)(-1/2)=1,
+$$
+
+$$
+(J_p)_1=(1/2)(1/2)+(-1)(1)=-3/4.
+$$
+
+Multiplying this row by prediction's loss seed $e=-3/8$ gives $[-3/8,9/32]$, the transpose of our input gradient column. This separates a property of the forward prediction from the loss attached to it. Changing only target $y$ leaves $J_p$ unchanged while changing the loss seed and generally $dX$.
+
+The lab calculates both routes from unrounded operands. For arbitrary decimal controls, rearranged binary64 products can differ in their last bits; an algebraic identity is not a promise of bitwise equality for every evaluation order. At a kink, `outputJacobian` explicitly records the chosen backward convention rather than asserting that a classical Jacobian exists.
+
+## Silence one neuron without silencing the network
+
+Reset and change only $b_1$ from $5/2$ to $1/2$. Now $z_1=-1-1+1/2=-3/2$, so $a_1=0$ and $s_1=0$. Neuron zero is unchanged. Recompute the readout:
+
+$$
+p=7/8+0+1/4=9/8,\quad e=1/8,\quad L=1/128.
+$$
+
+The new derivatives are
+
+$$
+dV=[7/32,0],\quad dC=1/8,\quad
+dA=[1/16,-1/8]^T,\quad dZ=[1/16,0]^T,
+$$
+
+$$
+dW=\begin{bmatrix}1/8&-1/16\\0&0\end{bmatrix},\qquad
+dX=\begin{bmatrix}1/16\\1/32\end{bmatrix}.
+$$
+
+Notice the distinction between $dA_1=-1/8$ and $dZ_1=0$: the readout is sensitive to a hypothetical activation change, but the locally inactive ReLU blocks changes arriving through its preactivation. A zero gradient for one parameter does not prove zero error, nor does it make every other derivative zero. Setting $b_1=2$ instead reaches the exact kink, where the declared selected-zero rule applies.
+
+## Read the actual NumPy program
+
+The reference below stores true columns and matrices, names every dot product, and fills the outer product explicitly. `W.T.copy()` performs the input-by-hidden transpose. The loops are small enough to compare directly with the trace; they do not call an automatic differentiation framework. The helper validates input and packages the same numerical record for JSON output.
+
+<PythonSource source={python} />
+<PythonSource source={helpers} />
+
+For later owner-authorized execution, keep both files together. No CLI argument selects defaults; a complete JSON object replaces the entire state, and `-` reads a complete object from standard input. These sources have not been executed during the resource hold. Independent oracle and runtime comparisons remain deferred.
+
+## Carry these rules forward
+
+The weight gradient is an outer product with the same axes as its parameter. The input gradient accumulates all hidden-neuron paths using a genuine transpose. Local activation slopes determine which paths transmit sensitivity, while the scalar loss supplies one upstream seed. Gradients describe local sensitivity; this example performs no learning step.
+
+Next we will replace the scalar readout with a two-output affine map. That lets us distinguish a forward input direction from a reverse output seed, then see how shared parameter gradients add across samples.

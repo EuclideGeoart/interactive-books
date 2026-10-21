@@ -9,12 +9,12 @@ Branch: feature/book-iv-implementation. Baseline: 1e2f2ba48b86a12033e1c16e2cb8bb
 | M0 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED (9781e58) | DEFERRED | Owner + Plato (Sol Extra High) |
 | M1 / IV-08 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Owner platform; Avicenna (Sol High) reference; Plato independent oracle/tests |
 | p01 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Avicenna implementation; Plato independent assurance; owner integration |
-| p02 | IV-06–IV-08 source-reviewed; seven chapters pending | DEFERRED | IV-08 in M1 |
+| p02 | IV-06–IV-10 source-reviewed; five chapters pending | DEFERRED | IV-08 in M1 |
 | p03–p15 | Not started | DEFERRED | Sequential packets |
 
-Substantive chapter sources authored and source-reviewed: **8/66** (IV-01–IV-08). Part source checkpoints complete: **1/15**. Planned registrations do not count as lessons.
+Substantive chapter sources authored and source-reviewed: **10/66** (IV-01–IV-10). Part source checkpoints complete: **1/15**. Planned registrations do not count as lessons.
 
-Current checkpoint: p02a IV-06–IV-07 source gate complete. Part II has 3/10 source-reviewed chapters and remains incomplete. Next packet: p02b — IV-09–IV-10, after local checkpoint. Existing IV-08 numerical sources remain protected. No Part III work has begun.
+Current checkpoint: p02b IV-09–IV-10 source gate complete. Part II has 5/10 source-reviewed chapters and remains incomplete. Next packet: p02c — IV-11–IV-13, after local checkpoint. All prior numerical sources remain protected. No Part III work has begun.
 
 Validation evidence: none. No tests, oracle programs, fixture generators, typechecks, builds, installations, browsers, scans, benchmarks or training executed. Static source reading is not runtime evidence.
 
@@ -27,3 +27,7 @@ M1 source commit: **8a7d480**. Part I dispatched at this baseline to Avicenna (S
 Part I source commit: **fecd5dad2357637f0592257f47f08750bc7903b1**. Next signed packet: dispatch/p02a.md, IV-06–IV-07. Existing IV-08 numerical sources are read-only. Part II remains incomplete.
 
 p02a closure: Kierkegaard authored two distinct lessons/labs and actual NumPy sources; Cicero independently expanded/differentiated the quartic, authored Fraction authorities/seven-case fixtures/unit/E2E sources and reviewed all implementation plus ten exercises. Owner closed own-field, trace-operand, summary-order and selector findings; authored exact-truncation V3 and numeric-record V5 source. No blocker remains in static review. Runtime risks remain in parts/p02/PACKET_A_INTEGRATION_REVIEW.md.
+
+p02a source commit: **70506516a5aa598042087a28caeacdff0a013f7c**. Packet B (IV-09–IV-10) dispatch authorized at this baseline. All eight prior chapters remain protected from incidental edits.
+
+p02b closure: Pauli authored the hidden-vector/backward outer-product and affine batch/JVP/VJP mechanisms, two substantial lessons, ten corrective exercises and actual NumPy references/helper. Hegel independently expanded the piecewise/per-sample polynomials, authored thirteen literal cases and Fraction/unit/E2E sources, then read all implementation/teaching and parent V3/V5 sources. Owner resolved oracle extra-field alignment, B field-count typo, unsupported PythonSource props and exercise wording. No static blocker remains; runtime validation is deferred.

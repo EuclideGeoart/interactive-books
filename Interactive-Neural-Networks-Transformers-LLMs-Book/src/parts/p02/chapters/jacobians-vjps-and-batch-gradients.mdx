@@ -1,0 +1,264 @@
+---
+chapterId: IV-10
+title: "Jacobians, VJPs and Batch Gradients"
+description: "Distinguish a forward JVP from a reverse VJP, materialize per-sample affine gradients, and apply sum or sample-mean reduction exactly once."
+prerequisites: [IV-09, III.9]
+---
+
+import IV10Lab from '../IV10Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import python from '../../../../code/python/p02/iv10.py?raw';
+import helpers from '../../../../code/python/p02/layer_reference.py?raw';
+
+A model can return several numbers for each sample. We might ask how those outputs change when we move the input, or how a particular combination of outputs responds to the input. Those are related questions, but they multiply the derivative matrix on different sides.
+
+Training adds another question: when two samples use the same parameters, how do their loss derivatives combine? We will use one small affine map to separate these ideas. There is no ReLU here, so activation kinks cannot obscure orientation or averaging. Every number below comes from editable, hand-set teaching data.
+
+<IV10Lab client:load />
+
+First switch **Batch objective reduction** between mean and sum. Predictions should remain unchanged while loss and objective gradients change scale. Then edit the independent row seed `g0,g1` and column direction `v0,v1`. Their VJP and JVP are separate demonstrations: changing them does not change batch loss. **Reset example** restores all nineteen fields.
+
+Review outer products in <PrerequisiteLink id="IV-09" /> and derivative matrices in <PrerequisiteLink id="III.9" />. The selected operation panel shows its actual operands; the expanded tables show the completed calculation from the starting inputs.
+
+## Start with a map, before attaching a loss
+
+An **affine map** multiplies by a matrix and adds a bias. For a single mathematical input column,
+
+$$
+f(x)=Wx+b,\qquad
+W=\begin{bmatrix}1&2\\-1&1/2\end{bmatrix},\qquad
+b=\begin{bmatrix}1/2\\-1/4\end{bmatrix}.
+$$
+
+There are two input coordinates and two output coordinates. The map's **Jacobian**, $J$, is the matrix whose cell $J_{o,d}$ means “the derivative of output $o$ with respect to input coordinate $d$.” Its rows enumerate outputs and its columns enumerate inputs. Here $J=W$: bias adds a constant, and the local coefficient of each input is its weight.
+
+This Jacobian describes the forward map before we choose targets or a loss. It does not depend on which of our two samples we evaluate. More complicated maps can have Jacobians depending on the current input; the simplicity here is intentional.
+
+Equal dimensions can conceal mistakes. $J$ and $J^T$ are both two by two, yet their off-diagonal values differ. Read axis names along with dimensions. A vector containing two output sensitivities cannot become an input direction just because both have two entries.
+
+## A JVP sends an input direction forward
+
+A **direction** $v$ says how the input coordinates move together. Take the column $v=[1/2,-1]^T$, with shape `[input,column]=[2,1]`. The **Jacobian-vector product**, or JVP, is
+
+$$
+Jv=
+\begin{bmatrix}1&2\\-1&1/2\end{bmatrix}
+\begin{bmatrix}1/2\\-1\end{bmatrix}
+=\begin{bmatrix}1/2-2\\-1/2-1/2\end{bmatrix}
+=\begin{bmatrix}-3/2\\-1\end{bmatrix}.
+$$
+
+This result has output rows, shape `[2,1]`. It describes output changes caused by moving the input in direction $v$. If we move by a small scalar amount $t$, the output change is approximately $tJv$ for a general differentiable map. For this affine map the identity $f(x+tv)-f(x)=tJv$ is exact in real arithmetic, even for a finite move.
+
+A direction is not a target, a loss, or a parameter update. Setting $v$ to zero makes the general JVP zero because no input motion is requested. It does not imply the model predicts either target correctly.
+
+## A VJP sends an output seed backward
+
+An output **seed** $g$ specifies how much each output contributes to a scalar combination. Our example uses the row $g=[1,2]$, shape `[seed_row,output]=[1,2]`. Holding $g$ fixed, the scalar combination is $g f(x)=f_0(x)+2f_1(x)$.
+
+The **vector-Jacobian product**, or VJP, multiplies on the left:
+
+$$
+gJ=
+\begin{bmatrix}1&2\end{bmatrix}
+\begin{bmatrix}1&2\\-1&1/2\end{bmatrix}
+=\begin{bmatrix}1-2&2+1\end{bmatrix}
+=\begin{bmatrix}-1&3\end{bmatrix}.
+$$
+
+Its columns enumerate inputs. For example, the first output contributes $1\cdot1$ to input zero's sensitivity; the second contributes $2\cdot(-1)$. They add to $-1$.
+
+The corresponding gradient column is $(gJ)^T=J^Tg^T=[-1,3]^T$. Transposition changes its orientation while preserving the coordinate meanings. It does not turn it into $Jv$, whose entries live in output space. The inspector therefore stores `g`, `vjp`, `vjpColumn`, `v`, and `jvp` separately.
+
+## Name the batch conversion
+
+A **batch** is a collection of samples evaluated using the same parameters. To store our two samples conveniently, convert input columns into rows:
+
+$$
+X=\begin{bmatrix}1&2\\-1&1\end{bmatrix},\qquad
+Y=\begin{bmatrix}0&1\\1&-1\end{bmatrix}.
+$$
+
+Row zero is sample zero; row one is sample one. $Y$ contains their desired output pairs. The column-map weight $W$ must be explicitly transposed for row-batch multiplication:
+
+$$
+W_{\mathrm{row}}=W^T=
+\begin{bmatrix}1&-1\\2&1/2\end{bmatrix}.
+$$
+
+A **broadcast** repeats a value over a named axis. We deliberately materialize the bias column into two output rows:
+
+$$
+B_{\mathrm{broadcast}}=
+\begin{bmatrix}1/2&-1/4\\1/2&-1/4\end{bmatrix},\qquad
+P=XW_{\mathrm{row}}+B_{\mathrm{broadcast}}.
+$$
+
+| Record | Shape | Named axes |
+| --- | --- | --- |
+| $X$ | `[2,2]` | sample, input |
+| $W=J$ | `[2,2]` | output, input |
+| $W_{\mathrm{row}}$ | `[2,2]` | input, output |
+| $b$ | `[2,1]` | output, column |
+| broadcast bias, $P,Y,E$ | `[2,2]` | sample, output |
+| per-sample $dW$ | `[2,2,2]` | sample, output, input |
+| final $dW$ | `[2,2]` | output, input |
+| final $dX$ | `[2,2]` | sample, input |
+
+The shared dimensions do not authorize exchanging axes. Our state exposes fixed scalar fields rather than accepting arbitrary arrays and guessing their orientation. Inputs must be finite and bounded by $-20$ and $20$; reduction must be exactly sum or sample mean. Invalid fields or unsupported extra shape fields produce an explicit unavailable result.
+
+## Work through both prediction rows
+
+For sample zero, the two output contractions are
+
+$$
+P_{0,0}=(1)(1)+(2)(2)+1/2=11/2,
+$$
+
+$$
+P_{0,1}=(1)(-1)+(2)(1/2)-1/4=-1/4.
+$$
+
+For sample one,
+
+$$
+P_{1,0}=(-1)(1)+(1)(2)+1/2=3/2,
+$$
+
+$$
+P_{1,1}=(-1)(-1)+(1)(1/2)-1/4=5/4.
+$$
+
+Subtract each target from its matching prediction to form the **residual** or signed error matrix:
+
+$$
+E=P-Y=\begin{bmatrix}11/2&-5/4\\1/2&9/4\end{bmatrix}.
+$$
+
+Our scalar sample loss is half the **sum** of its two squared output errors. We do not take an output-feature average:
+
+$$
+\ell_0=\frac12\left[(11/2)^2+(-5/4)^2\right]
+=\frac12\left[\frac{484}{16}+\frac{25}{16}\right]=\frac{509}{32},
+$$
+
+$$
+\ell_1=\frac12\left[(1/2)^2+(9/4)^2\right]
+=\frac12\left[\frac4{16}+\frac{81}{16}\right]=\frac{85}{32}.
+$$
+
+The sum objective is $L_{\mathrm{sum}}=\ell_0+\ell_1=297/16$. The sample-mean objective is $L_{\mathrm{mean}}=(\ell_0+\ell_1)/2=297/32$. The half in each square and the half for averaging two samples have different jobs. Dividing again by the output count would define a different objective.
+
+## Materialize each sample's parameter gradient
+
+For sample $s$, differentiating its half-square sum gives the output seed row $E_s$. This is the actual sample-loss seed. It generally differs from the independently editable illustrative row $g$.
+
+Each weight cell receives
+
+$$
+\frac{\partial\ell_s}{\partial W_{o,d}}=E_{s,o}X_{s,d}.
+$$
+
+These are outer products, using the same output-by-input orientation as $W$. Before any sample averaging, sample zero contributes
+
+$$
+G_0=
+\begin{bmatrix}11/2\\-5/4\end{bmatrix}
+\begin{bmatrix}1&2\end{bmatrix}
+=\begin{bmatrix}11/2&11\\-5/4&-5/2\end{bmatrix}.
+$$
+
+Sample one contributes
+
+$$
+G_1=
+\begin{bmatrix}1/2\\9/4\end{bmatrix}
+\begin{bmatrix}-1&1\end{bmatrix}
+=\begin{bmatrix}-1/2&1/2\\-9/4&9/4\end{bmatrix}.
+$$
+
+The `perSampleDW` tensor keeps both matrices with axes `[sample,output,input]`. This record is useful because a final gradient alone hides which examples reinforced or opposed each other. For weight $W_{0,0}$, contributions $11/2$ and $-1/2$ partially cancel. For $W_{1,0}$, both contributions are negative and reinforce each other.
+
+## Shared parameters accumulate across samples
+
+Both samples use the same $W$. Their parameter derivatives add when their losses add:
+
+$$
+dW_{\mathrm{sum}}=G_0+G_1
+=\begin{bmatrix}5&23/2\\-7/2&-1/4\end{bmatrix}.
+$$
+
+For the sample mean, multiply this sum once by $1/2$:
+
+$$
+dW_{\mathrm{mean}}=
+\begin{bmatrix}5/2&23/4\\-7/4&-1/8\end{bmatrix}.
+$$
+
+Bias is also shared. Each sample's raw bias derivative is its residual row. Reversing the named forward broadcast sums over samples:
+
+$$
+dB_{\mathrm{sum}}=
+\begin{bmatrix}11/2+1/2\\-5/4+9/4\end{bmatrix}
+=\begin{bmatrix}6\\1\end{bmatrix},\qquad
+dB_{\mathrm{mean}}=\begin{bmatrix}3\\1/2\end{bmatrix}.
+$$
+
+The implementation first saves raw sample gradients, then adds them in sample order, then applies `reductionFactor`. Its value is one for sum and one half for sample mean. Switching the selector cannot alter predictions, residuals or raw sample outer products, because none of those calculations uses the selector.
+
+## Input gradients keep their separate sample rows
+
+The parameters are shared, but the two input rows are different variables. Sample zero's loss depends on its own input, not sample one's input. Therefore we preserve the sample axis rather than merging input gradients across rows.
+
+For the sum objective, each input row is the reverse product $E_sJ=E_sW$:
+
+$$
+(dX_{\mathrm{sum}})_{0,0}=(11/2)(1)+(-5/4)(-1)=27/4,
+$$
+
+$$
+(dX_{\mathrm{sum}})_{0,1}=(11/2)(2)+(-5/4)(1/2)=83/8,
+$$
+
+$$
+(dX_{\mathrm{sum}})_{1,0}=(1/2)(1)+(9/4)(-1)=-7/4,
+$$
+
+$$
+(dX_{\mathrm{sum}})_{1,1}=(1/2)(2)+(9/4)(1/2)=17/8.
+$$
+
+Thus
+
+$$
+dX_{\mathrm{sum}}=\begin{bmatrix}27/4&83/8\\-7/4&17/8\end{bmatrix},\qquad
+dX_{\mathrm{mean}}=\begin{bmatrix}27/8&83/16\\-7/8&17/16\end{bmatrix}.
+$$
+
+The sample-mean factor still applies to every input component because the objective itself is divided by two. Sharing determines which contributions accumulate into the same variable; reduction determines the objective's overall scale. Those are separate rules.
+
+## Try changes that distinguish the concepts
+
+Reset and select sum. Every objective gradient doubles from its sample-mean default, including $dX$. If only the displayed loss changed, the backward computation would be inconsistent with the objective.
+
+Next set `g0=g1=0`. The general VJP becomes zero, but residuals, loss and batch gradients retain their current values. That is a counterexample to treating an arbitrary demonstration seed as the loss seed. Set `v0=v1=0` and the general JVP also becomes zero; this still says nothing about prediction quality.
+
+Finally change only a target. The affine Jacobian and the general products $gJ,Jv$ remain unchanged, because the forward map has not changed. Residuals and objective derivatives generally change. Changing a bias similarly leaves $J=W$ unchanged but affects predictions and loss. A derivative matrix is not a complete record of the model's outputs or its fit.
+
+## Read the actual NumPy source
+
+The program stores $X,W,Y$ as dense arrays, performs `W.T.copy()`, and materializes the named bias broadcast. Short loops expose each multiplication and addition instead of hiding contractions behind a training framework. It saves `sample_dW` before reduction, then computes independent general VJP/JVP demonstrations from their own operands.
+
+The following blocks are the actual `code/python/p02/iv10.py` and its sibling `layer_reference.py`, imported directly as source. Keep the helper beside the lesson file for later execution. Defaults, a complete JSON argument and `-` for JSON stdin are supported. A supplied state replaces all fields; incomplete JSON state is rejected.
+
+<PythonSource source={python} />
+<PythonSource source={helpers} />
+
+Arithmetic uses binary64 values, never formatted display text. The exact fractions in this worked example express the hand derivation; arbitrary decimal edits can incur floating-point rounding. These sources, oracle comparisons and UI behavior remain unexecuted under the resource hold.
+
+## What to remember
+
+A JVP carries an input direction into output space. A VJP carries an output seed into input sensitivities; an explicit transpose gives the gradient column. Per-sample outer products preserve their output-by-input parameter axes. Shared parameter derivatives accumulate over samples, and the declared sample reduction scales every objective gradient exactly once.
+
+We have calculated derivatives without updating parameters or claiming any training improvement. Next, gradient checking will compare analytical sensitivities with changes in actual loss, including the places where finite differences can mislead us.
