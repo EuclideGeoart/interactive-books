@@ -1,0 +1,46 @@
+{
+  "chapter": "IV-43",
+  "status": "SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED",
+  "provenance": "Handmade literals and symbolic exact-real anchors from D_TINY_MATH_REVIEW.md; no fixture generation or numerical execution.",
+  "defaultState": {
+    "text": "ab", "merges": 0,
+    "e00": 1, "e01": 0, "e10": 0, "e11": 1, "e20": 0, "e21": 0, "e30": 0.5, "e31": 0.5, "e40": 1, "e41": 1,
+    "u00": 1, "u01": 0, "u02": 0, "u03": 0, "u04": 0, "u10": 0, "u11": 1, "u12": 0, "u13": 0, "u14": 0,
+    "b0": 0, "b1": 0, "b2": 0, "b3": 0, "b4": 0
+  },
+  "cases": [
+    {"id":"default-relative-angle", "patch":{}, "sequence":[97,98,512], "inputIDs":[97,98], "targetIDs":[98,512], "T":2, "V":3},
+    {"id":"one-observed-a", "patch":{"text":"a"}, "sequence":[97,512], "inputIDs":[97], "targetIDs":[512], "T":1, "V":3},
+    {"id":"one-observed-b", "patch":{"text":"b"}, "sequence":[98,512], "inputIDs":[98], "targetIDs":[512], "T":1, "V":3},
+    {"id":"three-observed-uncompressed", "patch":{"text":"aba"}, "sequence":[97,98,97,512], "inputIDs":[97,98,97], "targetIDs":[98,97,512], "T":3, "V":3},
+    {"id":"constant-half-transfer", "patch":{"merges":1}, "sequence":[256,512], "inputIDs":[256], "targetIDs":[512], "T":1, "V":4, "Y":[0.5,0.5], "logits":[0.5,0.5,0,0], "perplexityExpression":"2*exp(1/2)+2", "nextID":97},
+    {"id":"constant-one-transfer", "patch":{"text":"abab","merges":2}, "sequence":[257,512], "inputIDs":[257], "targetIDs":[512], "T":1, "V":5, "Y":[1,1], "logits":[1,1,0,0,0], "perplexityExpression":"2*exp(1)+3", "nextID":97},
+    {"id":"six-bytes-three-compressed", "patch":{"text":"ababab","merges":1}, "sequence":[256,256,256,512], "inputIDs":[256,256,256], "targetIDs":[256,256,512], "T":3, "V":4, "Y":[0.5,0.5,0.5,0.5,0.5,0.5], "logits":[0.5,0.5,0,0,0.5,0.5,0,0,0.5,0.5,0,0]},
+    {"id":"six-bytes-two-compressed", "patch":{"text":"ababab","merges":2}, "sequence":[257,256,512], "inputIDs":[257,256], "targetIDs":[256,512], "T":2, "V":5, "Y":[1,1,0.5,0.5], "logits":[1,1,0,0,0,0.5,0.5,0,0,0]},
+    {"id":"merged-vocab-unmerged-target", "patch":{"text":"ba","merges":2}, "sequence":[98,97,512], "inputIDs":[98,97], "targetIDs":[97,512], "T":2, "V":5},
+    {"id":"all-zero-embeddings", "patch":{"e00":0,"e01":0,"e10":0,"e11":0,"e20":0,"e21":0,"e30":0,"e31":0,"e40":0,"e41":0}, "sequence":[97,98,512], "inputIDs":[97,98], "targetIDs":[98,512], "T":2, "V":3, "Y":[0,0,0,0], "logits":[0,0,0,0,0,0], "perplexity":3},
+    {"id":"fractional-nonidentity-readout", "patch":{"text":"baa","merges":2,"e00":0.25,"e01":-0.5,"e10":-0.75,"e11":0.125,"u00":0.5,"u01":-1.25,"u02":1.75,"u03":0.25,"u04":-0.5,"u10":-0.25,"u11":0.75,"u12":-1.5,"u13":1.25,"u14":-1,"b0":0.25,"b1":-0.5,"b2":0.125,"b3":0.5,"b4":-0.25}, "sequence":[98,97,97,512], "inputIDs":[98,97,97], "targetIDs":[97,97,512], "T":3, "V":5},
+    {"id":"tiny-positive-off-target", "patch":{"text":"a","e00":2,"e01":2,"u00":2,"u10":2,"u01":-2,"u11":-2,"u02":2,"u12":2,"b0":4,"b1":-4,"b2":4}, "sequence":[97,512], "inputIDs":[97], "targetIDs":[512], "T":1, "V":3, "Y":[2,2], "logits":[12,-12,12], "nextID":97},
+    {"id":"subnormal-bias-computed-winner", "patch":{"text":"a","e00":0,"e01":0,"b1":5e-324}, "sequence":[97,512], "inputIDs":[97], "targetIDs":[512], "T":1, "V":3, "Y":[0,0], "logits":[0,5e-324,0], "nextID":98}
+  ],
+  "badPatches": [
+    {"id":"empty-no-target", "patch":{"text":""}, "code":"UNAVAILABLE"},
+    {"id":"raw-context-never-cropped", "patch":{"text":"ababab"}, "code":"UNSUPPORTED_SIZE"},
+    {"id":"uncompressible-six", "patch":{"text":"bbbbbb","merges":2}, "code":"UNSUPPORTED_SIZE"},
+    {"id":"utf16-before-unicode", "patch":{"text":"aaaaaa\ud800"}, "code":"UNSUPPORTED_SIZE"},
+    {"id":"unicode-before-alphabet", "patch":{"text":"\ud800"}, "code":"INVALID_INPUT"},
+    {"id":"utf8-before-alphabet", "patch":{"text":"🦊🦊"}, "code":"UNSUPPORTED_SIZE"},
+    {"id":"exact-byte-bound-unsupported-alphabet", "patch":{"text":"ééé"}, "code":"UNAVAILABLE"},
+    {"id":"no-trim", "patch":{"text":" ab"}, "code":"UNAVAILABLE"},
+    {"id":"no-unk", "patch":{"text":"abc"}, "code":"UNAVAILABLE"},
+    {"id":"merges-fraction", "patch":{"merges":0.5}, "code":"INVALID_INPUT"},
+    {"id":"merges-upper", "patch":{"merges":3}, "code":"INVALID_INPUT"},
+    {"id":"unused-eos-row-validates", "patch":{"e20":2.01}, "code":"INVALID_INPUT"},
+    {"id":"unused-embedding-row-validates", "patch":{"e41":-2.01}, "code":"INVALID_INPUT"},
+    {"id":"inactive-readout-validates", "patch":{"u04":2.01}, "code":"INVALID_INPUT"},
+    {"id":"inactive-bias-validates", "patch":{"b4":4.01}, "code":"INVALID_INPUT"},
+    {"id":"raw-text-type-first", "patch":{"text":null,"merges":null}, "code":"INVALID_INPUT"},
+    {"id":"all-numeric-before-empty", "patch":{"text":"","b4":null}, "code":"NONFINITE"},
+    {"id":"numeric-before-surrogate", "patch":{"text":"\ud800","u04":null}, "code":"NONFINITE"}
+  ]
+}

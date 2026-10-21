@@ -1,0 +1,345 @@
+---
+chapterId: IV-43
+title: "End-to-End Tiny Language-Model Objective"
+description: "Follow real BPE tokens through embeddings, a causal rotary decoder, stable shifted loss and readout gradients, with complete exact hand examples and editable parameters."
+prerequisites: [IV-33, IV-36, IV-39, IV-42]
+---
+
+import IV43Lab from '../IV43Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import wrapperSource from '../../../../code/python/p10/iv43.py?raw';
+import tinySource from '../../../../code/python/p10/tiny_reference.py?raw';
+import bpeSource from '../../../../code/python/p09/bpe_reference.py?raw';
+import tokenSource from '../../../../code/python/p09/token_reference.py?raw';
+import headSource from '../../../../code/python/p06/head_reference.py?raw';
+import componentSource from '../../../../code/python/p07/component_reference.py?raw';
+import ffnSource from '../../../../code/python/p07/ffn_reference.py?raw';
+
+Suppose we are given the letter **a** and then observe **b**, followed by the end of the text. How much probability does a small neural network assign to those two observed continuations? Earlier lessons examined pieces of this question separately. Here we join the actual tokenizer, embeddings, causal Transformer block and loss into one calculation whose intermediate numbers remain visible.
+
+**Learning objective:** Connect token IDs, embeddings, causal block, logits, and shifted loss.
+
+<IV43Lab client:load />
+
+Begin with reset text `ab` and zero merges. Inspect the two input rows and their two targets before changing anything. Then change only `e20`, the first coordinate of the EOS embedding: the saved parameter changes, but this objective's numerical predictions and loss should remain unchanged. Later we will explain both this unused row and why an invalid value in it must still be rejected.
+
+Use the lab's three inspection selectors to choose an **Observed position / attention query to inspect**, an **Attention key position to inspect**, and an **Active compact readout class to inspect**. They only select saved evidence and preserve graded answers. The separate **Calculation step** control moves through actual arithmetic and clears answers. Input edits and **Reset example** restore the trace cursor and clear grades; an independent inspection choice may remain selected if it still fits the current shape. Open a parameter disclosure to edit an embedding, readout weight or bias; every field still validates when its disclosure is closed.
+
+All text, weights and biases are disclosed teaching examples. The tokenizer learns a merge table from the fixed toy corpus `abab`; the neural weights are **hand-set and untrained**. A **training objective** is a number that training would try to reduce. Calculating it, and even calculating some derivatives, does not update any parameter or establish learned language ability.
+
+Review <PrerequisiteLink id="IV-33" /> for the pre-normalization block, <PrerequisiteLink id="IV-36" /> for rotary positions, <PrerequisiteLink id="IV-39" /> for actual BPE, and <PrerequisiteLink id="IV-42" /> for stable loss. For the older foundations, Book II's <PrerequisiteLink id="II.9" /> and <PrerequisiteLink id="II.10" /> explain matrix multiplication; Book III's <PrerequisiteLink id="III-16" /> explains softmax classification and <PrerequisiteLink id="III-05" /> distinguishes parameters, loss and optimization. The earlier neuron and composition lessons, <PrerequisiteLink id="III-40" /> and <PrerequisiteLink id="III-41" />, provide useful forward-calculation background; this chapter adds the tokenized causal objective rather than claiming those forward examples trained a model.
+
+## First make the prediction events explicit
+
+A **token** is a piece represented by an integer **ID**, a name rather than a measured magnitude. **Byte-pair encoding (BPE)** repeatedly combines selected adjacent pieces. Here it learns from the fixed corpus `abab`, counts adjacent byte-ID pairs, breaks equal counts by numeric pair order, replaces disjoint occurrences, and applies the learned rules in rank order to the editable text. Its strict decoder reconstructs the original text. No guessed token sequence replaces that procedure.
+
+With no merges, `ab` becomes byte IDs `[97,98]`; appending **EOS**, the end-of-sequence token, gives `[97,98,512]`. Shift this one sequence by one place:
+
+<div class="table-scroll" role="region" aria-label="Default input and shifted target alignment" tabindex="0">
+
+| Position t | Observed input ID | Observed next target ID | Compact target class |
+| --- | --- | --- | --- |
+| 0 | 97, a | 98, b | 1 |
+| 1 | 98, b | 512, EOS | 2 |
+
+</div>
+
+The input list is the full sequence without its last item; the target list is the same sequence without its first item. Thus T=2 prediction events. **Teacher forcing** means position 1 receives the observed b, even if position 0's largest score favors a. The first a is given, so we score the conditional continuation b then EOS. There is no probability term for that first a and no claim to compute the unconditional probability of raw text.
+
+The model uses this compact row map:
+
+<div class="table-scroll" role="region" aria-label="Full five-row model vocabulary and default embeddings" tabindex="0">
+
+| Compact row or class c | Public ID | Piece | Default embedding row |
+| --- | --- | --- | --- |
+| 0 | 97 | a | (1,0) |
+| 1 | 98 | b | (0,1) |
+| 2 | 512 | EOS | (0,0) |
+| 3 | 256 | ab | (1/2,1/2) |
+| 4 | 257 | abab | (1,1) |
+
+</div>
+
+With k learned merges, the active classes are the first V=3+k rows. k is 0, 1 or 2. Public ID512 maps to compact row2; it does not require 513 embedding rows. The tokenizer's vocabulary has 257+k entries, including bytes unavailable in this tiny neural model. That tokenizer count differs from the model's active class count V. At reset only a, b and EOS are active; one merge adds ab, and two add abab as well.
+
+**EOS has a real embedding row.** This full model stores E with shape `[5,2]`, including EOS and both possible merged pieces. The text wrapper's final EOS is always a target and is excluded from inputs, so its embedding is unused in this objective. The separate numerical forward kernel can accept an active EOS among observed input IDs; stopping generation is a separate policy. The restricted two-row embeddings in IV-40/41 do not define this full model's interface.
+
+## Read the shapes before following the arithmetic
+
+An **embedding** looks up a token's row of learned or hand-set features. A **tensor** is an array with named axes; its **shape** lists the length of each axis. Our batch contains one sequence (B=1), each token has two features (D=2), and the context contains T=1 to 3 input tokens. An attention **head** is one independently computed set of query/key/value comparisons. Here H=1, with two query/key features Dk=2 and two value features Dv=2.
+
+<div class="table-scroll" role="region" aria-label="Shapes and named axes across the complete tiny decoder" tabindex="0">
+
+| Quantity | Shape; axes | What its entries mean |
+| --- | --- | --- |
+| E | `[5,2]`; ModelRow, D | Editable token feature rows |
+| InputIDs, TargetIDs | `[T]`; Position | Public IDs after the one-place shift |
+| X, LN1, R1, LN2, F, Y | `[1,T,2]`; B, T, D | Token features at successive block stages |
+| Q, K, value head arrays | `[1,1,T,2]`; B, H, T, Dk or Dv | Projected features, with Q/K also rotated |
+| Attention scores and weights | `[1,1,T,T]`; B, H, Query, Key | One comparison or mixing weight per query/key pair |
+| FFN hidden array | `[1,T,3]`; B, T, HiddenFeature | Three actual hidden coordinates, M=3 |
+| Stored U | `[2,5]`; D, ModelRow | All editable readout columns; only the first V predict |
+| Stored Bias | `[5]`; ModelRow | All editable biases; only the first V enter logits |
+| Logits; class probabilities P | `[T,V]`; Position, Class | Active class scores and probabilities |
+| NLL; dLogits | `[T]`; `[T,V]`; Position and Position, Class | Target losses and active logit derivatives |
+| Stored dU; stored db | `[2,5]`; `[5]`; D, ModelRow and ModelRow | Readout derivatives matching every raw U/bias entry; inactive columns have structural zero dependency |
+
+</div>
+
+The displayed U and Bias retain every raw column, including inactive ones. For arithmetic, take U's first V columns (shape `[2,V]`) and Bias's first V entries (shape `[V]`); these are active prefixes, not additional promised tensor records. Position is the length-T prediction axis, while Class is the length-V active-class axis. The stored dU and db match the full raw parameter shapes; only their first V columns or entries require contractions. Their remaining zeros report no dependency on this objective, without adding inactive softmax classes.
+
+The active output matrix maps a two-feature row to V class scores: `[T,2]` times `[2,V]` gives `[T,V]`. We omit the size-one batch axis only at this readout. Earlier books often wrote a single example as a column vector with weights on the left. Here examples occupy rows and feature-last weights multiply on the right; the shapes explain that change of notation.
+
+There are 27 raw fields: text, integer `merges`, ten E entries, ten U entries and five biases. `e30` means embedding row3/feature 0; `u12` means feature 1/class 2; `b2` is class 2's offset. E and U entries range from −2 to2; biases from −4 to4. Reset U has rows `(1,0,0,0,0)` and `(0,1,0,0,0)`, with all biases0. Inactive rows/columns remain valid raw parameters; they do not receive invented active probabilities.
+
+The following are fixed, not additional learned controls: both feature normalizations use scale gamma=(1,1), offset beta=(0,0), and epsilon 1 **inside** the square root. Q, K and value projections and the attention output projection are identity matrices, each of shape `[2,2]`. Each normalization has its own two-entry gamma and beta vectors; their fixed values happen to agree. There is no dropout, padding, attention-score shift or extra block. Only keys j≤i are allowed for query i.
+
+## A complete default, from lookup through normalization
+
+We use exact expressions to make the entire example reproducible by hand. They describe real arithmetic; a computer's square root, trigonometric functions, exp and ln produce floating-point approximations. No evaluated decimal results are asserted here.
+
+Gathering E rows 0 and 1 gives X rows `(1,0)` and `(0,1)`. **Layer normalization** treats each token independently: average its two features, subtract that average, compute the population variance (divide by2), then divide centered features by the square root of variance plus epsilon. It does not average across tokens.
+
+For a row `(x0,x1)`, define
+
+$$
+\mu_x=(x_0+x_1)/2,\qquad
+v_x=((x_0-\mu_x)^2+(x_1-\mu_x)^2)/2,\qquad
+n_d=(x_d-\mu_x)/\sqrt{v_x+1}.
+$$
+
+Here d is feature 0 or1, μx is this row's mean, vx its variance, and nd its normalized feature. Multiplication by gamma 1 and addition of beta 0 leave nd unchanged. For **each** default row, μx=1/2, centered squares are 1/4 and 1/4, vx=(1/4+1/4)/2=1/4, and the denominator is √(5/4)=√5/2. Let α=1/√5. LN1 therefore has rows `(α,−α)` and `(−α,α)`.
+
+Why normalize? It gives the attention branch a controlled feature scale while the residual path will retain X itself. Epsilon1 is deliberately large enough for this hand example and prevents division by zero for equal features. It changes the result; omitting it would turn these coordinates into ±1 instead of ±α.
+
+## Projection, rotary positions, scores and the causal mask
+
+A **query** supplies the features used to compare the current token; a **key** supplies the features it is compared with; a **value** supplies features that attention mixes. The projections use the same LN1 input but are separate matrix operations. Identity weights mean, for row `(n0,n1)`, output coordinate 0 is n0·1+n1·0=n0 and coordinate 1 is n0·0+n1·1=n1. Thus original Q, K and value rows all equal LN1. Splitting the single head and permuting from token-major to head-major storage preserves these indexed values.
+
+**Rotary positional encoding (RoPE)** rotates the adjacent Q/K feature pair through angle t radians at absolute position t. The sole pair's frequency is 1. For a pair `(v0,v1)`, write
+
+$$
+R_t(v_0,v_1)=(v_0\cos t-v_1\sin t,\;v_0\sin t+v_1\cos t).
+$$
+
+At t=0, cos0=1 and sin0=0, so rotated Q0 and K0 remain `(α,−α)`. Put c=cos1 and s=sin1. At t=1, original `(−α,α)` becomes
+
+$$
+q'_1=k'_1=((-\alpha)c-\alpha s,\;(-\alpha)s+\alpha c)
+=(-\alpha(c+s),\;\alpha(c-s)).
+$$
+
+Each output first forms its two products, then subtracts or adds them. **Values are not rotated.** The inspector retains original projections separately from the rotated Q/K arrays actually supplied to attention. Position enters comparisons through those rotations; it is not an extra feature appended to X.
+
+For query i and key j, multiply matching rotated features, add both products and divide by √Dk=√2. The dot product measures feature agreement; dividing by the square root of the comparison width controls how its scale grows with that width. It does not make scores sum to one: softmax does that later. Let g=2α²/√2. All four default comparisons are
+
+<div class="table-scroll" role="region" aria-label="Every default rotary attention score and causal permission" tabindex="0">
+
+| i,j | Raw two-product dot sum | Scaled score | Allowed? |
+| --- | --- | --- | --- |
+| 0,0 | α·α+(−α)·(−α)=2α² | g | yes |
+| 0,1 | α·[−α(c+s)]+(−α)·[α(c−s)]=−2α²c | −gc | no |
+| 1,0 | [−α(c+s)]·α+[α(c−s)]·(−α)=−2α²c | −gc | yes |
+| 1,1 | [−α(c+s)]²+[α(c−s)]²=2α² | g | yes |
+
+</div>
+
+The last identity uses c²+s²=1 in exact real arithmetic. Raw forbidden scores are recorded evidence, but they do not enter the allowed maximum or exponential normalization. Otherwise even a weight later set to 0 could leave a future-dependent denominator.
+
+An attention softmax subtracts the largest **allowed** score m, exponentiates allowed differences, stores forbidden terms as exact 0, sums terms in key order and divides. For row0, m=g, terms `(1,0)`, denominator `(0+1)+0=1`, weights `(1,0)`. For row1, m=g and terms `(exp(−g(c+1)),1)`. Define r=exp(g(1+c)); those terms are `(1/r,1)`, their ordered sum is `(0+1/r)+1`, and the weights are
+
+$$
+A_{1,0}=1/(1+r),\qquad A_{1,1}=r/(1+r).
+$$
+
+A is the attention matrix, distinct from the upcoming class probabilities P. Every query has its own key, so this fixed causal mask never leaves a query without an allowed key. Attention weights describe this mixing operation; they do not establish an explanation of reasoning.
+
+## Mix values, keep the residual and apply the real FFN
+
+Each attention output coordinate starts at 0 and adds weight times value in key order. Row0 feature 0 is `0+1·α+0·(−α)=α`; feature 1 is `0+1·(−α)+0·α=−α`. For row 1 define δ=(r−1)/(r+1). Since cos1 is positive, r>1 and δ>0; this also fixes the signs of the default normalized features used by ReLU below. Its two sums are
+
+$$
+0+\frac{\alpha}{1+r}+\frac{r(-\alpha)}{1+r}=-\alpha\delta,\qquad
+0+\frac{-\alpha}{1+r}+\frac{r\alpha}{1+r}=\alpha\delta.
+$$
+
+The single head is concatenated and multiplied by identity WO, so AttentionOutput has rows `(α,−α)` and `(−αδ,αδ)`. A **residual** adds a branch's output to its input coordinate by coordinate. The first residual R1=X+AttentionOutput is therefore
+
+$$
+\mathrm{R1}_0=(1+\alpha,-\alpha),\qquad
+\mathrm{R1}_1=(-\alpha\delta,1+\alpha\delta).
+$$
+
+Both rows still have mean 1/2. Let Δ0=1/2+α and Δ1=1/2+αδ. Row0's centered features are `(Δ0,−Δ0)`, squared-feature sum2Δ0², varianceΔ0² and denominator√(Δ0²+1). Row1 has centered features `(−Δ1,Δ1)`, varianceΔ1² and denominator√(Δ1²+1). Define ρ0=Δ0/√(Δ0²+1) and ρ1=Δ1/√(Δ1²+1). LN2 rows are `(ρ0,−ρ0)` and `(−ρ1,ρ1)`.
+
+The **feed-forward network (FFN)** transforms each row independently, using a three-coordinate hidden layer. Its fixed matrices and biases are
+
+$$
+W_1=\begin{bmatrix}1&0&0\\0&1&0\end{bmatrix},\quad
+b_1=(0,0,0),\quad
+W_2=\begin{bmatrix}1&0\\0&1\\0&0\end{bmatrix},\quad b_2=(0,0).
+$$
+
+Here b1 and b2 with subscripts on the fixed FFN are vectors; they are different from the editable output-class fields `b1` and `b2`. Multiplication `[T,2]` by W1 `[2,3]` gives three preactivations per token. **ReLU** replaces each negative preactivation with 0 and retains each nonnegative one. This nonlinearity makes the transformation depend on which features are positive; without an intervening nonlinearity, two affine maps could be combined into one. It mixes features within a token, not information across positions.
+
+For input `(n0,n1)`, the preactivations are `(n0·1+n1·0+0,n0·0+n1·1+0,n0·0+n1·0+0)=(n0,n1,0)`. The third 0 is a real computed hidden coordinate with fixed zero weights, not a padded token. Default row0 becomes `(ρ0,0,0)` after ReLU; row1 becomes `(0,ρ1,0)`. W2 then forms first coordinate h0·1+h1·0+h2·0+0 and second h0·0+h1·1+h2·0+0. FFN outputs F are `(ρ0,0)` and `(0,ρ1)`.
+
+The second residual Y=R1+F completes the block:
+
+$$
+Y_0=(1+\alpha+\rho_0,-\alpha),\qquad
+Y_1=(-\alpha\delta,1+\alpha\delta+\rho_1).
+$$
+
+No target has entered this block. The mask makes earlier contextual features independent of later input IDs when tokenization, parameters and absolute positions are held fixed.
+
+## Turn those features into every probability and target loss
+
+A **readout** converts final features into class scores, called **logits**. For position t and active class c (now a class index, rather than the earlier local abbreviation c=cos1),
+
+$$
+z_{t,c}=Y_{t,0}U_{0,c}+Y_{t,1}U_{1,c}+b_c.
+$$
+
+The computation stores product0, product1, their sum, then the bias addition. At reset, a's column `(1,0)` returns feature 0, b's column `(0,1)` returns feature 1, and EOS's `(0,0)` with bias 0 returns 0. Abbreviate a0=1+α+ρ0, a1=−αδ and a2=1+αδ+ρ1. These three symbols name final feature values, not tokens. Logit rows are `(a0,−α,0)` and `(a1,a2,0)`; their largest scores are respectively a0 and a2.
+
+For a row, let m be its maximum over **all active classes**, v its shifted exponential terms and S their denominator. Class probabilities P and NLL ℓ are
+
+$$
+v_c=\exp(z_c-m),\quad S=\sum_{c=0}^{V-1}v_c,\quad
+P_c=v_c/S,\quad \ell=(m-z_{\tau})+\ln S.
+$$
+
+τ is this row's compact target class. ln is the natural logarithm; exp is its inverse, the exponential function. **Negative log-likelihood (NLL)** penalizes low probability of the observed target. One-hot **cross-entropy** gives the same value because only that target class contributes. The trace also retains log-sum-exp m+lnS, but forms NLL in the factored gap-plus-log order above. It never takes ln of a rounded displayed probability.
+
+Here is the entire stable default class calculation:
+
+<div class="table-scroll" role="region" aria-label="Every default stable class probability and target loss" tabindex="0">
+
+| Row; target | Maximum; shifts | Exponential terms in class order | Sequential denominator | All class probabilities | Target NLL |
+| --- | --- | --- | --- | --- | --- |
+| 0; b/class1 | a0; `(0,−α−a0,−a0)` | `(1,exp(−α−a0),exp(−a0))` | S0=`((0+1)+exp(−α−a0))+exp(−a0)` | `(1/S0,exp(−α−a0)/S0,exp(−a0)/S0)` | ℓ0=(a0+α)+lnS0 |
+| 1; EOS/class 2 | a2; `(a1−a2,0,−a2)` | `(exp(a1−a2),1,exp(−a2))` | S1=`((0+exp(a1−a2))+1)+exp(−a2)` | `(exp(a1−a2)/S1,1/S1,exp(−a2)/S1)` | ℓ1=a2+lnS1 |
+
+</div>
+
+Every target counts. Thus `validCount`=2, `lossSum`=(0+ℓ0)+ℓ1, `meanNLL`=(ℓ0+ℓ1)/2, and **perplexity**=`exp(meanNLL)`. Write Z0=exp(a0)+exp(−α)+1 and Z1=exp(a1)+exp(a2)+1. In exact real arithmetic the continuation likelihood is `[exp(−α)/Z0]·[1/Z1]`, ℓ0=lnZ0+α, ℓ1=lnZ1, and
+
+$$
+\mathrm{meanNLL}=(\ln Z_0+\alpha+\ln Z_1)/2,\qquad
+\mathrm{perplexity}=\sqrt{\exp(\alpha)Z_0 Z_1}.
+$$
+
+The stable route computes the same real quantity without exponentiating large unshifted scores. Perplexity is the reciprocal geometric mean of the two target probabilities, not accuracy or exp of the loss sum. Argmax, the largest-score choice, is selected from actual computed logits; exact score ties choose the smallest compact class. Rounded printed probabilities can appear tied even when their underlying logits differ.
+
+## What gradients are actually provided?
+
+A **gradient** records how a small parameter change affects a scalar objective. Hold the final features Y, token IDs and targets fixed, and differentiate this mean NLL with respect to the readout only. Define G=dLogits and the indicator I(t,c), equal to 1 if c is position t's target class and 0 otherwise:
+
+$$
+G_{t,c}=(P_{t,c}-I(t,c))/T,\qquad
+dU_{d,c}=\sum_{t=0}^{T-1}Y_{t,d}G_{t,c},\qquad
+db_c=\sum_{t=0}^{T-1}G_{t,c}.
+$$
+
+Why does probability appear in the derivative? For one row, write ℓ=ln(Σ exp(zc))−zτ before differentiating. The derivative of the log of the sum with respect to zc is exp(zc)/Σ exp(zj)=Pc; the derivative of the target score is the indicator I(t,c). Their difference is Pc−I(t,c). The stable shifted calculation evaluates this same real function.
+
+The factor 1/T comes from averaging T target losses. Each U entry contributes to a logit multiplied by the corresponding Y feature, which explains that product in dU. Each bias is added directly, which explains db's unweighted sum. Parameter sharing across tokens explains why both derivatives sum over positions.
+
+At default T=2, the complete G rows are `(P00/2,(P01−1)/2,P02/2)` and `(P10/2,P11/2,(P12−1)/2)`, where Ptc names row t/class c of the class table above. For **each** active class c, all readout cells are
+
+$$
+dU_{0,c}=0+a_0\,G_{0,c}+a_1\,G_{1,c},\qquad
+dU_{1,c}=0+(-\alpha)G_{0,c}+a_2\,G_{1,c},\qquad
+db_c=0+G_{0,c}+G_{1,c}.
+$$
+
+Products and running sums are saved in position order. Inactive U/bias columns have structural zero dependency on this objective, without being extra softmax classes. These are conditional readout derivatives. There is no computed gradient for E, attention, normalization, rotary positions or the FFN, and no optimizer step. At a ReLU preactivation of 0 a full-block derivative would additionally need an explicit subgradient convention; that issue does not invalidate this smooth readout calculation with Y fixed.
+
+## Work the compressed examples all the way through
+
+Set text `ab`, merges 1, and keep all numerical parameters at reset. The learned merge maps a,b to ID256. The full sequence is `[256,512]`, input `[256]`, target `[512]`, T=1 and V=4. E row 3 gives X=(1/2,1/2). Its mean is1/2, centered coordinates 0, variance 0, denominator√(0+1)=1, so LN1=(0,0). Identity projections and position0 rotation retain zeros. The one allowed attention score is 0; maximum 0 gives exp0=1, denominator 1 and attention weight 1. Its value is zero, hence AttentionOutput=(0,0).
+
+R1=(1/2,1/2)+(0,0)=(1/2,1/2). LN2 again has zero centered coordinates and output `(0,0)`. All three FFN preactivations, ReLU outputs and both output coordinates are 0. The second residual therefore leaves Y=(1/2,1/2). The readout now has **four** active classes: logits `(1/2,1/2,0,0)`. Maximum 1/2 gives shifts `(0,0,−1/2,−1/2)`, terms `(1,1,exp(−1/2),exp(−1/2))` and sequential sum S=`(((0+1)+1)+exp(−1/2))+exp(−1/2)`.
+
+Let Z=2exp(1/2)+2. The full probabilities are `(exp(1/2)/Z,exp(1/2)/Z,1/Z,1/Z)`. EOS is class 2, so NLL=(1/2−0)+lnS=lnZ, count 1, sum=mean=lnZ and perplexityZ. The extra ab output class contributes a real denominator term even though the observed target is EOS. G is P minus `(0,0,1,0)`; db=G and both dU feature rows equal G/2. These are the full conditional readout derivatives for this example.
+
+Now set text `abab`, merges 2, with reset parameters. First a,b merges to 256; the second rule combines256,256 to 257. Sequence `[257,512]` gives T=1,V=5, X=(1,1). Both normalizations and attention/FFN branches again output zeros by the same mean/centering steps, while residuals retain Y=(1,1). Logits are `(1,1,0,0,0)`, maximum 1, shifts `(0,0,−1,−1,−1)`, terms `(1,1,exp(−1),exp(−1),exp(−1))`, and S=`((((0+1)+1)+exp(−1))+exp(−1))+exp(−1)`.
+
+Put Z=2exp(1)+3 for this second example. P is `(exp(1)/Z,exp(1)/Z,1/Z,1/Z,1/Z)`; EOS NLL=1+lnS=lnZ, meanlnZ and perplexityZ. Here G=P−`(0,0,1,0,0)`, db=G and **both** dU rows equal G. These examples show why zero normalized features do not imply zero final features: the residual still carries the constant input.
+
+Do not compare these perplexities as evidence of improved neural learning. Compression changes the first given piece, the active classes and the number of scored targets. It has not updated a neural weight. It can even make the entire content one given token so that the only scored event is EOS.
+
+## Try limits that test the explanation
+
+Set every E entry to 0 and keep all biases0; U can be any valid value. Both branches and residuals now produce Y=0. Every active logit is0, each shifted term 1, S=V and P=1/V. Every NLL is lnV, meanlnV and perplexityV. Active dU is exactly0 because each derivative multiplies a zero feature. db need not be 0: for the default b and EOS targets at V=3 it is `(1/3,−1/6,−1/6)`. Equal probabilities do not make the target-dependent gradient disappear.
+
+A different constant embedding `(q,q)` with any valid q produces zero normalized branches but retains Y=(q,q) through residuals. Its logits depend on U and bias and need not be uniform. This is the distinction between “normalization centers a constant row to zero” and “the whole residual block erases a constant row.”
+
+At reset, changing valid `e20` or `e21` alters saved E metadata but leaves this wrapper's Y, logits and loss unchanged: EOS is not an input. Likewise inactive row 3/4 embeddings and inactive U/bias columns do not affect this zero-merge objective. Compare dependent numerical quantities, not the entire record, which honestly preserves changed inputs. An out-of-range inactive value must still make the whole state unavailable.
+
+To reason about causality, hold parameters, positions and an input-ID prefix fixed, then change a **later** input ID in the numerical kernel. Earlier Y/logits/class probabilities must remain unchanged. A raw score against a forbidden future key can change; it is excluded from normalization. Changing raw text under BPE is a different experiment: it may resegment the token prefix, so character-prefix equality alone does not prove the earlier numerical inputs stayed fixed.
+
+## Invalid input is a visible result, not a repaired example
+
+The toy model accepts only raw a/b text, at most 6 UTF-8 bytes, and T=1 to 3 actual input tokens after BPE. It preserves the draft: no trim, normalization, unknown-token substitution or context cropping. Empty text has no conditional target and gives UNAVAILABLE; no mean 0 or perplexity 1 is invented. Unsupported alphabet such as `ac` gives UNAVAILABLE. Text `aaaa` at zero merges fits the byte bound but has four input tokens and gives UNSUPPORTED_SIZE. Six letters such as `ababab` exceed context without merges; after the first merge they become three `ab` pieces and fit. Compression changes actual context length, not a cosmetic counter.
+
+Boundary order matters. The whole state first needs exactly the declared own fields and an actual string. All numeric fields then validate in declared order, including inactive ones. For text semantics, more than 6 UTF-16 code units gives UNSUPPORTED_SIZE first; strict UTF-8 encoding then rejects an unpaired surrogate as INVALID_INPUT; the actual 6-byte bound precedes the toy alphabet check; tokenized context size is checked without truncation. UTF-16 code units and UTF-8 bytes are different units even though ordinary a/b has one of each. Nonfinite parameters or values outside the stated ranges cannot leave an old successful result displayed.
+
+In exact real arithmetic a normalized two-feature coordinate has magnitude below 1 because epsilon 1 is positive. Identity value/output projections and convex attention mixing keep each branch coordinate below 1. Since |X|≤2, |R1|<3; the fixed FFN has each output below 1; hence |Y|<4. Two readout products with |U|≤2 and a bias of magnitude≤4 give |logit|≤20, and NLL≤40+ln5. Mean NLL and its exponential remain finite in this bounded lesson. These real bounds do not make ideal sqrt/trig identities exactly representable: later numerical checks must include floating-point and library uncertainty.
+
+## Read the maintained Python and its entire local dependency closure
+
+The following seven disclosures show actual maintained files through raw-source imports. They require NumPy and the Python standard library and must retain their relative repository locations. Execution and parity validation remain deferred under the resource hold; displaying source is not evidence that it ran.
+
+**1. Chapter wrapper — `code/python/p10/iv43.py`.** This is the chapter entry point and complete-state command-line interface. A supplied JSON state replaces defaults rather than silently filling missing fields; `-` reads JSON from standard input. Read the wrapper's comments and the tiny helper together.
+
+<PythonSource source={wrapperSource} />
+
+**2. Full numerical composition — `code/python/p10/tiny_reference.py`.** Start with the complete raw defaults and validation, then follow the text wrapper into BPE and the separate ID-based forward computation. Track gather → LN1 → projections → Q/K rotation → causal attention → WO → R1 → LN2 → FFN → Y, then the class readout, shifted losses and readout derivatives. Real NumPy arrays store numerical tensors; detached ordinary containers describe the result.
+
+<PythonSource source={tinySource} />
+
+**3. Actual learned BPE — `code/python/p09/bpe_reference.py`.** This source owns pair counting, numeric tie order, disjoint replacements, ranked target application and expansion. The corpus is the disclosed `abab`; it is not a pretrained tokenizer.
+
+<PythonSource source={bpeSource} />
+
+**4. Actual strict codec — `code/python/p09/token_reference.py`.** Follow scalar validation, UTF-8 byte construction and strict decoding before treating a text token as an ID. This helper supplies integer token evidence; it is not used as an integer-only container for neural arithmetic.
+
+<PythonSource source={tokenSource} />
+
+**5. Actual head computation — `code/python/p06/head_reference.py`.** `project_heads`, `attend_heads` and `join_heads` implement the separate scalar products, layout changes, allowed-key softmax, value products/running sums and output projection. The composition explicitly supplies identity WO; the older helper's default WO is a different teaching example.
+
+<PythonSource source={headSource} />
+
+**6. Actual normalization and residual primitives — `code/python/p07/component_reference.py`.** `feature_norm` supplies each mean, centered square, population variance and epsilon-inside-root division. `same_shape_add` requires equal shapes before adding residual coordinates. Follow the trace's actual float precision rather than reading these values as token integers.
+
+<PythonSource source={componentSource} />
+
+**7. Actual three-coordinate FFN — `code/python/p07/ffn_reference.py`.** `feed_forward` computes all three hidden affine coordinates, their ReLUs and both output coordinates from the fixed matrices shown above.
+
+<PythonSource source={ffnSource} />
+
+The local loaders resolve paths from each file's `__file__`. The unchanged FFN's bare `component_reference` import is explicitly bound to the intended canonical module while loading and its previous binding is restored afterward. This prevents an unrelated working-directory module from supplying the numerical primitive. The closure needs no earlier p10a affine predictor, full-block wrapper or private rotary module. Declared self-checks and command-line examples are intended for later owner execution, never automatic evidence of correctness.
+
+## Use the five graded checks to explain the mechanism
+
+The lab contains exactly five questions. They refer to this saved starting state; moving through its trace does not turn a later inspected operation into a different training example. An input edit, reset or trace selection clears previous answers so feedback cannot belong to an older calculation.
+
+1. **Causal inputs and later targets.** Explain which observed prefix can enter the block before logits exist. The target selects a loss from an already computed distribution; it does not supply the answer to attention.
+2. **Compact shapes in the current state.** Read the current T and V, then distinguish the full E/U/Bias parameter storage from the active logit matrix. Public ID512 is a label mapped to row2, not a demand for 513 rows.
+3. **The live factored objective.** Read the actual first saved gap, logS and NLL. With one target, its loss is already the mean; with several, sum every target loss and divide by their count. In both branches include EOS and exponentiate the mean for perplexity.
+4. **An unused EOS embedding.** Predict what changes when valid e20/e21 change. Raw parameter evidence changes, while this wrapper's dependent features, probabilities, losses and readout derivatives remain the same. A numeric call that actually observes EOS has a different dependency.
+5. **A compressed transfer and its limit.** Recompute ab with one merge. Centered branches vanish, the residual retains Y=(1/2,1/2), and the only target is EOS with real-arithmetic perplexity2exp(1/2)+2. Explain why changing the given first piece, vocabulary and scored events prevents a direct claim of better learning.
+
+Every option in the live questions receives a corrective explanation after selection. For the third question, compare its displayed numbers with the saved trace rather than memorizing the default. For the transfer question, keep the parameters at reset so the stated constant-vector calculation applies.
+
+## Recap and bridge
+
+- Tokenization determines the actual observed input/target pairs; the first piece is given and final EOS is counted.
+- The causal block computes features through every normalization, rotation, attention product, residual and FFN stage before a target is scored.
+- Stable class softmax gives actual target NLL; the mean divides by T and perplexity exponentiates that mean.
+- Readout gradients hold Y fixed. No parameters are updated, and compression is not neural learning.
+
+The next chapter, IV-44, distinguishes processing an observed prompt from computing one subsequent decode step. Its numerical input is an existing token-ID prefix; this chapter's separate forward kernel makes that distinction possible without re-tokenizing generated IDs.

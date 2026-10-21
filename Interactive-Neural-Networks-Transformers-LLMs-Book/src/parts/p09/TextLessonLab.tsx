@@ -11,10 +11,11 @@ interface Props {
   exercises: (result: DefinedTextResult) => Exercise[];
   projection: (result: DefinedTextResult, selectedStep: StepRecord | undefined) => ComponentChildren;
   textControls?: { key: string; label: string }[]; byteBound?: number;
+  intro?: ComponentChildren; textHelp?: string;
   children?: ComponentChildren;
 }
 const draftsFrom = (state: TextState): Record<string, string> => Object.fromEntries(Object.entries(state).map(([key, value]) => [key, String(value)]));
-export default function TextLessonLab({ id, title, initial, controls, derive, exercises, projection, textControls = [{ key: 'text', label: 'Input text' }], byteBound = 32, children }: Props) {
+export default function TextLessonLab({ id, title, initial, controls, derive, exercises, projection, textControls = [{ key: 'text', label: 'Input text' }], byteBound = 32, intro, textHelp, children }: Props) {
   const [state, setState] = useState(() => snapshot(initial));
   const [drafts, setDrafts] = useState(() => draftsFrom(initial));
   const [invalid, setInvalid] = useState('');
@@ -33,10 +34,11 @@ export default function TextLessonLab({ id, title, initial, controls, derive, ex
     const values: TextState = Object.fromEntries(textControls.map(control => [control.key, next[control.key]]));
     for (const control of controls) {
       const numericText = next[control.key]?.trim();
-      if (!numericText || !/^(?:0|[1-9]\d*)$/.test(numericText)) { setInvalid(`${control.label}: choose an integer from ${control.min} to ${control.max}.`); return; }
+      const reason = control.choices ? `${control.label}: choose an integer from ${control.min} to ${control.max}.` : `${control.label}: enter a finite number from ${control.min} to ${control.max}.`;
+      if (!numericText || (control.choices && !/^(?:0|[1-9]\d*)$/.test(numericText))) { setInvalid(reason); return; }
       const value = Number(numericText);
-      if (!Number.isFinite(value) || !Number.isInteger(value) || value < control.min || value > control.max || (control.choices && !control.choices.some(choice => choice.value === value))) {
-        setInvalid(`${control.label}: choose an integer from ${control.min} to ${control.max}.`); return;
+      if (!Number.isFinite(value) || value < control.min || value > control.max || (control.choices && (!Number.isInteger(value) || !control.choices.some(choice => choice.value === value)))) {
+        setInvalid(reason); return;
       }
       values[control.key] = value;
     }
@@ -47,22 +49,29 @@ export default function TextLessonLab({ id, title, initial, controls, derive, ex
     setCursor(index); setAnswers({});
   }
   function reset() { setState(snapshot(initial)); setDrafts(draftsFrom(initial)); setInvalid(''); setCursor(0); setAnswers({}); }
+  const hasNumericInputs = controls.some(control => !control.choices);
+  const ungroupedControls = controls.filter(control => !control.group);
+  const controlGroups = [...new Set(controls.flatMap(control => control.group ? [control.group] : []))];
+  function renderControl(control: NumericControl) {
+    return <label key={control.key} for={`${id}-${control.key}`}>{control.label}
+      {control.choices ? <select id={`${id}-${control.key}`} name={control.key} value={drafts[control.key]} onChange={event => edit(control.key, event.currentTarget.value)} aria-invalid={!!error} aria-describedby={error ? `${id}-error` : undefined}>
+        {control.choices.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
+      </select> : <input id={`${id}-${control.key}`} name={control.key} type="number" min={control.min} max={control.max} step={control.step ?? 'any'} value={drafts[control.key]} onInput={event => edit(control.key, event.currentTarget.value)} aria-invalid={!!error} aria-describedby={error ? `${id}-error` : undefined} />}
+    </label>;
+  }
   return <section class="lesson-lab text-lesson-lab" aria-labelledby={`${id}-lab-title`} data-lesson={id}>
     <style>{`.text-lesson-lab{min-width:0}.text-lesson-lab .text-input{display:grid;gap:.4rem;margin:1rem 0;font-weight:650}.text-lesson-lab textarea{width:100%;min-height:6rem;resize:vertical;white-space:pre-wrap;border:1px solid var(--line);border-radius:.35rem;background:var(--surface);padding:.65rem;font:1rem/1.6 ui-monospace,monospace}.text-lesson-lab .saved-text{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;max-width:100%}.text-lesson-lab .token-operations{margin-block:1rem}.text-lesson-lab .token-operations article{border-top:1px solid var(--line);padding-block:.75rem}.text-lesson-lab .text-metadata dd{margin-left:0;overflow-wrap:anywhere}.text-lesson-lab .trace-picker{flex:1;min-width:0}.text-lesson-lab .trace-picker label{display:block}.text-lesson-lab .trace-picker select{max-width:100%}.text-lesson-lab .answer-option{overflow-wrap:anywhere}`}</style>
     <header class="lab-heading"><div><span class="eyebrow">Compute it yourself</span><h2 id={`${id}-lab-title`}>{title}</h2></div><button type="button" onClick={reset}>Reset example</button></header>
-    <p>Type text to recompute the complete encoding and its actual reverse decoding. Spaces, combining marks, control characters and a leading BOM are data. Nothing is trimmed or normalized. This tiny lab accepts at most {byteBound} UTF-8 bytes per text field and reports longer input explicitly.</p>
+    {intro ?? <p>Type text to recompute the complete encoding and its actual reverse decoding. Spaces, combining marks, control characters and a leading BOM are data. Nothing is trimmed or normalized. This tiny lab accepts at most {byteBound} UTF-8 bytes per text field and reports longer input explicitly.</p>}
     {defined && <div class="numeric-summary" aria-label="Complete results from starting inputs">{Object.entries(defined.outputs).slice(0, 4).map(([key, value]) => <div key={key}><span>{key}</span><output data-output={key}>{String(value)}</output></div>)}</div>}
     {textControls.map(control => <div key={control.key}>
       <label class="text-input" for={`${id}-${control.key}`}>{control.label} (exact Unicode; at most {byteBound} UTF-8 bytes)
         <textarea id={`${id}-${control.key}`} name={control.key} rows={3} value={drafts[control.key]} onInput={event => edit(control.key, event.currentTarget.value)} spellcheck={false} autoCapitalize="off" autoComplete="off" aria-invalid={!!error} aria-describedby={`${id}-${control.key}-help${error ? ` ${id}-error` : ''}`} />
       </label>
-      <p id={`${id}-${control.key}-help`}>Empty text is valid. Your text is preserved; longer input is reported instead of cut off. UTF-16 storage units, Unicode scalars and UTF-8 bytes count different things. The escaped input below reveals spaces and line breaks; byte tables retain every byte.</p>
+      <p id={`${id}-${control.key}-help`}>{textHelp ?? 'Empty text is valid. Your text is preserved; longer input is reported instead of cut off. UTF-16 storage units, Unicode scalars and UTF-8 bytes count different things. The escaped input below reveals spaces and line breaks; byte tables retain every byte.'}</p>
     </div>)}
-    <div class="lab-controls">{controls.map(control => <label key={control.key} for={`${id}-${control.key}`}>{control.label}
-      <select id={`${id}-${control.key}`} name={control.key} value={drafts[control.key]} onChange={event => edit(control.key, event.currentTarget.value)} aria-invalid={!!error} aria-describedby={error ? `${id}-error` : undefined}>
-        {control.choices?.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
-      </select>
-    </label>)}</div>
+    {ungroupedControls.length > 0 && <div class="lab-controls">{ungroupedControls.map(renderControl)}</div>}
+    {controlGroups.map(group => <details class="control-group" data-control-group={group} key={group}><summary>{group}</summary><div class="lab-controls">{controls.filter(control => control.group === group).map(renderControl)}</div></details>)}
     {error && <p id={`${id}-error`} role="alert">{error}</p>}
     {defined && <>
       <details class="trace-start"><summary>Exact starting inputs for this saved calculation</summary><dl class="text-metadata">{Object.entries(state).map(([key, value]) => <div key={key}><dt>{key}</dt><dd class="saved-text">{typeof value === 'string' ? JSON.stringify(value) : String(value)}</dd></div>)}</dl></details>
@@ -73,12 +82,12 @@ export default function TextLessonLab({ id, title, initial, controls, derive, ex
         <div class="operation-flow"><div><h4>Saved inputs</h4><dl>{Object.entries(frame.inputs).map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{String(value)}</dd></div>)}</dl></div><span aria-hidden="true">→</span><div><h4>Saved outputs</h4><dl>{Object.entries(frame.outputs).map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{String(value)}</dd></div>)}</dl></div></div>
       </div>}
       {projection(defined, frame)}
-      <details class="tensor-inspector"><summary>Inspect all exact integers, text metadata and tensor storage</summary>
+      <details class="tensor-inspector"><summary>{hasNumericInputs ? 'Inspect all numeric values, text metadata and tensor storage' : 'Inspect all exact integers, text metadata and tensor storage'}</summary>
         <h3>Every scalar output, including flattened operation outputs</h3><dl class="text-metadata">{Object.entries(defined.outputs).map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{String(value)}</dd></div>)}</dl>
         <h3>Exact text evidence from the same record</h3><dl class="text-metadata">{Object.entries(defined.texts).map(([key, value]) => <div key={key}><dt>{key}</dt><dd class="saved-text">{JSON.stringify(value)}</dd></div>)}</dl>
-        <p>These values are exact int32 integers, with no display rounding. Each one-dimensional tensor names what its axis counts. Empty arrays have no tensor; the empty stream is shown above instead of a made-up padding token.</p>
+        <p>{hasNumericInputs ? 'These are the stored values, shown without display rounding. Each tensor names its axes, dtype and display precision. Empty arrays are omitted rather than padded.' : 'These values are exact int32 integers, with no display rounding. Each one-dimensional tensor names what its axis counts. Empty arrays have no tensor; the empty stream is shown above instead of a made-up padding token.'}</p>
         {defined.tensors.length === 0 && <p>No nonempty tensors exist for this input.</p>}
-        {defined.tensors.map(record => <div key={record.id} class="tensor"><h3>{record.id}</h3><p>{record.axes.map((axis, i) => `${axis}=${record.shape[i]}`).join(' × ')} · {record.dtype} · precision {record.precision} · {record.provenance}</p><div class="table-scroll" tabIndex={0} role="region" aria-label={`${record.id} exact values`}><table><thead><tr><th scope="col">Zero-based storage index</th><th scope="col">Exact integer</th></tr></thead><tbody>{record.values.map((value, i) => <tr key={i}><th scope="row">{i}</th><td>{String(value)}</td></tr>)}</tbody></table></div></div>)}
+        {defined.tensors.map(record => <div key={record.id} class="tensor"><h3>{record.id}</h3><p>{record.axes.map((axis, i) => `${axis}=${record.shape[i]}`).join(' × ')} · {record.dtype} · precision {record.precision} · {record.provenance}</p><div class="table-scroll" tabIndex={0} role="region" aria-label={`${record.id} exact values`}><table><thead><tr><th scope="col">Zero-based storage index</th><th scope="col">{hasNumericInputs ? 'Stored value' : 'Exact integer'}</th></tr></thead><tbody>{record.values.map((value, i) => <tr key={i}><th scope="row">{i}</th><td>{String(value)}</td></tr>)}</tbody></table></div></div>)}
       </details>
       <section class="exercises" aria-label="Five graded exercises"><h2>Check your understanding</h2><p>Use this trace’s starting inputs. Each option pairs a value or conclusion with its mechanism. Editing any input or selecting a trace step clears the graded answers.</p>{questions.map((question, i) => <fieldset key={question.id} data-question={question.id}><legend>{i + 1}. {question.prompt}</legend>{question.options.map((option, index) => <label class="answer-option" key={index}><input type="radio" name={`${id}-${question.id}`} checked={answers[question.id] === index} onChange={() => setAnswers({ ...answers, [question.id]: index })} />{option}</label>)}{answers[question.id] !== undefined && <p role="status"><strong>{answers[question.id] === question.answer ? 'Correct. ' : 'Try again. '}</strong>{question.explanation}</p>}</fieldset>)}</section>
     </>}
