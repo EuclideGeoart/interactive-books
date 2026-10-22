@@ -1,0 +1,66 @@
+# IV57 owner integration — IN PROGRESS, not a source gate
+
+Baseline actual56 source checkpoint79c840400f137b3e71c62d8a9da445859b88eea0. Accepted source56/66,280exercises,13wholeParts. Human runtimehold remains in force; all projectexecution/imports/tests/numerics/build/browser/profile0. No58applicationbefore57checkpoint; wholeXIVbeforeXV.
+
+Owner fullread signedp14c/C_OWNER_DERIVATION/independentclosedSocratesFIRST. Attribution corrected from human to lead for concrete six-input representation choices; human authorizes fullbook/resourcehold/fourworkers. Normative localarchitecture resolves independentC1–C8, exactexpzeroSPECIAL1, cap4orderedwordsteps, explicitRN120outwardenclosures/knowninconclusiveFAIL, formal5/effectivepolicy2, completeactualcapture, boundedmutation/provenancelimits and strictlyconditionalpaireddefaultV3. No human validationclearance inferred.
+
+## Actual source reads and manual recount before final author inventory
+
+Owner FULLread saved completepreference.ts through tenfieldreturn and iv57.ts through knownfaultcatch, canonicalFIRST preference_reference.py221lines and iv57.py378lines, independentFIRST preference_authority.py328lines, beginnerFIRSTMDX243lines. B/C FIRSThandoffs COMPLETE+CLOSED before any ownershiptransfer; no finalpubliccompletionassumed. A/D/E continue disjoint boundedwork. All numericalmathematics in A helper agrees adopted operationorder: raw4actualexps, pair sums/residuals, chosen/rejected copies and literalorderedsubtractions, stableexp/directp/directq/log1p/loss, separate3gradientproducts, mapping and explicitfrozen+0. Factorybothinput/outputactualnumericguards and unknownerrorpropagation reviewed.
+
+Independent owner manual source recount of current A helper/root BEFORE fullauthorinventory:16helperframes+setup+finish=18rootframes. Eleven tensors contain64scalarcells:6+4+4+4+4+10+5+5+5+5+12. Helperstepoutputkeys41; setup12,finish30(4summaries+26workfields);4firstsummarycopies yield87rootoutputs. Texts32. These are manuallyderived sourcecounts, NOT observedruntimevalues. Finaladoption awaits completedactualorderedauthorinventory and stableownerreconciliation.
+
+Owner firstdraftstructuraltest fieldorder error corrected to existing tensorfactory id,shape,axes,dtype,values,provenance,precision. No modelchange. D FIRST direct `from oracle.p13...` import flagged as file-relativeclosure/hostilecwd defect; D asked to replace with exactlyone __file__-relativegenericmoduleload. Imported generic fraction/negative/RN names confirmed byreadonlysource. D literalselectedsubtractions preserved instead of s*(a-b), avoiding label1signedzero re-expression. This is source review, no imports were executed.
+
+## Parent authored source so far
+
+Rawreplacement/own-data/accessor/prototype/type/allfinitebeforepolicy/bounds/inactivebeta0/unknownreflection tests; helperdefaultformal/effective/signedzero/beta0betasensitivity/labelreversal/extrememargin/commonshift/sixACTUALnativecall-spy/observerguard/copy/cap tests; fullactualroot/alias/tensormetadata/finiteboundedshape tests; actualTS+canonicalfullcapture BEFORE eachproducerindependentadmission and exactmetadata comparisons, faultroots and selectedschemaprose/copy/ordermutations. All testsUNRUN. No blanketnativewordparity or universalmutationkillclaim.
+
+Pending: A fullinventoryowneradoption, freshUI/fiveactualexercises, finalcanonical2file/full3fileauthority/helper/root/V3 bindings, actualparentpacketbuilder, fixtures, strictCLI/fileclosure/checkgraph/erroridentity/suppliedactualmutationtests, meaningfulbrowserSOURCE, fullPythonpanels/lessonbinding, independentfinalreviews, registry/ledger/sourcegate/commit. No57chapter/exercisecountincrement yet. IV08/25 SOURCE-PROTECTED, NOT RUNTIME-FROZEN; BooksI–III untouched, no push/mainmerge/publication/deploy.
+
+
+## COMPLETE actual numerical inventory owner-adopted
+
+AFTER PascalA COMPLETE+CLOSED owner FULLread both actualsources and ALL388lines C_AUTHOR_NOTES in twochunks. Manual independentpriorrecount agrees18frames/11tensors64cells/87outputs(4+83aliases)/32texts. State6/helper10/native4/step6/tensor7/root5/fault3 exactorders/guardprecedence andliteralreasons/WORDVALUE mixedRawpreferredindex4/allfloatcopyzeros/native6frames/prefixnames/work26 definitions adopted. Sharedtensororder correctionalreadyparenttestonly. No model/math/schemachange requested. This is authorization for finalcanonical/independent/UI/teachingbindings, NOT runtimefreeze or chaptergate. Actualcode+note control serializedlabels/equations/explanations/provenance/texts; otherlanes retain independentlyderivedmath. Fixed mainpair and endpointv3Plus/v3Minus, parentpacket10 unchanged.
+
+Fresh B2 owns ONLY priorBthreecanonicalpaths, predecessorPeirceCLOSED; freshA2 owns ONLY IV57Lab.tsx+C_UI_NOTES, predecessorPascalCLOSED. D FIRST advisedfinishboundedactualreference/CLI/check/fixtures andSTOP beforecompaction; newD2bindingonlyafterDclosed. ExistingE independentimplementationreview continues. Cap4 includescompleted-open, no nestedworkers. Allsource56/280/13/runtime0 unchanged.
+
+
+E Hooke independent mathematical FIRST/recount COMPLETE+CLOSED, no scalargraph defect. REQUIRED E1 CLOSED by owneractualfactoryread/patch: original Object.entries validation followed by snapshot(original) reread changing accessors. Now capture/validate each side once into plain numeric records, snapshot ONLY those captures. Both-side changingaccessor(-0first/NaNsecond) regression source saved, assertingone read/storedvalidatedWORD. Duplicate/operand/cap precedence unchanged; no schema/count/native/math/prose change. C_AUTHOR_NOTES guard description updated after authorclosed; sourceadoptionremainsvalid. Fresh finalreview must verifythisfix and its callers. AlltestsUNRUN.
+
+
+Ownerinitialprefixdiagnosis WITHDRAWN: non-multilineJavaScriptdollaranchor alreadyrequiresactualend-of-input; therewasnoconfirmednewlinebypass. New57guardisanequivalentexplicitASCIIgrammarclarification. Readallnewhelpercallers; nowinitialASCIIlettercheck+rejectanynonASCIIletter/digit/underscore, sameexacterrorreasonandraw-firstprecedence. ParentLF/CR/CRLF/U2028/U2029 regressionsSOURCE authored. No currentmain/endpointprefix/math/schema/count/prosechange. Existingreadonly55/56mechanismdependencies untouched; laterboundedLorentzsourceauditfoundnoconfirmedoldprefixorroutebug, onlytwooptionaltest-sourcecoveragegaps. No runtimepassesinferred.
+
+
+## Actual canonical and UI source adopted for final integration
+
+B2Arendt andA2Mill COMPLETE+CLOSED beforefreshownershiptransfer. Owner FULLread stablecanonicalpreference_reference.py382lines,iv57.py722lines andC_PYTHON_NOTES390lines; preservesindependentFIRST scalargraph/native6/privateoperandtrace, publicserializationcopiesactualsavedvalueswithoutmathreplay. Publichelper10/trace16/root18/tensors11/outputs87/texts32/ownfloatzeros/guardreasons/WORDVALUE/literalmetadata matchadoptedmodelbysourceinspection. Canonicalprojectclosure2 withsinglefile-relativehelpermodule; NumPystorageexternal. Explicitaggregate+EIGHTdeclaredterminalsALLiniv57.py, normalquerieszero checks. CallbackdeliverydocumentedlyAFTERcompletescalarFIRSTcapture; interfacepromisestrustedobservedrecords/erroridentity, not callbacktiming/backendauthentication. Unknownsemanticexceptionsoutsideparsercatch/explicitchecksoutsidethosecatches reviewed. No opencanonicaldefectidentifiedbyowner; freshF independentreviewpending.
+
+Owner FULLread actual157lineIV57Lab and231lineC_UI_NOTES; saved-recordprojection/no numericrecompute, sixrawcontrols(5numeric+labeldropdown), allnative6/fiveformal-mask-effective/allwork32counterrows/complete18framefallback/exactFIVEquestions [1,0,1,d,0], dbyactualsaveddelta sign+beta2decrease. Default[1,0,1,2,0]. CurrentquestionexplicitlysmoothfunctionwithSAVEDdelta andrealvsroundedmovement, rawdomainbetaupperboundary, no tracecursor/localstate. Fixedcasesfullynamed, correctivedistractorsmathematicallyagree. No UIchange requested. FreshC2Aquinas ownsMDX/teachingnotes afteroldCclosed, actualPythonpanels andlabbinding.
+
+Parent authored12root five-exercise sign/beta/signedzero/subnormal cases pluscontrols; FOURTEEN literalbrowser scenarios. Newbrowsercapture reconstructsTHISbrowser completeactualroot fromroundtripDOMtext(full18stepfallback+alloutputs/texts/tensormetadata/values), thenindependent--verifybeforeviewconsistency assertions. ItdoesNOTimposeNode/browsernativewordparity; futureDOM/negativezerotransport/capture/parsing/sourceclosure/ChromePythonadmissionremaindeferred. Scopeoperationselectorstothecompletefallback avoidduplicatehiddenarticles. No actual browser/DOM/oracleoperationhasexecuted.
+
+Activefourdisjointboundedroles: LovelaceD2fullauthority4paths, AquinasC2teaching2paths, HeisenbergHcanonicalclosure/actualcanonical-endpointacceptancesource2NEWpaths, DiracFfinalnumerical/publicreview1note. Parfit58paper133linesCOMPLETE+CLOSED, awaitingownerreview/later57checkpoint/signature; NO58application. Source56/280/13/runtime0 unchanged, no57gateyet.
+
+
+FDirac COMPLETE+CLOSED fullfinalTS/canonical2/independent3/fixture/actualpacket/metadata/typednativeledger/strictpairedV3 review: NO blockingnumerical/public/helper/native/packetbindingdefect. E1/prefixfixesindependentlyrereadCLOSED. P3note CLOSED ownertextonly: disabledassertionrefusal appliesexplicitselfcheckdispatch+mutationhooks, notordinaryquerymain; queriesalreadydeliberaterequire/Faultchecks. No newqueryrestriction/code/math/schemachange. ParentfullD2source+fixture reads/reconciliationagree independentlyderivedRN120enclosure/directselectedchain/native6/fullpublic/strictcentral-firstendpoints-beforezero. No source57gateuntilGteaching/browserreview andIindependentacceptancesourcecomplete.
+
+
+GinterimrequiredG1/G2/G3 correctedbyownerinbrowserSOURCE: scopeprerequisitelinkstovisiblelesson-prose (headerdisclosurehiddenfirstlinkavoided); deriveactualBookIVbasefromcurrentchapterURLandusechapterHref(slug,base), externalHref(configuredBookIIbase,storedslug)properarity; keyboardopeneachactualPythonSourcedisclosureandcomparecode.textContent EXACTLYtofullcurrentcanonicalfileinproperdependencyorder. Filenames/headingsalonecannotpassmissing/truncated/wrong/duplicatepanels. No product/math/APIchange,allbrowserchecksUNRUN; Gdirectrereviewrequested.
+
+
+G4requiredappearancecoverage correction authored: actualthemebuttonkeyboardtoggleTWOstates, data-theme/color-scheme/htmlpaperbackground/labsurfacebackground anddistinctthemes assertions fromrealShell/CSS; lower-specificitytest-onlymotionprobestyle establishesnonzero2stransition/animationname/smoothscroll underno-preference, thenactualreducedmedia mustreset0s/none/auto. Probeattribute/stylecleanedup. Narrowlayout/focus/tablechecksretained. No runtime/browser/CSScomputationexecuted; Gdirectsourceclosurepending.
+
+
+## Withdrawn regex diagnosis / current bounded audit
+
+Owner FULLread closedLorentzBOOK_IV_GUARD_ROUTE_FINDINGS and independentlycheckednormative [ECMAScript CompileAssertion](https://tc39.es/ecma262/multipage/text-processing.html#sec-compileassertion) dollar-assertionrule6–7 asTEXT. AbsentMultiline, onlyactualend-of-inputqualifies. Earlierownernon-multiline-dollar-newlinebypassdiagnosis isWITHDRAWN, notanactualsourcebug. Existingnew57explicitASCIIguard/terminatorregressionsarestillequivalentcorrectcode/coverage, notclaimedrepair. Fprefixcurrent-codecorrectnessstands; historicalcauseclassificationcorrectedhere. No olderkernelrewrite/publicationblockerjustified. Audit0confirmeddefects/twolowprioritycoveragegaps(olderhelperinvalid-prefixmatrixandliteralexternal-subpathanchor), optionalwhole-XIVtest-sourcefollowup. No app/protectedreference/BooksI–IIIchange. Webnormativetextretrievalisnotbrowser/projectexecution; allheavyvalidationstill0.
+
+
+## IV57 FINAL OWNER SOURCE GATE COMPLETE
+
+All13chapterworkers(A/B/C/D/E/A2/B2/C2/D2/H/F/G/I) pluspriorSocratespaperCLOSED; sidecarLorentzCLOSED; Parfit58paperCLOSED. FreshFcompleteindependentmath/publicreview no blockingdefect; Gdirectfollowups ALLG1–G4SOURCE-CLOSED; Hcanonicalacceptancesource+Iindependentacceptancesource complete, actualhelper/public/packet/fixtures/testcallers/strictCLI/moduleidentities reviewedbyowner. Iprogram10aggregatewatchedcalls/publichooks2/actualTSbothcoordinates+canonicalfullrecordbaselines, Hactualcanonicalownbothendpoints capture. Parentfull399linechapter/twofullPythonpanels/currentfiveexercisebranches/sourceUI adopted. No required57sourcefindingopen. Registration/srcp14manifest+oraclemanifest NOWsourceonly.
+
+AcceptedSOURCE57/66,285correctiveexercises,13/15wholeParts. PartXIVstillIN_PROGRESSuntil58. Heavycampaigns0; no tests/imports/AST/numerics/typechecks/builds/browser/profile/a11y/offline/production/visualvalidationexecuted. Sourcegate label SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED; IV08/25SOURCE-PROTECTED, NOTRUNTIME-FROZEN. Nativecap4/admittedwords/pairedzero/runtimeguard/transport assertions are unrunacceptancepremises, notsuccessfulobservations.
+
+LightGitpreflightbeforegate: canonicalmainclean1e2f2ba, exactlyoneBookIVfeatureWTlocked at79c8404; protectedBooksI–III diffemptyfromWTroot. Unstagedwhitespacechecknodianostics. Local57sourcecommitNEXTwithhooksdisabled; no58appbeforeactualcommitandsignature. WholeXIVcommitbeforeXV. No push/mainmerge/PR/release/deploy/license. Unsigned58papers/proposalarepreparationONLY.

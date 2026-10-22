@@ -2,13 +2,13 @@
 
 **UNSIGNED — MATHEMATICAL PREPARATION ONLY — NO APPLICATION IMPLEMENTATION CLEARANCE.**
 
-2026-10-22. Exclusive write ownership: `documentation/parts/p14/C_FIRST_PREPARATION.md`. Absolute Book root: `/media/mario-geometry/WD_SN7100_NVMe/coding-projects/interactive-books-worktrees/book-iv-development/Interactive-Neural-Networks-Transformers-LLMs-Book`; sole designated locked worktree/branch: `book-iv-development`, `feature/book-iv-implementation` (designation supplied by the human; no Git inspection performed here). The active source gate remains IV-56 owner review, with accepted context **55/66 chapters, 275 exercises, 13/15 whole Parts**. This paper changes no count. No IV-57 application source is authorized before the IV-56 checkpoint and owner signature.
+2026-10-22. Exclusive write ownership: `documentation/parts/p14/C_FIRST_PREPARATION.md`. Absolute Book root: `/media/mario-geometry/WD_SN7100_NVMe/coding-projects/interactive-books-worktrees/book-iv-development/Interactive-Neural-Networks-Transformers-LLMs-Book`; sole designated locked worktree/branch: `book-iv-development`, `feature/book-iv-implementation` (designation supplied by the lead; no Git inspection performed here). The active source gate remains IV-56 owner review, with accepted context **55/66 chapters, 275 exercises, 13/15 whole Parts**. This paper changes no count. No IV-57 application source is authorized before the IV-56 checkpoint and owner signature.
 
 ## Independence and governing text
 
-This initial body was derived manually from the human's mathematical definition BEFORE opening `C_SPEC_PROPOSAL.md` or any future IV-57 producer. FIRST means an actual independent text save, not an unsaved outline followed by reading the proposed solution. A later, separately marked reconciliation may follow; it must preserve the provenance of this first derivation.
+This initial body was derived manually from the lead's mathematical definition BEFORE opening `C_SPEC_PROPOSAL.md` or any future IV-57 producer. FIRST means an actual independent text save, not an unsaved outline followed by reading the proposed solution. A later, separately marked reconciliation may follow; it must preserve the provenance of this first derivation.
 
-Read: applicable Book-root `AGENTS.md` (no deeper AGENTS found), `documentation/SOL_ULTRA_MASTER_EXECUTION_ASSIGNMENT.md`, exact IV-57 row in `documentation/dossier/CURRICULUM_PLAN.json` and its review table, and VII.1 mapping in `documentation/dossier/PREREQUISITES_VERIFIED.json`. The human's narrower current instruction takes precedence over the directive's historical implementation/delegation/Git permissions.
+Read: applicable Book-root `AGENTS.md` (no deeper AGENTS found), `documentation/SOL_ULTRA_MASTER_EXECUTION_ASSIGNMENT.md`, exact IV-57 row in `documentation/dossier/CURRICULUM_PLAN.json` and its review table, and VII.1 mapping in `documentation/dossier/PREREQUISITES_VERIFIED.json`. The human's resource hold and the lead's narrower paper-only assignment take precedence over the directive's historical execution/delegation/Git workflow.
 
 Exact curriculum identity:
 
@@ -236,7 +236,7 @@ Only proposed new adjacent sources:
 - Canonical: `code/python/p14/preference_reference.py` and `code/python/p14/iv57.py` (two new files).
 - Independent: `oracle/p14/preference_authority.py` and `oracle/p14/iv57_decimal.py` (two new files), with read-only `oracle/p13/generalization_authority.py` counted as the third closure member **for generic primitive RN only**. No IV-54 task checks or chapter logic may be imported/executed/copied into the new chapter authority.
 
-The proposed independent closure is thus three members but only two new files. No new framework. These paths reflect the human's closure proposal; no future source has been read or written, no import discovery has occurred, and actual import reachability has not been established. A generic module's actual top-level behavior and callable boundary must be reviewed by the future authorized owner before reuse; its proposed status as “primitive only” is not proof about uninspected code. Do not broaden this preparation lane to shared/kernel edits or generic primitive changes.
+The proposed independent closure is thus three members but only two new files. No new framework. These paths reflect the lead's closure proposal; no future source has been read or written, no import discovery has occurred, and actual import reachability has not been established. A generic module's actual top-level behavior and callable boundary must be reviewed by the future authorized owner before reuse; its proposed status as “primitive only” is not proof about uninspected code. Do not broaden this preparation lane to shared/kernel edits or generic primitive changes.
 
 No schema/API/trace/tensor/alias/exception-name freeze is made by this paper. Before application implementation, the owner must complete IV-56 review/checkpoint and sign the IV-57 mathematical decision locally. Once an actual helper exists under that later authorization, inventory the complete actual graph, ordered trace, tensors and aliases FIRST; only then bind prose, UI, canonical, authority and acceptance sources to that adopted inventory. This is not permission to begin creating the helper now.
 
@@ -323,3 +323,5 @@ Formal derivatives throughout mean the derivatives of the stated smooth real obj
 Accepted context remains **55/66 chapters, 275 exercises, 13/15 whole Parts** while IV-56 owner review is active. No architecture signature, freeze, runtime clearance or acceptance-count change is conveyed. Human FluxGeo hold remains in force. No polling, messaging, implementation or further write work is requested or started by this handoff.
 
 **NO-WRITE HANDOFF STOP.**
+
+Owner attribution correction after source checkpoint79c8404: the mathematical definition/closure proposal and paper-only task came from the lead; the human supplied full-book authorization, the resource hold and worker cap. The FIRST derivation and its before-owner-proposal provenance are unchanged. No runtime clearance is conveyed.

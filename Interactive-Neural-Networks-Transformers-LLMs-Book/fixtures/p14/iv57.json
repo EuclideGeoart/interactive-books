@@ -1,0 +1,91 @@
+{
+  "chapter": "IV-57",
+  "status": "SOURCE-ONLY — ALL CHECKS UNRUN",
+  "provenance": "Independent hand derivation saved before any IV57 producer/canonical read. Rational and signed-word anchors only; no captured or guessed nonzero native output words.",
+  "binding": "Complete owner-adopted A public and actual endpoint inventory; supplied-actual mutation hooks only, no captured baseline or runtime verdict",
+  "publicInventory": {"rootFields": ["status", "outputs", "steps", "tensors", "texts"], "faultFields": ["status", "code", "reason"], "helperFields": ["state", "loss", "margin", "probability", "complement", "formalGradient", "effectiveGradient", "mask", "elementary", "tensors"], "stepFields": ["id", "label", "equation", "explanation", "inputs", "outputs"], "tensorFields": ["id", "shape", "axes", "dtype", "values", "provenance", "precision"], "frames": 18, "helperFrames": 16, "tensors": 11, "tensorCells": 64, "outputs": 87, "aliases": 83, "texts": 32},
+  "actualPacket": {"fields": ["coordinate", "h", "state", "elementary", "plus", "minus", "difference", "denominator", "central", "gradient"], "endpointFields": ["state", "evaluation", "steps"], "prefixes": ["pair", "v3Plus", "v3Minus"], "nativeRecordsPerEvaluation": 6, "centralBeforeNullPacket": "record.steps[0].label: literal differs.", "validCentralNullPacket": "V3 ordered packet fields differ."},
+  "mutationPolicy": {"baseline": "SUPPLIED actual state/record/packet verified FIRST", "coherentAdmittedNativeAlternativeMayPass": true, "universalMutationKill": false, "physicalBackendAuthentication": false},
+  "elementaryContract": {
+    "order": ["exp(policyA)", "exp(policyB)", "exp(referenceA)", "exp(referenceB)", "exp(-abs(margin))", "log1p(actualStableExp)"],
+    "wordStepCap": 4,
+    "decimalPrecision": 120,
+    "expZeroOutputWord": "3ff0000000000000",
+    "inconclusiveCode": "INCONCLUSIVE_REFERENCE",
+    "crossLanguageWordParity": false
+  },
+  "handCases": [
+    {
+      "id": "default-label-A",
+      "state": {"policyA": -2, "policyB": -2, "referenceA": -2, "referenceB": -2, "preferred": 0, "beta": 1},
+      "exactScalars": {"dPolicy": "0", "dReference": "0", "delta": "0", "margin": "0", "stableExp": "1", "denominator": "2", "probability": "1/2", "complement": "1/2"},
+      "wordScalars": {"delta": "0000000000000000", "expArgument": "8000000000000000", "positivePart": "0000000000000000", "betaFormal": "8000000000000000"},
+      "wordVectors": {"formalGradient": ["bfe0000000000000", "3fe0000000000000", "3fe0000000000000", "bfe0000000000000", "8000000000000000"], "effectiveGradient": ["bfe0000000000000", "3fe0000000000000", "0000000000000000", "0000000000000000", "0000000000000000"]},
+      "symbolic": {"loss": "ln(2)", "rawProbabilityEach": "exp(-2)", "pairSumEach": "2*exp(-2)", "remainingEach": "1-2*exp(-2)"}
+    },
+    {
+      "id": "default-label-B",
+      "state": {"policyA": -2, "policyB": -2, "referenceA": -2, "referenceB": -2, "preferred": 1, "beta": 1},
+      "exactScalars": {"dPolicy": "0", "dReference": "0", "delta": "0", "margin": "0", "probability": "1/2", "complement": "1/2"},
+      "wordScalars": {"dPolicy": "0000000000000000", "dReference": "0000000000000000", "delta": "0000000000000000", "betaFormal": "8000000000000000"},
+      "wordVectors": {"formalGradient": ["3fe0000000000000", "bfe0000000000000", "bfe0000000000000", "3fe0000000000000", "8000000000000000"]},
+      "symbolic": {"loss": "ln(2)"}
+    },
+    {
+      "id": "favorable-A",
+      "state": {"policyA": -1, "policyB": -2, "referenceA": -2, "referenceB": -2, "preferred": 0, "beta": 1},
+      "exactScalars": {"dPolicy": "1", "dReference": "0", "delta": "1", "margin": "1", "expArgument": "-1"},
+      "symbolic": {"t": "exp(-1)", "q": "1/(1+exp(1))", "loss": "ln(1+exp(-1))", "formal": ["-q", "q", "q", "-q", "-q"]}
+    },
+    {
+      "id": "label-flip-only",
+      "state": {"policyA": -1, "policyB": -2, "referenceA": -2, "referenceB": -2, "preferred": 1, "beta": 1},
+      "exactScalars": {"dPolicy": "-1", "dReference": "0", "delta": "-1", "margin": "-1", "expArgument": "-1"},
+      "symbolic": {"t": "exp(-1)", "q": "exp(1)/(1+exp(1))", "loss": "1+ln(1+exp(-1))", "formal": ["q", "-q", "-q", "q", "q"]}
+    },
+    {
+      "id": "positive-beta-zero",
+      "state": {"policyA": -1, "policyB": -2, "referenceA": -2, "referenceB": -2, "preferred": 0, "beta": 0.0},
+      "exactScalars": {"delta": "1", "margin": "0", "probability": "1/2", "complement": "1/2", "betaFormal": "-1/2"},
+      "wordScalars": {"margin": "0000000000000000", "negativeBeta": "8000000000000000"},
+      "wordVectors": {"formalGradient": ["8000000000000000", "0000000000000000", "0000000000000000", "8000000000000000", "bfe0000000000000"], "effectiveGradient": ["8000000000000000", "0000000000000000", "0000000000000000", "0000000000000000", "0000000000000000"]},
+      "symbolic": {"loss": "ln(2)", "note": "Zero beta does not erase formal beta sensitivity or skip any elementary occurrence."}
+    },
+    {
+      "id": "negative-beta-zero",
+      "state": {"policyA": -1, "policyB": -2, "referenceA": -2, "referenceB": -2, "preferred": 0, "beta": -0.0},
+      "exactScalars": {"delta": "1", "margin": "0", "complement": "1/2", "betaFormal": "-1/2"},
+      "wordScalars": {"margin": "8000000000000000", "negativeBeta": "0000000000000000", "positivePart": "0000000000000000"},
+      "wordVectors": {"formalGradient": ["0000000000000000", "8000000000000000", "8000000000000000", "0000000000000000", "bfe0000000000000"], "effectiveGradient": ["0000000000000000", "8000000000000000", "0000000000000000", "0000000000000000", "0000000000000000"]},
+      "symbolic": {"loss": "ln(2)"}
+    },
+    {
+      "id": "maximum-favorable-margin",
+      "state": {"policyA": -1, "policyB": -8, "referenceA": -8, "referenceB": -1, "preferred": 0, "beta": 2},
+      "exactScalars": {"dPolicy": "7", "dReference": "-7", "delta": "14", "margin": "28", "expArgument": "-28"},
+      "symbolic": {"t": "exp(-28)", "q": "t/(1+t)", "loss": "ln(1+t)", "formal": ["-2*q", "2*q", "2*q", "-2*q", "-14*q"]}
+    },
+    {
+      "id": "maximum-unfavorable-margin",
+      "state": {"policyA": -1, "policyB": -8, "referenceA": -8, "referenceB": -1, "preferred": 1, "beta": 2},
+      "exactScalars": {"dPolicy": "-7", "dReference": "7", "delta": "-14", "margin": "-28", "expArgument": "-28"},
+      "symbolic": {"t": "exp(-28)", "q": "1/(1+t)", "loss": "28+ln(1+t)", "formal": ["2*q", "-2*q", "-2*q", "2*q", "14*q"]}
+    }
+  ],
+  "invalidRaw": [
+    {"id": "missing-beta", "state": {"policyA": -2, "policyB": -2, "referenceA": -2, "referenceB": -2, "preferred": 0}, "code": "INVALID_INPUT", "field": "state", "stage": "own-fields", "reason": "state must have exactly policyA, policyB, referenceA, referenceB, preferred, beta as own fields."},
+    {"id": "bool-label", "state": {"policyA": -2, "policyB": -2, "referenceA": -2, "referenceB": -2, "preferred": true, "beta": 1}, "code": "NONFINITE", "field": "preferred", "stage": "finite-number", "reason": "preferred must be an actual finite number."},
+    {"id": "finite-before-domain", "state": {"policyA": -9, "policyB": -2, "referenceA": -2, "referenceB": -2, "preferred": 0, "beta": null}, "code": "NONFINITE", "field": "beta", "stage": "finite-number", "reason": "beta must be an actual finite number."},
+    {"id": "fractional-label", "state": {"policyA": -2, "policyB": -2, "referenceA": -2, "referenceB": -2, "preferred": 0.5, "beta": 1}, "code": "INVALID_INPUT", "field": "preferred", "stage": "label-domain", "reason": "preferred must be numeric 0 or 1."},
+    {"id": "positive-logp", "state": {"policyA": 0, "policyB": -2, "referenceA": -2, "referenceB": -2, "preferred": 0, "beta": 1}, "code": "INVALID_INPUT", "field": "policyA", "stage": "log-probability-domain", "reason": "policyA must be between -8 and -1."},
+    {"id": "negative-beta", "state": {"policyA": -2, "policyB": -2, "referenceA": -2, "referenceB": -2, "preferred": 0, "beta": -1}, "code": "INVALID_INPUT", "field": "beta", "stage": "beta-domain", "reason": "beta must be between 0 and 2."}
+  ],
+  "defaultPolicyFD": {
+    "coordinates": [0, 1],
+    "h": "1/1024",
+    "wordAnchors": {"center": "c000000000000000", "h": "3f50000000000000", "minusH": "bf50000000000000", "plusRaw": "bffffc0000000000", "minusRaw": "c000020000000000", "denominator": "3f60000000000000", "coordinate0": "bfe0000000000000", "coordinate1": "3fe0000000000000"},
+    "requiredPremises": ["whole central record bound FIRST", "complete actual plus/minus helper/native/trace/tensor captures before verdict", "each native occurrence independently admitted", "actual stable exp input/output pair words equal", "actual log1p input/output pair words equal", "1/2 < actual common logPart < 7/8 and logPart+h < 1", "exact binade/grid and endpoint/RN arithmetic", "central expzero exact +1, denominator2, q1/2", "actual central formal policy derivative word matches"],
+    "conditionalBudget": {"truncation": 0, "rounding": 0, "residual": 0},
+    "nonpairedExplanatoryBound": "17*2^-44 is NOT a fallback tolerance"
+  }
+}

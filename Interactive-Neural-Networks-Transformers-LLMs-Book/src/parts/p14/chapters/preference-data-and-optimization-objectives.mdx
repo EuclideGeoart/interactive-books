@@ -1,0 +1,399 @@
+---
+chapterId: IV-57
+title: "Preference Data and Optimization Objectives"
+description: "Build a reference-relative preference loss from one authored response pair, derive all five sensitivities, and distinguish a ranking objective from probability mass, training and safety evidence."
+prerequisites: [IV-55, VII.1]
+---
+
+import PrerequisiteLink from "../../../ui/PrerequisiteLink.astro";
+import IV57Lab from "../IV57Lab";
+import PythonSource from "../../../ui/PythonSource.astro";
+import preferenceSource from "../../../../code/python/p14/preference_reference.py?raw";
+import iv57Source from "../../../../code/python/p14/iv57.py?raw";
+
+Suppose two answers to the same prompt are both reasonable, but an example labels one as preferred. How can we express that comparison as a numerical objective? We will calculate a loss that asks whether a policy favors the labeled answer more strongly than a reference does. The label supplies the preference; the calculation does not discover which answer is objectively better.
+
+**Learning objective:** Define scored and ranked pairs and derive a transparent pairwise logistic objective. Review <PrerequisiteLink id="IV-55" /> for what changes during adaptation, and <PrerequisiteLink id="VII.1" /> for natural logarithms and log-probabilities.
+
+Our fixed, author-written prompt is **“Suggest a short break”**. Response **A** is **“Stretch your arms for a moment”**; response **B** is **“Look away from your screen for a moment”**. The default label chooses A. These texts, labels and numerical inputs are teaching examples, not model generations or measured human preferences. Neither response is declared better or safer.
+
+Start with four log-probabilities equal to $-2$, label A, and comparison scale $1$. The policy and reference then have equal chosen-versus-rejected log-probability gaps. Their relative margin is zero, the pairwise preference probability is $1/2$, and the exact real loss is $\ln 2$. The policy's probability of A is instead $\exp(-2)$. Understanding why those two probabilities differ is our first goal.
+
+**Source checkpoint:** The lab below consumes the actual IV57 calculation, and the two Python panels later display its complete canonical reference files. **SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED.** No import, numerical check or rendered interaction has been executed for this checkpoint.
+
+<IV57Lab client:load />
+
+## Read and edit one complete calculation
+
+The four summaries are `preferenceLoss`, `relativeMargin`, `pairwisePreferenceProbability` and `policyChosenGradient`. They always describe the complete current calculation. Selecting an earlier trace frame changes which saved operation you inspect; it does not turn the summaries or fourth exercise into an earlier or partial calculation. The chosen-policy sensitivity is the formal derivative for whichever response the label chooses, rather than always the A coordinate.
+
+There are exactly six controls, in raw input order. **Policy log-probability of A (policyA)**, **Policy log-probability of B (policyB)**, **Reference log-probability of A (referenceA)** and **Reference log-probability of B (referenceB)** are number inputs from -8 through -1. **Authored preference label (preferred)** is a dropdown: `0 — choose A; reject B` or `1 — choose B; reject A`. **Comparison scale β (beta; includes -0)** is a number input from 0 through 2. The five number inputs allow arbitrary steps; there is no training button or local coordinate selector.
+
+Try changing only policy A from -2 to -1. Keep the other three scores at -2, choose A and leave beta at 1. Follow the saved policy gap, reference gap, delta and margin before reading the loss. Then change only the label to choose B and compare the direct probability divisions and the positive loss part. The complete hand calculation below explains both cases without presenting invented native decimal results.
+
+**Reset example** restores all four scores to -2, label 0, beta 1, the first trace frame and unanswered exercises. Draft text is kept separately from admitted numerical state. An empty, nonfinite or out-of-range draft produces an alert and withholds summaries, trace, numerical evidence, inspector and questions until all six inputs are valid. Inputs are not clipped into range and an old successful calculation is not shown as though it belonged to an invalid draft. Valid number text is converted at this UI boundary; the numerical model itself rejects strings and booleans.
+
+Use **Previous step**, **Next step** or **Calculation step** to inspect saved operands and results. Raw edits, reset and valid trace seeks clear graded answers; opening an evidence disclosure preserves them. The trace cursor is bounded to an integer index within the saved frames. All six native calls and all five derivative coordinates are shown together, so there is no separate local index that could select a different calculation. The display explicitly retains negative zero as `-0`.
+
+## Scores, rankings and log-probabilities have different jobs
+
+A **score** is a number used to compare responses. Larger scores may mean stronger preference under a chosen scoring rule. A **ranking** gives an order: A preferred to B, or B preferred to A. For example, scores 5 and 3 rank A first; scores 100 and 0 give the same order but a different numerical gap. This lesson retains only the strict order as its preference label. A tie is outside this two-label example.
+
+A **probability** assigns mass to an outcome. A **log-probability** is its natural logarithm: if the log-probability is $a$, the probability is $\exp(a)$. The natural logarithm, written $\ln$, is the inverse of the exponential $\exp$. These are probabilities of the complete authored responses for the fixed prompt. They are supplied numbers; no token model computes them here. An arbitrary rating gap such as $5-3$ is not automatically a log-probability gap.
+
+The **policy** is the distribution whose relative preference we inspect. The **reference** supplies a comparison distribution. “Chosen” means the response selected by the label; “rejected” means the other response in this pair. Rejected does not mean harmful or universally undesirable.
+
+A **loss** is a numerical penalty: smaller values mean better agreement with this objective. A pairwise logistic probability describes the objective's comparison of the two responses. It is neither the policy's raw probability of the chosen response nor an empirically calibrated probability that a person will agree.
+
+## Six inputs, five differentiable coordinates
+
+All inputs are dimensionless scalars: each is one number, with mathematical shape `[]`. Log-probabilities and the loss use natural-log units, often called **nats**. There is one pair and no batch average.
+
+<div class="table-scroll" role="region" aria-label="IV57 six inputs, meanings, domains and defaults" tabindex="0">
+
+| Raw input | Symbol | Meaning | Admitted values | Default |
+| --- | --- | --- | --- | --- |
+| `policyA` | $a$ | Policy log-probability of A | Finite number in $[-8,-1]$ | $-2$ |
+| `policyB` | $b$ | Policy log-probability of B | Finite number in $[-8,-1]$ | $-2$ |
+| `referenceA` | $c$ | Reference log-probability of A | Finite number in $[-8,-1]$ | $-2$ |
+| `referenceB` | $d$ | Reference log-probability of B | Finite number in $[-8,-1]$ | $-2$ |
+| `preferred` | $y$ | Which response is chosen | Numeric $0$ for A, $1$ for B | $0$ |
+| `beta` | $\beta$ | Nonnegative comparison scale | Finite number in $[0,2]$, including negative zero | $1$ |
+
+</div>
+
+The label $y$ is discrete: it selects an order and has no derivative. The five differentiable coordinates are $(a,b,c,d,\beta)$ in that order. A **gradient** collects a scalar loss's partial derivatives with respect to these coordinates. A partial derivative measures the local effect of varying one coordinate while holding the others fixed.
+
+Two response values form a length-two array in A, B order. The four log-probabilities can be arranged as a two-by-two explanatory table with model rows policy, reference and response columns A, B. A formal gradient and its selection mask each have five entries. A tensor is an array with named axes; these conceptual layouts do not invent an extra sample axis or matrix multiplication. The actual inspector stores margin and loss as scalar fields; it adds no singleton tensor.
+
+An input record must contain exactly the six own data fields, on an ordinary or null-prototype object. Accessors, missing or extra fields, and inherited substitutes are rejected. After that structural stage, **all six** values must be actual finite numbers before any range is checked. Thus an out-of-range $a$ together with infinite $\beta$ is a finite-number failure first. Strings and booleans do not become valid through conversion. Inputs are neither clamped nor completed with partial defaults. Numeric label negative zero selects A by value; beta's negative-zero word is preserved.
+
+## First keep the raw probability mass
+
+Recover the four probabilities in input order:
+
+$$
+P_A=\exp(a),\quad P_B=\exp(b),\quad R_A=\exp(c),\quad R_B=\exp(d).
+$$
+
+Here $P$ names policy probabilities and $R$ reference probabilities. Next form the policy sum $S_P=P_A+P_B$ and reference sum $S_R=R_A+R_B$, then their remaining masses $1-S_P$ and $1-S_R$. These remaining masses belong to outcomes outside the selected pair.
+
+Every raw probability is at most $\exp(-1)$. Since $\exp(1)>2$, each pair sum is strictly below one in exact real arithmetic. The two selected responses can therefore coexist with other outcomes in a full distribution. We do not specify those other outcomes or divide the two displayed probabilities by their sum. Such division would produce probabilities conditioned on belonging to this pair and hide its unmodeled mass.
+
+At the default, all four raw probabilities are $\exp(-2)$. Both pair sums are $2\exp(-2)$, and both remaining masses are $1-2\exp(-2)$. These symbolic expressions are exact real hand calculations, not reported floating-point outputs.
+
+## Subtract the reference's existing preference
+
+Select chosen and rejected copies from each model using the label. Write $\ell_{\pi,c}$ and $\ell_{\pi,r}$ for chosen and rejected policy log-probabilities, and $\ell_{R,c}$ and $\ell_{R,r}$ for the reference copies. The subscript $\pi$ names the policy; here the subscript $c$ means chosen, distinct from raw input $c$ above.
+
+Compute, in order,
+
+$$
+d_{\mathrm{policy}}=\ell_{\pi,c}-\ell_{\pi,r},\qquad
+d_{\mathrm{reference}}=\ell_{R,c}-\ell_{R,r},
+$$
+
+$$
+\delta=d_{\mathrm{policy}}-d_{\mathrm{reference}},\qquad m=\beta\delta.
+$$
+
+The symbol $\delta$ names the reference-relative gap; $m$ is the scaled **margin**. Subtracting log-probabilities gives the logarithm of a probability ratio. Thus $\delta$ compares the policy's chosen-to-rejected ratio with the reference's chosen-to-rejected ratio. It does not ask only whether the policy ranks the chosen response first.
+
+For example, choose A with $(a,b,c,d)=(-2,-3,-1,-3)$ and $\beta=1$. The policy favors A: its gap is $1$. But the reference favors A more strongly: its gap is $2$. Hence $\delta=1-2=-1$ and $m=-1$. A policy ranking that agrees with the label can still have an unfavorable relative margin.
+
+## A stable route from margin to loss
+
+The real objective is
+
+$$
+p=\frac{1}{1+\exp(-m)},\qquad
+q=\frac{1}{1+\exp(m)},\qquad
+L=-\ln p=\ln(1+\exp(-m)).
+$$
+
+The sigmoid function maps a margin to a number between zero and one; $p$ is the pairwise preference probability and $q$ its mathematical complement. These equations explain the objective. The numerical evaluation uses a shared stable exponential instead of evaluating the equations separately.
+
+After the four raw exponentials, pair sums, residual masses, selected copies and margins, the prescribed operations are:
+
+1. Compute `negMargin` as $-m$, `absMargin` as $|m|$, then `expArgument` as $-|m|$.
+2. Evaluate one shared $t=\exp(-|m|)$, then $D=1+t$.
+3. If $m\geq0$, compute $p=1/D$ and then $q=t/D$. Otherwise compute $p=t/D$ and then $q=1/D$.
+4. Evaluate `logPart` as $u=\operatorname{log1p}(t)$, meaning a numerically specialized evaluation of $\ln(1+t)$.
+5. Compute `positivePart` as $\max(+0,-m)$, with positive zero at the tie, then $L=\max(+0,-m)+u$.
+
+Absolute value $|m|$ removes the sign; max selects the larger argument. The stable argument is nonpositive, so its exponential never becomes enormous. The input ranges give each log gap in $[-7,7]$, $\delta$ in $[-14,14]$, and $m$ in $[-28,28]$. Thus $t$ lies between $\exp(-28)$ and $1$ in real arithmetic. `log1p` preserves the small logarithmic contribution when adding $t$ to one first would lose precision.
+
+Compute $q$ directly from the branch formula. Subtracting a rounded $p$ from one can lose relative accuracy in a small complement; algebraically equivalent expressions need not preserve the same stored numbers. There are exactly **five exponential occurrences and one log1p occurrence**: four raw probabilities, one stable exponential, and one logarithm. Repeated arguments still represent separate calls. Beta zero does not skip any of them or any subsequent stated arithmetic.
+
+The stable formula uses abs and max, but its composed real function is smooth at $m=0$. The branches join to the same smooth logistic loss; there is no loss kink requiring a ReLU-style derivative choice.
+
+## Work the default all the way through
+
+With $(a,b,c,d,y,\beta)=(-2,-2,-2,-2,0,1)$, chosen and rejected copies are all $-2$. After the raw probability and mass calculations above,
+
+$$
+d_{\mathrm{policy}}=(-2)-(-2)=0,\quad
+d_{\mathrm{reference}}=0,\quad\delta=0-0=0,\quad m=1\cdot0=0.
+$$
+
+Then $-m=0$, $|m|=0$, $t=\exp(0)=1$ and $D=1+1=2$. The nonnegative branch gives $p=1/2$ and $q=1/2$. Finally $u=\operatorname{log1p}(1)=\ln2$, the positive part is zero, and $L=0+\ln2$.
+
+This is equality of **relative gaps**, not evidence of indifference between all possible responses. No optimizer or new model state follows from this evaluation. Exact real expressions such as $\ln2$ are distinguished from a native library's eventual rounded result throughout this lesson.
+
+## Derive all five partial derivatives
+
+The chain rule multiplies the sensitivity of the loss to the margin by the sensitivity of the margin to an input. First,
+
+$$
+\frac{dL}{dm}=\frac{-\exp(-m)}{1+\exp(-m)}=-q.
+$$
+
+For a compact derivation only, let $s=1-2y$: $s=+1$ for A chosen and $s=-1$ for B chosen. Then
+
+$$
+\delta=s[(a-b)-(c-d)],\qquad m=\beta\delta.
+$$
+
+The margin partials in $(a,b,c,d,\beta)$ order are $(s\beta,-s\beta,-s\beta,s\beta,\delta)$. Multiplying each by $-q$ gives every formal partial:
+
+<div class="table-scroll" role="region" aria-label="All five formal preference partial derivatives" tabindex="0">
+
+| Coordinate | Margin sensitivity | Formal loss sensitivity |
+| --- | --- | --- |
+| $a$ — policy A | $s\beta$ | $-s\beta q$ |
+| $b$ — policy B | $-s\beta$ | $+s\beta q$ |
+| $c$ — reference A | $-s\beta$ | $+s\beta q$ |
+| $d$ — reference B | $s\beta$ | $-s\beta q$ |
+| $\beta$ — scale | $\delta$ | $-\delta q$ |
+
+</div>
+
+For A chosen and $\beta>0$, raising policy A locally lowers the loss, while raising reference A locally raises it: the comparison becomes harder. A reference partial deliberately varies that reference coordinate while holding all others fixed. Keeping the reference fixed during a policy partial does not erase its separate formal sensitivity.
+
+These are derivatives of the smooth real objective, evaluated numerically with saved intermediates. They are not derivatives of the discrete rounding map between stored binary64 words.
+
+The specified numerical order first negates beta and delta, then computes `minus` as $(-\beta)q$, `plus` as $\beta q$, and `betaFormal` as $(-\delta)q$. Chosen and rejected policy derivatives use minus and plus; chosen and rejected reference derivatives copy plus and minus. Map those saved values back to raw A, B order. The $s$ equations prove the mathematics; they do not replace that copy-and-map schedule with a differently rounded computation.
+
+At the default, negate beta to get $-1$ and multiply by $q=1/2$ to get minus $=-1/2$. Plus is $1\cdot(1/2)=1/2$. The five real formal derivatives are $(-1/2,+1/2,+1/2,-1/2,0)$. Beta's real-zero derivative has the stored sign discussed below.
+
+### A policy-only mask selects sensitivities; it does not perform training
+
+The five selectors are $(1,1,0,0,0)$ in $(a,b,c,d,\beta)$ order. A one enables a policy coordinate; a zero freezes a reference or beta coordinate. Enabled effective entries copy their formal values. Frozen effective entries are explicit floating **positive zero**, even when their formal sensitivities are nonzero or negative zero. This is a selection rule, not a multiplication that might accidentally preserve a frozen zero's negative sign.
+
+The default effective vector is $(-1/2,+1/2,+0,+0,+0)$. Freezing reference and beta does not reset their input scores, erase their formal partials, or remove their role in the objective. There is no sixth gradient for the label and no parameter update here.
+
+Nor can five independent input sensitivities be used directly as a neural network's gradients. A complete model couples log-probabilities through normalization and shared parameters. Differentiating with respect to its underlying scores or weights requires another chain rule. Changing one log-probability while holding the others fixed is a coordinate calculation, not a demonstrated normalized policy update.
+
+## Make one comparison favorable, then reverse the label
+
+Set $(a,b,c,d,y,\beta)=(-1,-2,-2,-2,0,1)$, and write $e=\exp(1)$. The four raw probabilities are $(1/e,1/e^2,1/e^2,1/e^2)$. Their policy sum is $1/e+1/e^2$, reference sum $2/e^2$, and remaining masses are one minus those respective sums.
+
+Chosen policy $-1$ minus rejected $-2$ gives $1$; the reference gap is $0$. Thus $\delta=1$ and $m=1$. Negating the margin gives $-1$, absolute value gives $1$, and the stable argument is $-1$. Hence
+
+$$
+t=1/e,\quad D=1+1/e,\quad p=\frac{e}{e+1},\quad q=\frac{1}{e+1},\quad
+u=\ln(1+1/e),\quad L=0+\ln(1+1/e).
+$$
+
+Negating beta gives $-1$ and negating delta gives $-1$. The three products are minus $=-q$, plus $=q$, betaFormal $=-q$. Formal raw order is $(-q,+q,+q,-q,-q)$, while effective order is $(-q,+q,+0,+0,+0)$.
+
+Now change only $y$ to $1$. All raw probabilities, sums and remaining masses stay the same. Chosen policy is $-2$, rejected policy $-1$, so $d_{\mathrm{policy}}=-1$, $\delta=-1$ and $m=-1$. The stable $t$ and $D$ are unchanged, but the negative branch gives $p=1/(e+1)$, $q=e/(e+1)$, and $L=1+\ln(1+1/e)$. Formal raw order is $(+q,-q,-q,+q,+q)$ and effective order $(+q,-q,+0,+0,+0)$ with this **new** $q$.
+
+In exact real arithmetic, $L(-m)=L(m)+m$. Reversing a nonzero-margin label reverses derivative directions but also changes their magnitudes. It does not merely negate the old gradient vector.
+
+## Beta zero, signed zero and saturation
+
+Return to the favorable case with $\delta=1$, then set $\beta=+0$. The margin is $+0$, $t=1$, $D=2$, $p=q=1/2$, positive part $+0$, and real loss $\ln2$. Minus is $-0$, plus is $+0$, and betaFormal is $(-1)(1/2)=-1/2$. The formal raw vector is $(-0,+0,+0,-0,-1/2)$; the effective vector is $(-0,+0,+0,+0,+0)$.
+
+With $\beta=-0$ instead, the margin is $-0$. Both zero signs satisfy $m\geq0$. Absolute value gives $+0$, the stable argument is $-0$, and its exponential must be exactly positive one. The positive-part tie emits $+0$. Negative beta is now $+0$, so minus is $+0$ and plus is $-0$. Formal raw order is $(+0,-0,-0,+0,-1/2)$, effective order $(+0,-0,+0,+0,+0)$. The loss is the same real value, but saved zero words differ.
+
+These beta derivatives are derivatives of the smooth extension of the objective; at beta zero they agree with the allowed right derivative. A central perturbation into negative beta is outside the input domain. At the original default, $\delta=+0$ instead, so `negativeDelta` is $-0$ and betaFormal is $-0$; its frozen effective copy remains explicit $+0$.
+
+For fixed $\delta>0$, increasing beta lowers the real loss; for $\delta<0$ it raises it; for $\delta=0$ the loss stays $\ln2$. Beta is a comparison scale, not a learning rate or a universal quality improvement. Tiny positive beta can also produce rounded or underflowed zero arithmetic, despite a well-behaved stable exponential.
+
+At the admitted extreme $(a,b,c,d,y,\beta)=(-1,-8,-8,-1,0,2)$, the gaps are $7$ and $-7$, so $\delta=14$ and $m=28$. Then $t=\exp(-28)$, $q=t/(1+t)$, $p=1/(1+t)$ and $L=\operatorname{log1p}(t)$. Formal derivatives are $(-2q,+2q,+2q,-2q,-14q)$. Reversing only the label gives $m=-28$, $q=1/(1+t)$, loss $28+\operatorname{log1p}(t)$ and formal derivatives $(+2q,-2q,-2q,+2q,+14q)$ using that new $q$.
+
+The favorable side **saturates**: loss and margin sensitivity become small. In real arithmetic $q$ stays positive at every admitted margin. Small loss means strong agreement with this relative labeled comparison; it supplies no evidence about factual accuracy or safety.
+
+## What exact numerical verification would mean
+
+Binary64 stores a number in 64 bits. **WORD** equality means the identical stored pattern, including zero's sign. **VALUE** equality compares an integer role such as a label, index, count or mask selector. Arithmetic values, copied log-probabilities, beta and native inputs/results retain WORD identity. Prose, axis names and occurrence order require their own exact structural comparisons.
+
+A native exp or log1p call uses a runtime's elementary-function library. Its output is checked independently against the correctly rounded exact-function reference. The admission cap is four **ordered finite binary64 word steps** from that reference word. It is per call; it is not a whole-loss or whole-gradient tolerance. Exp at either signed zero is the exact special case positive one, rather than a four-step allowance around one.
+
+The independent reference uses exact binary64-to-decimal conversion and local 120-significant-digit standard-library `_pydecimal` contexts. Correctly nearest-rounded exp or ln values are expanded to outward decimal neighbors. For log1p, directed lower and upper additions first enclose the actual $1+t$; monotonic ln and outward neighbors then enclose its logarithm. Merely requesting directed transcendental rounding is not the proof. Both exact rational endpoints must round to the same binary64 reference word. Otherwise the reference is inconclusive and verification fails closed.
+
+All six actual occurrences must be captured with their argument and result, bound to the complete computation, and admitted separately. Exact round-to-nearest, ties-to-even replay then checks every subsequent operation and copy using that producer's own admitted leaves. Python and TypeScript need not return identical native words. A coherent alternate in-cap native result with all dependencies correctly updated may be admissible. A packet cannot authenticate where a result physically executed, and one successful scalar comparison cannot verify the whole record.
+
+### Why one very narrow centered difference can be exact
+
+A **centered finite difference** estimates a derivative by evaluating above and below an input: $[L(x+h)-L(x-h)]/(2h)$. Here the special scope is only all four log-probabilities word-equal to $-2$, label value $0$, beta word-equal to $+1$, policy A or policy B coordinate, and $h=2^{-10}=1/1024$. Every endpoint stays in range; no clipping is allowed.
+
+For policy A the endpoint margins are $+h,-h$. Set $g(h)=\operatorname{log1p}(\exp(-h))$. In exact real arithmetic,
+
+$$
+L(+h)=g(h),\quad L(-h)=h+g(h),\quad
+\frac{L(+h)-L(-h)}{2h}=\frac{-h}{2h}=-\frac12.
+$$
+
+Policy B reverses the margin order and yields $+1/2$. This nonlinear function's common even contribution cancels; the function itself is not linear.
+
+A floating-point zero-error claim requires more. Verify the **whole central record first**, then complete actual endpoint records with every raw display, helper field and operation. Admit every native occurrence independently. Within each producer's endpoint pair, require WORD-identical actual stable-exp arguments **and outputs**, and WORD-identical log1p arguments **and outputs**. Call the common stored log part $u$ and prove $1/2<u<7/8$ as well as $u+h<1$.
+
+In the interval $[1/2,1)$, binary64 numbers lie on a grid of spacing $2^{-53}$. Since $h=2^{43}2^{-53}$, $u+h$ is exactly representable on that same grid. The favorable loss is $u$, the unfavorable loss $u+h$, their difference is exactly the appropriate signed $h$, and division by positive $2h$ gives exactly the appropriate signed half. At the center the exact exp-zero special case gives $t=1$, $D=2$, $q=1/2$ and the actual policy gradient word $-1/2$ or $+1/2$.
+
+Only after all those premises hold may truncation, rounding and residual be reported zero for this restricted check. If pair equality, enclosure or any complete-record condition fails, the strict check fails closed. The explanatory nonpaired bound $17\cdot2^{-44}$ is not a fallback tolerance. No zero-error claim extends to other states, reference or beta coordinates, or unobserved cross-language parity. None of these runtime premises has been executed here.
+
+## Find every number in the saved record
+
+The lab is a projection of `deriveIV57`, rather than a second implementation of the equations. Its tables read saved tensor cells, frame inputs and outputs, and text metadata. In particular, displaying the native table does not evaluate another exponential, and displaying a remaining mass does not recompute its sum. The four summaries, trace, full evidence and exercises share the same successful root.
+
+The source declares **18 frames, 11 tensors containing 64 scalar cells, 87 scalar outputs and 32 text entries**. These are manually read source inventories, not observed execution counts or verification results. The sixteen helper frames occur between `setup` and `finish`, in this exact order:
+
+<div class="table-scroll" role="region" aria-label="IV57 complete eighteen-frame source inventory" tabindex="0">
+
+| Position | Saved frame ID | Role |
+| --- | --- | --- |
+| 1 | `setup` | Six raw copies and six setup counts |
+| 2 | `pair_policyA_exp` | Actual policy A exponential |
+| 3 | `pair_policyB_exp` | Actual policy B exponential |
+| 4 | `pair_referenceA_exp` | Actual reference A exponential |
+| 5 | `pair_referenceB_exp` | Actual reference B exponential |
+| 6 | `pair_masses` | Both pair sums, then both remaining masses |
+| 7 | `pair_selection` | Four chosen/rejected copies |
+| 8 | `pair_relative` | Policy gap, reference gap, delta and margin |
+| 9 | `pair_stability` | Negative margin, absolute margin and stable argument |
+| 10 | `pair_stable_exp` | Actual shared stable exponential |
+| 11 | `pair_denominator` | Saved addition of one and t |
+| 12 | `pair_sigmoids` | Direct p division, then direct q division |
+| 13 | `pair_log1p` | Actual log1p at saved t |
+| 14 | `pair_loss` | Positive part and final loss |
+| 15 | `pair_gradient_products` | Two negations and three products |
+| 16 | `pair_formal` | Five formal coordinate copies |
+| 17 | `pair_mask` | Two enabled copies and three explicit frozen +0 values |
+| 18 | `finish` | Four summary copies and all 26 work counts |
+
+</div>
+
+Every frame carries `id`, `label`, `equation`, `explanation`, `inputs` and `outputs`. Open **Complete saved operation text fallback: every frame in trace order** for the actual equations, explanations and all operand maps, including setup and finish. The shorter disclosures show selection/relative, stable-objective, and gradient/mask operations from those same frames. Plain text supplies the complete explanation without an animation. The current frame is marked inside that fallback.
+
+The six native rows have their own IDs above, kinds `exp, exp, exp, exp, exp, log1p`, and actual argument/result pairs. `pair_Elementary` stores those pairs; `elementaryIds` and `elementaryKinds` in root texts identify them. There is no extra root-level elementary list. Identical arguments do not merge raw calls. The helper does have a six-record `elementary` list, whose records each contain exactly `id,kind,input,output`.
+
+A tensor's **shape** gives each axis length; its **axes** explain what an index selects. Storage is row-major: finish a row before moving to the next model or native call. Here is the complete stored layout; scalar loss and probability stay scalar fields rather than gaining invented singleton tensors.
+
+<div class="table-scroll" role="region" aria-label="IV57 complete eleven-tensor shapes axes and storage meanings" tabindex="0">
+
+| Tensor ID | Shape | Named axes | Stored order or meaning |
+| --- | --- | --- | --- |
+| `pair_Raw` | `[6]` | RawField | policyA, policyB, referenceA, referenceB, preferred, beta |
+| `pair_Probabilities` | `[2,2]` | Model, Response | Policy then reference; A then B |
+| `pair_Masses` | `[2,2]` | Model, MassField | Policy then reference; pair sum then remaining mass |
+| `pair_Selected` | `[2,2]` | Model, PreferenceRole | Policy then reference; chosen then rejected |
+| `pair_Relative` | `[4]` | RelativeField | dPolicy, dReference, delta, margin |
+| `pair_Stable` | `[10]` | StableField | negMargin, absMargin, expArgument, t, denominator, probability, complement, logPart, positivePart, loss |
+| `pair_GradientProducts` | `[5]` | GradientProductField | negativeBeta, negativeDelta, minus, plus, betaFormal |
+| `pair_FormalGradient` | `[5]` | Coordinate | policyA, policyB, referenceA, referenceB, beta |
+| `pair_EffectiveGradient` | `[5]` | Coordinate | Same coordinates, selected formal copies or explicit +0 |
+| `pair_Mask` | `[5]` | Coordinate | Integer selectors 1, 1, 0, 0, 0 |
+| `pair_Elementary` | `[6,2]` | NativeCall, NativeField | Six actual occurrences; input then output |
+
+</div>
+
+Each tensor has exactly `id,shape,axes,dtype,values,provenance,precision`. Mask alone is `int32` with precision 0; the other ten are `float64` with precision 8 metadata. In the mixed Raw table, preferred at zero-based index 4 has a VALUE role; the other five entries retain WORD roles. All true arithmetic and copy entries retain WORD identity, including frozen floating +0. Precision metadata never rounds computation. The custom tables and house inspector present stored round-trip number text with explicit `-0`, rather than feeding formatted numbers back into calculation.
+
+The 87 outputs consist of four leading summaries and 83 once-only aliases named from a frame ID and its output key, such as `pair_relative_delta`. Setup contributes 12 aliases, helper frames 41, and finish 30: $12+41+30+4=87$. A repeated mathematical value can appear in a tensor, summary and alias; “once-only” means one occurrence of each alias name. The 32 text entries retain the fixed prompt/responses, policies, coordinate/field names and actual native IDs/kinds. Open **Inspect all stored values, text metadata and tensor storage** to read every scalar alias, every text entry and each tensor's exact axes, dtype, precision, provenance and flat index.
+
+The named table regions include **Whole current root: six saved raw inputs**, **Both models: raw response probabilities, pair sums and remaining masses**, **Every saved stable-objective intermediate**, **Native calls: identity, kind, equation, actual argument and returned result**, and **All five derivative coordinates: formal partial, mask and effective selection**. Each custom table has a caption, row/column headings and a focusable horizontal scroll region. Together with the complete operation fallback and metadata inspector, these preserve numerical evidence as text. Responsive wrapping and reduced-motion rules are authored in the UI; keyboard, viewport, theme and accessibility behavior still await rendering checks.
+
+**Saved setup counts and complete work counts from finish** exposes the six setup counts and all 26 work counts. For example, it records five exp calls, one log1p call, two probability divisions, three gradient multiplications, five formal coordinate copies, five effective selections and zero optimizer steps. These counts describe the declared graph, including the raw probability displays. They do not measure time, hardware cost, snapshot storage or training.
+
+## Follow both complete Python files
+
+The next two panels import the actual repository files as raw source text, in dependency order: **preference_reference.py**, then **iv57.py**. Both files are complete, including comments, guards, metadata, CLI and explicit check declarations. There is no copied numerical substitute, abbreviated implementation or omitted branch. For later authorized use, keep the two files adjacent. They are the entire canonical project-source closure; Python's standard library and NumPy are external dependencies. Neither file imports the independent authority, a TypeScript parser or an older chapter mechanism. No import or source-panel render has been executed here.
+
+### 1. preference_reference.py: scalar mathematics before public storage
+
+`preference_state(value)` accepts an exact plain Python dictionary with exactly the six string keys. It checks all six actual numeric types/finite float values before any domain. Booleans are excluded despite Python's integer inheritance. Arbitrary-size Python integers reach bounded domain checks before conversion; admitted log-probabilities and beta become floats, while preferred becomes integer 0 or 1. Thus preferred negative zero selects A by VALUE, while beta negative zero retains its floating word. Python's exact dictionary boundary corresponds to the TS own-data boundary without pretending that the two languages have identical object representations.
+
+`_evaluate_preference_mechanics(value, trace, prefix)` owns the independent scalar calculation. Its `native` function calls actual `math.exp` four times for raw probabilities, once for the stable term, and actual `math.log1p` once. Python float arithmetic performs each subtraction, addition, negation, absolute value, max, product and division. `save` retains their operands; no NumPy expression computes a loss or gradient. The raw guard precedes `re.fullmatch` of the ASCII prefix grammar, so a trailing line terminator rejects as well as an invalid first character.
+
+Read the local variables in dependency order: `raw_probabilities`, the two sums and rests, chosen/rejected copies, `d_policy`, `d_reference`, `delta`, `margin`, `neg_margin`, `abs_margin`, `exp_argument`, `t`, `denominator`, `probability`, `complement`, `log_part`, `positive_part`, `loss`, then `negative_beta`, `negative_delta`, `minus`, `plus`, `beta_formal`, `formal`, `mask` and `effective`. These are the names behind the equations already derived. `p_numerator` and `q_numerator` choose the two direct ratios; neither q nor a reference partial is reconstructed from an algebraic shortcut. The first operand in `max(0.0, neg_margin)` makes either zero tie positive.
+
+The private result retains `operands` and `storage` for its independently authored evidence. `np.array` and `reshape` store already-computed numbers as float64 arrays, with an int32 mask. `_public_evaluation(captured, trace, prefix)` then copies those saved values into the adopted sixteen frames and eleven tensors; it does not call the native functions or redo scalar primitives. `_tensor` validates the bounded shapes/axes/storage and converts storage to lists for serialization. Shape-size multiplication is metadata bookkeeping, not another numerical objective.
+
+Public `preference_trace()` supplies `steps` and `add(id,label,equation,explanation,inputs,outputs)`. Its `PreferenceTrace` guards duplicate/nonempty IDs first, captured inputs then outputs, and the 512-frame limit last. It saves the same validated detached maps, and failed appends do not consume IDs. Python requires exact dictionary operand carriers; TS captures each side once with `Object.entries` and saves those captured numeric values, avoiding a second read of changing accessors. Unknown observer/programmer failures propagate. The observer is structurally trusted, rather than authenticated by a factory identity.
+
+`evaluate_preference(value, trace, prefix)` first completes private scalar capture with `_operand_trace()`, then delivers public frames through `_public_evaluation`. Public callback delivery therefore follows that capture; no claim of identical callback timing with TS is needed. Its exact ten public fields are `state,loss,margin,probability,complement,formalGradient,effectiveGradient,mask,elementary,tensors`. Private operands/storage are not extra public fields. `deepcopy` detaches Python containers; the TS representation additionally freezes snapshots. Both retain the declared signed values.
+
+<section aria-label="IV57 complete preference_reference.py scalar mechanics trace and helper source">
+
+<h3>Complete preference_reference.py</h3>
+
+<PythonSource source={preferenceSource} />
+
+</section>
+
+### 2. iv57.py: complete root, strict CLI and explicit checks
+
+`iv57.py` loads exactly its adjacent `preference_reference.py` using `Path(__file__).resolve().with_name(...)`, with the standard-library `importlib.util` loader. It does not guess a path from the current working directory. `DEFAULT_IV57`, `NumericalFault`, `preference_state`, `preference_trace` and `evaluate_preference` refer to that loaded module's objects, preserving known-fault identity. `dict(DEFAULT_IV57)` makes a complete mutable default copy from the immutable mapping.
+
+`derive_iv57(value)` adds setup, calls the full helper with prefix `pair`, copies four summaries, adds finish, creates `_texts(evaluated)` and emits every ordered alias once. Its successful root is exactly `status,outputs,steps,tensors,texts`; known `NumericalFault` instances alone become `status,code,reason`. Unknown semantic, observer, native, programmer, resource and serialization exceptions escape. An empty dictionary is an invalid replacement, not a request for defaults.
+
+`strict_json(source)` rejects duplicate keys, malformed/trailing JSON and nonstandard NaN/Infinity constants. Its integer parser preserves literal `-0` as a floating negative zero. A syntactically valid overflow such as `1e999` reaches the finite-number guard. Zero-argument `run()` reads command-line arguments itself: no argument evaluates the complete default; one JSON argument or `-` stdin supplies a complete replacement. Known parse or semantic faults print unavailable JSON and return exit 0. Unknown switches or multiple arguments return usage exit 2. Only JSON parsing sits in the narrow ValueError catch; semantic evaluation and JSON serialization sit outside it.
+
+The explicit `--self-check` branch occurs before parser/fault catches and calls `source_self_check()`, which requires assertions enabled. Ordinary import, helper evaluation and default/JSON/stdin queries call no self-checks. All eight terminal checks are declared in this wrapper, in this dispatcher order:
+
+1. `check_raw_guards()` covers structure, actual numeric types, finite-before-domain, raw-before-prefix, domains and zero roles.
+2. `check_trace_guards()` covers both captured operand sides, detachment, duplicate/cap precedence, structural observers and unknown failures.
+3. `check_hand_cases_and_signed_zero()` covers the hand cases, default halves, beta +/-0, formal beta sensitivity and frozen +0.
+4. `check_native_schedule_and_trace()` covers the private scalar order and six actual native argument/result bindings.
+5. `check_public_helper_and_serialization()` covers every public helper field, sixteen frames and eleven tensors, while forbidding native/scalar re-evaluation during serialization.
+6. `check_public_root_and_native_schedule()` covers full root, summaries, aliases, counts, text arrays and native-frame/tensor copies.
+7. `check_public_faults_and_unknown_errors()` covers complete known fault roots and identity-preserving unknown errors.
+8. `check_cli_boundary_and_check_isolation()` covers complete queries, parsing, misuse, signed zero and isolation of explicit checks.
+
+The CLI check substitutes a local self-check callable before invoking `run()`, so it does not recursively enter the dispatcher. Its temporary patches and streams are restored in `finally`. The support functions `_same_words`, `_same_numeric_map`, `_expect_fault` and `_evaluate` belong to explicit checking, not ordinary queries. The numerical helper file has no check dispatcher. These declarations are meaningful check source, **all UNRUN**; they do not replace independent native admission, exact-RN authority or the restricted whole-record finite-difference proof. No executed self-check or passing CLI outcome is claimed.
+
+<section aria-label="IV57 complete iv57.py public root CLI and explicit self-check source">
+
+<h3>Complete iv57.py</h3>
+
+<PythonSource source={iv57Source} />
+
+</section>
+
+## Use the five corrective questions in the lab
+
+There is exactly one graded set, inside the lab above. Its first question separates raw probability from the logistic comparison; the second works the complete favorable nondefault case; the third compares five-entry formal/effective vectors at the default and at beta zero. The fifth uses the case where policy A outranks B but the reference favors A more strongly. Its feedback explains why freezing the reference does not erase its gap or certify truth/safety. Choosing an answer immediately displays corrective reasoning; changing the choice changes the feedback. There is no second grader in this chapter text.
+
+The fourth question uses **the current whole saved root**, including all six raw values, both gaps, saved delta, margin, p, q and loss. It interprets the smooth real function with that saved delta as its fixed coefficient. This matters when the saved subtractions have rounded: the question does not silently recompute a different exact-real coefficient from the original inputs. It asks about a sufficiently small beta increase below 2, or an allowed decrease when beta equals 2.
+
+<div class="table-scroll" role="region" aria-label="IV57 current-root beta question all sign and boundary branches" tabindex="0">
+
+| Saved delta | Beta below 2: small increase | Beta at 2: small decrease |
+| --- | --- | --- |
+| Positive | Lowers the real loss | Raises the real loss |
+| Negative | Raises the real loss | Lowers the real loss |
+| Either signed zero | Leaves real loss ln(2) unchanged | Leaves real loss ln(2) unchanged |
+
+</div>
+
+The reason is the real derivative $-\delta q$, with positive real $q$. At beta +0 or -0, formal beta is $-\delta/2$ and may be nonzero, despite zero-magnitude log-probability partials and an effective beta of +0. At delta zero, constant loss under beta changes does not erase policy/reference partials when beta is positive. A strict real direction need not produce visible binary64 movement for a particular tiny edit: products or changes can round away. Selecting a trace frame clears the answer but does not change this whole-root rule. Invalid drafts expose no numerical question or stale answer evidence.
+
+## What the objective leaves unresolved
+
+Shift both policy log-probabilities from $(-2,-2)$ to $(-3,-3)$ while leaving the reference and label fixed. Both policy gaps are zero, so the real loss stays $\ln2$, but the selected policy mass falls from $2\exp(-2)$ to $2\exp(-3)$. The objective cannot identify absolute chosen-response probability from a gap alone. This is a counterexample to “equal preference loss means equal distributions.” A matching valid common shift in a model's two log-probabilities likewise preserves that model's gap.
+
+Changing the label changes the target comparison without changing either response's content. A biased or mistaken label can be optimized just as faithfully as a useful one. This authored pair supplies neither annotator agreement nor evidence of generalization to other prompts. A reference-relative loss also does not measure distance from the reference over the full outcome space or impose a complete normalization constraint.
+
+These limits explain why we evaluated an objective rather than inventing a training run. Extending it to a learned policy needs data collection, a normalized model, parameter gradients, an optimizer and independent evaluation. None is supplied by lowering this one scalar.
+
+## Carry these distinctions forward
+
+- The label specifies a strict chosen/rejected order; arbitrary rating gaps are not log-probabilities.
+- The margin compares policy and reference log-probability gaps, while raw probabilities retain unmodeled mass.
+- One shared stable exponential feeds direct $p$, direct $q$ and log1p loss after the four raw exponentials.
+- All five formal partials exist; the policy-only mask selects two without updating a model or erasing the others.
+- Native admission and exact centered-difference claims have explicit, narrow premises; preference fit establishes neither truth nor safety.
+
+Revisit <PrerequisiteLink id="IV-55" /> to connect an objective with actual adaptation, and <PrerequisiteLink id="VII.1" /> to review why subtracting log-probabilities compares probability ratios. IV-58, **Alignment, Safety and Evaluation Limits**, next separates training objectives, evaluation proxies and observed behavior. The unresolved questions here are exactly why that separation matters.
