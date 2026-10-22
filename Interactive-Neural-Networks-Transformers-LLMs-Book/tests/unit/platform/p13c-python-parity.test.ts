@@ -6,20 +6,9 @@ import { tmpdir } from 'node:os';
 import { DEFAULT_IV53,deriveIV53 } from '../../../src/parts/p13/model/iv53';
 import type { DefinedTextResult,TextResult,TextState } from '../../../src/parts/p09/model/text';
 import { ROOT,defined,launch,python } from '../p13/a_support';
-const clone=<T>(value:T):T=>structuredClone(value); // JSON cloning would silently erase signed-zero evidence.
+import { clone,transport } from '../p13/float_support';
 const defaults:TextState={...DEFAULT_IV53},canonicalPath=resolve(ROOT,'code/python/p13/iv53.py'),authorityPath=resolve(ROOT,'oracle/p13/iv53_exact.py');
-// Both JSON.stringify(-0) and Python's integer parsing of '-0' lose the sign.
-// '-0.0' preserves finite-double evidence through both strict JSON parsers.
-function transport(value:unknown):string{
-  if(typeof value==='number'){
-    if(!Number.isFinite(value))throw new TypeError('Transport requires finite JSON numbers.');
-    return Object.is(value,-0)?'-0.0':String(value);
-  }
-  if(value===null||typeof value==='string'||typeof value==='boolean')return JSON.stringify(value);
-  if(Array.isArray(value))return '['+value.map(transport).join(',')+']';
-  if(typeof value==='object')return '{'+Object.entries(value).map(([k,v])=>JSON.stringify(k)+':'+transport(v)).join(',')+'}';
-  throw new TypeError('Unsupported witness transport value.');
-}
+
 function verify(state:unknown,record:TextResult){
   const report=JSON.parse(python([authorityPath,'--verify','-'],transport({state,record})));
   expect(report.status).toBe(record.status==='defined'?'verified':'verified-expected-fault');

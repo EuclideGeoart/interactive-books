@@ -2,7 +2,7 @@ import { expect, type Locator } from '@playwright/test';
 import type { StepRecord } from '../../../src/platform/numerics';
 import type { DefinedTextResult } from '../../../src/parts/p09/model/text';
 import type { NumericControl } from '../../../src/ui/LessonLab';
-import { entries, numericEntries, projection } from '../p10/b_support';
+import { display, entries, projection } from '../p10/b_support';
 import { traceSpeech } from '../p03/support';
 import { cleared, control, open, picker, record45, tensor, values } from './a_support';
 export { openLab, control, edit, reset, state, open, picker, inspector, defined, tensor, values, question, questions, exercise, cleared, rawSources, scrollRegions } from './a_support';
@@ -65,7 +65,7 @@ export async function frame(lab: Locator, result: Defined, id: string) {
   await expect(lab.locator('.trace .equation')).toHaveAccessibleName(`Equation: ${step.equation}`);
   await expect(lab.locator('.trace > p').last()).toHaveText(step.explanation);
   for (const [heading, record] of [[text ? 'Saved inputs' : 'Inputs', step.inputs], [text ? 'Saved outputs' : 'Outputs', step.outputs]] as const) {
-    expect(await entries(lab.locator('.trace').getByRole('heading', { name: heading, exact: true }).locator('..').locator('dl'))).toEqual(numericEntries(record));
+    expect(await entries(lab.locator('.trace').getByRole('heading', { name: heading, exact: true }).locator('..').locator('dl'))).toEqual(Object.entries(record).map(([key, value]) => [key, text ? display(value) : String(value)]));
   }
   if (text) await expect(lab.locator('.trace [data-selected-step]')).toHaveAttribute('data-selected-step', id);
   await expect((text ? view47(lab) : view46(lab)).locator(text ? '[data-generation-selected-step]' : '[data-sampling-selected-step]')).toHaveAttribute(text ? 'data-generation-selected-step' : 'data-sampling-selected-step', id);

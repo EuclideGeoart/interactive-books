@@ -11,7 +11,7 @@ import { unicodeCases } from '../p09/a_support';
 import { exercisesIV43 } from '../../../src/parts/p10/IV43Lab';
 import { tinyControls } from '../../../src/parts/p10/tinyControls';
 import { DEFAULT_IV43, deriveIV43 } from '../../../src/parts/p10/model/iv43';
-import { control, defined, edit, exercise, frame, inspector, openLab, picker, projection, questions, reset, state, clearedGrades, unavailable, open, tinyView, tinyProjection } from './b_support';
+import { control, defined, display, edit, exercise, frame, inspector, openLab, picker, projection, questions, reset, state, clearedGrades, unavailable, open, tinyView, tinyProjection } from './b_support';
 
 // Deferred test source only. Never import/discover this file during the FluxGeo hold.
 test.setTimeout(300_000);
@@ -96,12 +96,12 @@ const tensor43 = (result: ReturnType<typeof defined>, id: string) => {
 };
 async function selected43(lab: import('@playwright/test').Locator, result: ReturnType<typeof defined>, ids: string[], steps: string[]) {
   const details = await inspector(lab);
-  for (const id of ids) await expect(details.getByRole('heading', { name: id, exact: true }).locator('..').locator('tbody td')).toHaveText(tensor43(result, id).values.map(String));
+  for (const id of ids) await expect(details.getByRole('heading', { name: id, exact: true }).locator('..').locator('tbody td')).toHaveText(tensor43(result, id).values.map(display));
   for (const id of steps) {
     const index = result.steps.findIndex(step => step.id === id); expect(index).toBeGreaterThanOrEqual(0);
     await frame(lab, result.steps[index], index);
   }
-  for (const key of ['validCount', 'lossSum', 'meanNLL', 'perplexity']) await expect(lab.locator(`.numeric-summary output[data-output="${key}"]`)).toHaveText(String(result.outputs[key]));
+  for (const key of ['validCount', 'lossSum', 'meanNLL', 'perplexity']) await expect(lab.locator(`.numeric-summary output[data-output="${key}"]`)).toHaveText(display(result.outputs[key]));
 }
 
 test('IV43 default complete ordered outputs/text/tensor metadata/values and every saved frame/operand/speech — UNRUN', async ({ page }) => {

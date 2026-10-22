@@ -25,6 +25,8 @@ export function defined(result: TextResult): DefinedTextResult {
   if (result.status !== 'defined') throw new Error(`${result.code}: ${result.reason}`);
   return result;
 }
+// TextLessonLab preserves zero signs; numeric LessonLab and local views still use String.
+export const display = (value: unknown) => Object.is(value, -0) ? '-0' : String(value);
 export const numericEntries = (record: Record<string, number>) => Object.entries(record).map(([key, value]) => [key, String(value)]);
 export async function inspector(lab: Locator) { const details = lab.locator('details.tensor-inspector'); await open(details); return details; }
 export async function state(lab: Locator): Promise<TextState> {
@@ -59,7 +61,7 @@ export async function frame(lab: Locator, step: StepRecord, index: number) {
   await expect(lab.locator('.trace > p').last()).toHaveText(step.explanation);
   for (const [heading, values] of [['Saved inputs', step.inputs], ['Saved outputs', step.outputs]] as const) {
     const dl = lab.locator('.trace').getByRole('heading', { name: heading, exact: true }).locator('..').locator('dl');
-    expect(await entries(dl)).toEqual(numericEntries(values));
+    expect(await entries(dl)).toEqual(Object.entries(values).map(([key, value]) => [key, display(value)]));
   }
   await expect(traceSpeech(lab)).toContainText(step.label); await expect(traceSpeech(lab)).toContainText(step.explanation);
   await expect(traceSpeech(lab)).toHaveAttribute('aria-atomic', 'true'); await clearedGrades(lab);
@@ -68,12 +70,12 @@ export async function projection(lab: Locator, result: TextResult, everyTrace = 
   const expected = defined(result), details = await inspector(lab);
   expect(Object.keys(expected)).toEqual(['status', 'outputs', 'steps', 'tensors', 'texts']);
   await expect(lab.getByRole('alert')).toHaveCount(0);
-  expect(await entries(details.locator(':scope > dl').nth(0))).toEqual(numericEntries(expected.outputs));
+  expect(await entries(details.locator(':scope > dl').nth(0))).toEqual(Object.entries(expected.outputs).map(([key, value]) => [key, display(value)]));
   expect(await entries(details.locator(':scope > dl').nth(1))).toEqual(Object.entries(expected.texts).map(([key, value]) => [key, JSON.stringify(value)]));
   await expect(lab.locator('.numeric-summary output[data-output]')).toHaveCount(4);
   for (const [key, value] of Object.entries(expected.outputs).slice(0, 4)) {
-    await expect(lab.locator(`.numeric-summary output[data-output="${key}"]`)).toHaveText(String(value));
-    await expect(traceSpeech(lab)).toContainText(`${key} ${String(value)}`);
+    await expect(lab.locator(`.numeric-summary output[data-output="${key}"]`)).toHaveText(display(value));
+    await expect(traceSpeech(lab)).toContainText(`${key} ${display(value)}`);
   }
   await expect(details.locator('.tensor > h3')).toHaveText(expected.tensors.map(tensor => tensor.id));
   for (const tensor of expected.tensors) {
@@ -83,7 +85,7 @@ export async function projection(lab: Locator, result: TextResult, everyTrace = 
     await expect(box.locator(':scope > p')).toHaveText(`${tensor.axes.map((axis, i) => `${axis}=${tensor.shape[i]}`).join(' × ')} · ${tensor.dtype} · precision ${tensor.precision} · ${tensor.provenance}`);
     await expect(box.locator('tbody th')).toHaveText(tensor.values.map((_, i) => String(i)));
     // Bool storage must stay true/false; Number('true') is NaN. Floats are unrounded.
-    await expect(box.locator('tbody td')).toHaveText(tensor.values.map(String));
+    await expect(box.locator('tbody td')).toHaveText(tensor.values.map(display));
     for (const value of tensor.values) {
       if (tensor.dtype === 'bool') expect(typeof value).toBe('boolean');
       else { expect(typeof value).toBe('number'); expect(Number.isFinite(value)).toBe(true); }

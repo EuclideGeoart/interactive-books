@@ -19,6 +19,7 @@ const questions = (lab: Locator) => lab.locator('.exercises > fieldset[data-ques
 const values = (r: DefinedTextResult, id: string) => r.tensors.find(t => t.id === id)!.values;
 const step = (r: DefinedTextResult, id: string) => r.steps.find(s => s.id === id)!;
 const table = (lab: Locator, name: string) => lab.getByRole('table', { name, exact: true });
+const display = (value: unknown) => Object.is(value, -0) ? '-0' : String(value);
 async function open(details: Locator) {
   if (await details.getAttribute('open') === null) {
     await details.locator(':scope > summary').focus();
@@ -42,7 +43,7 @@ async function clear(lab: Locator) {
 }
 async function summaries(lab: Locator, r: DefinedTextResult) {
   for (const key of ['meanNLLBefore', 'meanNLLAfter', 'validTargets', 'completedUpdates'])
-    await expect(lab.locator(`[data-output="${key}"]`)).toHaveText(String(r.outputs[key]));
+    await expect(lab.locator(`[data-output="${key}"]`)).toHaveText(display(r.outputs[key]));
   const o = r.outputs;
   await expect(lab.locator('[data-training-reduction]')).toHaveText(`Before: saved sum ${o.lossSumBefore} / included targets N=${o.validTargets} = ${o.meanNLLBefore}. After: saved sum ${o.lossSumAfter} / the same N=${o.validTargets} = ${o.meanNLLAfter}. Saved change (after−before)=${o.lossChange}.`);
   await expect(lab.locator('[data-training-call-counts]')).toContainText(`Saved tokenizerCalls=${o.tokenizerCalls}; initial fullForwardCalls=${o.fullForwardCalls}; updated postReadoutRows=${o.postReadoutRows}.`);
@@ -98,12 +99,12 @@ async function savedRecord(lab: Locator, r: DefinedTextResult) {
     await expect(node.locator(':scope > h3')).toHaveText(tensor.id);
     await expect(node.locator(':scope > p')).toHaveText(`${tensor.axes.map((axis, k) => `${axis}=${tensor.shape[k]}`).join(' × ')} · ${tensor.dtype} · precision ${tensor.precision} · ${tensor.provenance}`);
     await expect(node.locator('thead th').nth(1)).toHaveText('Stored value');
-    await expect(node.locator('tbody td')).toHaveText(tensor.values.map(String));
+    await expect(node.locator('tbody td')).toHaveText(tensor.values.map(display));
   }
   for (const [i, data] of [r.outputs, r.texts].entries()) {
     const list = inspector.locator(':scope > dl').nth(i);
     await expect(list.locator('dt')).toHaveText(Object.keys(data));
-    await expect(list.locator('dd')).toHaveText(Object.values(data).map(v => i === 1 ? JSON.stringify(v) : String(v)));
+    await expect(list.locator('dd')).toHaveText(Object.values(data).map(v => i === 1 ? JSON.stringify(v) : display(v)));
   }
 }
 async function graded(lab: Locator, r: DefinedTextResult) {

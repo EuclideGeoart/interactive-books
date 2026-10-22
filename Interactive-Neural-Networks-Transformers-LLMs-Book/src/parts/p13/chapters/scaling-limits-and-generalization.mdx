@@ -1,0 +1,401 @@
+---
+chapterId: IV-54
+title: "Scaling Limits and Generalization"
+description: "Separate capacity, update count, label quality and validation membership sensitivity in a tiny fixed-feature regression experiment with fully worked half-MSE gradients."
+prerequisites: [IV-52, III-04, III-36]
+---
+
+import PrerequisiteLink from "../../../ui/PrerequisiteLink.astro";
+import PythonSource from "../../../ui/PythonSource.astro";
+import IV54Lab from "../IV54Lab";
+import generalizationSource from "../../../../code/python/p13/generalization_reference.py?raw";
+import iv54Source from "../../../../code/python/p13/iv54.py?raw";
+
+A model can improve its training score without becoming more useful on new inputs. It can also have enough adjustable numbers to express the right answer, yet take a poor step toward it. We will separate four questions: what the model can represent, how many updates it takes, which answers it trains against, and how much its reported validation score depends on the few points we inspect.
+
+**Generalization** means prediction quality on inputs beyond those used for parameter updates.
+
+**Learning objective:** Distinguish capacity, compute, data quality and evaluation uncertainty.
+
+In <PrerequisiteLink id="IV-52" />, a frozen toy decoder supplied features to a trainable class readout, using cross-entropy. Here we deliberately use a **smaller scalar regression network**. Scalar means one number; regression predicts a numeric target rather than a class. A readout combines fixed input features into that prediction. Its hidden ReLU features stay fixed, and its loss is half the mean squared error. This lets us follow every training and validation example without implying that we trained a language model or differentiated an entire Transformer.
+
+<IV54Lab client:load />
+
+## Four different questions
+
+**Capacity** means the outputs a model can represent as its allowed parameters vary. Our choice enables two or three coordinates while always storing three. **Compute** here means a bounded number of full-batch updates: each update uses all four training samples together. Evaluation computes predictions and losses at given parameters; a diagnostic reports information without changing those parameters. We count that work separately. **Data quality** means whether one known training answer is deliberately wrong. **Evaluation uncertainty** here means the descriptive sensitivity of a validation mean to leaving out one of four saved validation losses.
+
+These are different interventions. A larger capacity does not choose good parameters for us. An extra update can move the parameters in the wrong direction. A smaller observed training loss can mean fitting a wrong label. A precise mean over four selected points does not establish performance outside those points. Review <PrerequisiteLink id="III-04" /> for the roles of training, validation and testing, and <PrerequisiteLink id="III-36" /> for learning curves and the risk of selecting a model against the same validation set repeatedly.
+
+The experiment has exactly four numerical inputs, in this order:
+
+<div class="table-scroll" role="region" aria-label="Four experiment inputs and allowed values" tabindex="0">
+
+| Input | Default | Allowed values | Meaning |
+| --- | --- | --- | --- |
+| `capacity` | 1 | 0 or 1 | 0 freezes the negative-side coefficient; 1 enables it |
+| `updates` | 2 | Integers 0 through 3 | Number of simultaneous full-batch parameter replacements |
+| `corrupt` | 0 | 0 or 1 | 1 changes only the first observed training label |
+| `eta` | 1/4 | Finite numbers from 0 through 2 | Learning rate, written $\eta$ in equations |
+
+</div>
+
+Changing a case starts from the same zero parameters. It does not continue training the preceding case. Zero updates still has an initial evaluation and diagnostic gradient. A zero learning rate still performs the requested updates and subsequent evaluations, although the parameter values do not move. All four inputs must be valid in either case; an inactive control does not excuse an invalid value. A learning rate of 2 is valid and supplies a useful overshoot counterexample.
+
+## Explore one calculation without changing its evidence
+
+Start with **Reset example**. The four summary boxes report the **final** observed training half-MSE, clean training half-MSE, validation half-MSE and enabled parameter count. The default has two updates, so the stage table contains stages 0, 1 and 2. The inspection selectors initially show stage 0. Its table explains the first update while the summary still reports the final stage 2; those are deliberately different views of one calculation.
+
+The first three raw controls are choices; the learning rate accepts a finite number in its stated range. An empty or out-of-range learning-rate entry shows an error and hides the numerical projection and graded questions until it is valid. It is not silently clamped to a nearby valid case. Every raw edit starts from zero again, returns the calculation trace to its beginning and clears graded answers. Reset restores all four defaults and clears answers too.
+
+Below the stage table are four separate **inspection-only** selectors:
+
+<div class="table-scroll" role="region" aria-label="Four saved-evidence inspection selectors" tabindex="0">
+
+| Selector label | What it selects from the saved calculation |
+| --- | --- |
+| Evaluated stage (inspection only) | One actual stage from 0 through `updates`; all eight sample rows, gradients, omissions and any following update belong to that stage |
+| Sample (inspection only) | One of `train0` through `train3`, then `validation0` through `validation3`, for detailed feature, forward and loss operations |
+| Readout coordinate (inspection only) | `aPlus`, `aMinus` or `b` for the four observed-error contributions and selected coordinate update |
+| Omitted validation sample (inspection only) | Which of `validation0` through `validation3` is left out of the detailed three-loss accumulation |
+
+</div>
+
+These selectors do not retrain, change the four raw inputs, move the calculation trace or clear graded answers. The stage index is bounded before reading a saved stage: if stage 3 was selected and you reduce updates to 0, inspection shows the available stage 0 immediately. Increasing updates later may reveal the remembered selection again. Sample, coordinate and omission selections are also bounded to their current saved domains. Reset restores the numerical case; choose stage 0 explicitly when following the first-step arithmetic below.
+
+Try the following guided comparisons. These are explorations of the one lab, not additional graded questions:
+
+1. With the defaults, inspect stage 0, sample `train0` and coordinate `aMinus`. Open the selected-sample details to follow both products, their sum, the bias addition, the error, its square and its half-loss. Open the objective sums to see the four additions and division by 4. The gradient contribution table divides its last sum by 4 too.
+2. Change capacity to 0. The mathematical `aMinus` gradient is still visible, but its effective gradient and committed coordinate are positive zero. The update table retains all three coordinates, including the frozen proposal; no training rows disappear.
+3. Select the final evaluated stage. It retains predictions, all three means, all three diagnostic gradients and all omissions, but has **no next-update table or extra stage**. Setting updates to 0 makes stage 0 that final stage. Setting the learning rate to 0 with positive updates instead keeps all requested transitions, evaluations and work counts, with unchanged parameters.
+4. Set full capacity, one update, clean labels and learning rate 2. Compare stages 0 and 1 to examine a valid overshoot. Then compare clean and corrupted labels at learning rate 1/4 with one update: observe the three distinct loss reports rather than assuming a wrong label must worsen every finite-step validation score.
+
+For a validation sample, the table explicitly says there is no observed training label or training-objective loss; those cells are not missing zeros. For coordinate `b`, contributions are the observed errors directly, without fictitious feature products. The omission selector reveals three included original indices, their saved losses and each running sum. The following details show the actual minimum/maximum comparisons.
+
+**Previous step**, **Next step** and **Calculation step** move through the saved operation trace independently of local inspection and clear graded answers. Detailed operations mark a matching trace step when it is among the selected details; trace navigation does not choose a new local stage for you. The full inspector exposes the same stored scalars, text and named tensors. Each wide evidence table is a named keyboard-focusable scroll region. The five graded questions occur only inside this lab: fixed questions state their cases, and the live interpretation question uses the complete current calculation's final results, not the locally inspected stage.
+
+## Eight genuine examples, with different jobs
+
+A **sample** is an input and its target answer. A **feature** is a number extracted from an input. A **parameter** is a stored model number; an enabled parameter may change during training. The **prediction** is the model's numerical answer. An **error** is prediction minus target, including its sign. A **loss** turns that error into a nonnegative penalty.
+
+Our authored rule is $y=|x|$: the target is the distance of $x$ from zero. The fixed hidden features are
+
+$$
+\phi_+(x)=\max(0,x),\qquad \phi_-(x)=\max(0,-x).
+$$
+
+ReLU, the rectified linear unit, keeps a positive input and replaces a negative input with zero. The positive-side feature responds to positive $x$; the negative-side feature responds to negative $x$. Both features are computed for every example, including the feature whose value is zero.
+
+<div class="table-scroll" role="region" aria-label="All eight authored samples, fixed features and target provenance" tabindex="0">
+
+| Split and index | $x$ | $\phi_+$ | $\phi_-$ | Clean target | Observed target when corrupt=1 |
+| --- | --- | --- | --- | --- | --- |
+| Train 0 | −1 | 0 | 1 | 1 | 3/2 |
+| Train 1 | −1/2 | 0 | 1/2 | 1/2 | 1/2 |
+| Train 2 | 1/2 | 1/2 | 0 | 1/2 | 1/2 |
+| Train 3 | 1 | 1 | 0 | 1 | 1 |
+| Validation 0 | −3/4 | 0 | 3/4 | 3/4 | Unchanged: 3/4 |
+| Validation 1 | −1/4 | 0 | 1/4 | 1/4 | Unchanged: 1/4 |
+| Validation 2 | 1/4 | 1/4 | 0 | 1/4 | Unchanged: 1/4 |
+| Validation 3 | 3/4 | 3/4 | 0 | 3/4 | Unchanged: 3/4 |
+
+</div>
+
+The training and validation inputs are disjoint: none of the four validation inputs appears in training. All eight feature pairs are also distinct. These are fixed, hand-authored grids, not random draws or a random split. We do not assert that they are independent and identically distributed (IID) samples from a population: independently drawn examples all following the same probability distribution. There is no final unseen test set here.
+
+With `corrupt=0`, observed training targets equal the clean targets. With `corrupt=1`, only Train 0 changes from 1 to 3/2 in the **observed** labels. Its clean truth remains 1 so we can separately diagnose the effect. Validation targets never change and never contribute to the training gradient. Training can still change validation predictions because both splits use the same parameters.
+
+## What can this network express?
+
+Store the parameter column $\theta=(a_+,a_-,b)^T$, initially all positive zeros. The superscript $T$ means transpose: writing the tuple as a column. Its three coordinates are the positive-side coefficient, negative-side coefficient and bias. The prediction is
+
+$$
+\widehat y(x)=\bigl(a_+\phi_+(x)+a_-\phi_-(x)\bigr)+b.
+$$
+
+The hat marks a prediction, not a target. The parentheses specify the arithmetic: compute both products, add them, then add $b$. The bias shifts every prediction by the same amount. For example, at $x=-1/2$, the products are $a_+\cdot0$ and $a_-\cdot(1/2)$, so the prediction is $a_-/2+b$.
+
+At capacity 1, all three coordinates are enabled. Choosing $(a_+,a_-,b)=(1,1,0)$ expresses $|x|$ for every real $x$, since its two ReLU parts sum to $|x|$. This is an algebraic property of this architecture and target; it does not say a few updates reach those parameters or demonstrate learned population generalization.
+
+At capacity 0, $a_-$ is frozen at positive zero: two enabled coordinates, still three stored. Every negative input then predicts $b$. One constant cannot equal both negative-side training targets 1 and 1/2. More updates cannot remove that representational restriction. Both features, both prediction products and all three mathematical gradients are still computed; enabling fewer coordinates is not a measured hardware or FLOP saving.
+
+A **tensor** is an array with named axes. A shape tells us how many entries lie along each axis. In ordinary column-vector mathematics, one augmented feature column is $f(x)=(\phi_+,\phi_-,1)^T:[3,1]$, and $\theta:[3,1]$. The row $\theta^T:[1,3]$ times $f:[3,1]$ gives one scalar $[1,1]$. The final 1 represents the bias coefficient; **do not add another bias** after using that augmented form.
+
+For a batch, explicitly turn the feature columns into rows of a design matrix $F:[4,3]$. Its axes are Sample, Coordinate; columns are positive feature, negative feature, bias-one. Then $F\theta:[4,1]$ gives four predictions. This is an explanatory equivalent of the separate-product, bias-last scalar calculation above. Predictions, targets, errors and half-losses each have a Sample axis of length 4 per split. A conceptual array of the two features for all eight inputs would have shape `[8,2]`, axes Sample, Feature; the stored data table includes those features alongside inputs and targets. No reshape silently changes samples into features. Review <PrerequisiteLink id="II.9" /> for matrix–vector multiplication and <PrerequisiteLink id="II.4" /> for the dot product.
+
+### Match the shapes to the saved tensors
+
+The implementation stores a three-entry vector as `[3]`; its mathematical column interpretation remains `[3,1]`. A **field axis** names which quantities share one row. Values are flattened in row order for storage: finish one row's fields before starting the next. The inspector publishes field names and provenance (where each value came from), so a storage position is not an unexplained feature or extra sample. Let $S=\texttt{updates}+1$ be the number of evaluated stages. A name beginning `stage_s_` belongs to one selected stage $s$; there is no additional hidden history tensor for every possible quantity.
+
+<div class="table-scroll" role="region" aria-label="Actual saved tensor shapes, named axes and field meanings" tabindex="0">
+
+| Saved tensor or suffix | Shape and named axes | Entries in field order |
+| --- | --- | --- |
+| `Data` | `[8,5]`: Sample, DataField | `x`, `phiPlus`, `phiMinus`, clean target, observed-target slot; the validation slot copies clean truth and is never an optimizer label |
+| `InitialTheta`, `EnabledMask`, `stage_s_Theta` | `[3]`: Coordinate | `aPlus`, `aMinus`, `b`; the mask entries are integer enabled selectors |
+| `stage_s_Forward` | `[8,4]`: Sample, ForwardField | Positive product, negative product, product sum, prediction |
+| `stage_s_TrainLoss` | `[4,8]`: TrainSample, TrainLossField | Observed target/error/square/half, then clean target/error/square/half |
+| `stage_s_ValidationLoss` | `[4,4]`: ValidationSample, ValidationLossField | Clean target, error, square, half-loss |
+| `stage_s_Means` | `[3]`: Objective | Observed training, clean training, validation half-MSE |
+| `stage_s_GradientRows` | `[3,4,2]`: Coordinate, TrainSample, GradientRowField | Each actual contribution and its ordered running sum |
+| `stage_s_MathematicalGradient`, `stage_s_EffectiveGradient` | `[3]`: Coordinate | All mathematical derivatives, or the selected optimizer derivatives |
+| `stage_s_OmissionRows` | `[4,3,3]`: Omission, IncludedPosition, OmissionRowField | Original validation index, saved half-loss, running sum for each included position |
+| `stage_s_OmissionMeans` | `[4]`: Omission | Mean after omitting validation index 0, 1, 2 or 3 |
+| `stage_s_RangeComparisons` | `[3,7]`: Comparison, RangeField | Candidate, old minimum, old maximum, lower flag, higher flag, selected minimum, selected maximum |
+| `stage_s_OmissionRange` | `[2]`: Endpoint | Minimum, maximum of the four omission means |
+| `stage_s_Stats` | `[7]`: StageField | Three means, omission minimum, omission maximum, diagnostic-only flag, next-update flag |
+| `update_t_Update` | `[3,7]`: Coordinate, UpdateField | Old value, mathematical gradient, effective gradient, enabled flag, delta, proposal, committed value; $t=s+1$ only when an update exists |
+| `StageMetrics` | `[S,3]`: Stage, Objective | Three actual objective means at every evaluated stage |
+| `StageTheta` | `[S,3]`: Stage, Coordinate | Three actual coordinates at every evaluated stage |
+
+</div>
+
+A flag is 0 for false and 1 for true. The data type (**dtype**) is `float64`, a binary64 number, except `EnabledMask`, which uses `int32`, a signed integer type. Index and flag fields inside mixed numeric tables still describe discrete choices, not additional measurements. Display precision metadata does not change stored arithmetic. In particular, there is no update tensor after the final stage and no padded update tensor when updates is zero.
+
+## One loss, three reporting roles
+
+For sample index $i$, define $e_i=\widehat y_i-y_i$ and its half-squared loss $\ell_i=e_i^2/2$. The index $i$ runs over the four samples of one split. Squaring removes the error's sign; halving makes the derivative especially simple. For $n=4$ examples, the dataset **half-MSE** is
+
+$$
+L=\frac{1}{n}\sum_{i=0}^{n-1}\ell_i
+ =\frac{1}{2n}\sum_{i=0}^{n-1}e_i^2
+ =\frac{1}{8}\sum_{i=0}^{3}e_i^2.
+$$
+
+$\sum$ means add the indexed quantities, and $n$ is the number of examples, not the number of enabled parameters. Ordinary MSE omits the factor 1/2; all losses in this chapter include it. This is regression, with no class threshold, accuracy percentage or cross-entropy.
+
+Report three means: **observed training** uses the labels available to the optimizer; **clean training** uses the retained true training labels; **validation** uses only the clean validation labels. Only the first is optimized. Each training sample computes its observed and clean error, square and half-loss separately, even when the labels agree. A validation sample computes its clean loss. Reductions start at floating positive zero, add the four half-losses in dataset order, then divide by 4. Display rounding never feeds back into these operations.
+
+## Work the default first step by hand
+
+This is the default case `capacity=1, updates=2, corrupt=0, eta=1/4`. The fractions below are hand-derived mathematical anchors, not a report of an executed training run or values to substitute for recomputation.
+
+At stage 0, $\theta_0=(0,0,0)$, so all eight predictions are zero. Ordered training errors are $(−1,−1/2,−1/2,−1)$; squares are $(1,1/4,1/4,1)$; half-losses are $(1/2,1/8,1/8,1/2)$. The running half-loss sums are $1/2,5/8,3/4,5/4$. Dividing the last sum by 4 gives both initial training means $5/16$.
+
+Validation errors are $(−3/4,−1/4,−1/4,−3/4)$. Their squares are $(9/16,1/16,1/16,9/16)$, and half-losses $(9/32,1/32,1/32,9/32)$. Ordered sums are $9/32,10/32,11/32,20/32$; dividing by 4 gives $L_{\mathrm{val},0}=5/32$. Its smaller initial mean reflects these different input magnitudes, not successful training.
+
+A **gradient** is one derivative per parameter: the local loss change per small change in that coordinate. For the observed training objective, the three mathematical derivatives are
+
+$$
+g_+=\frac{1}{4}\sum_{i=0}^{3}\phi_+(x_i)e_i,
+\qquad g_-=\frac{1}{4}\sum_{i=0}^{3}\phi_-(x_i)e_i,
+\qquad g_b=\frac{1}{4}\sum_{i=0}^{3}e_i.
+$$
+
+Here $g_+,g_-,g_b$ correspond to $a_+,a_-,b$. Each $e_i$ in these formulas uses the **observed training label** at the same old parameter vector. There are no validation terms.
+
+<div class="table-scroll" role="region" aria-label="Initial gradient contributions and ordered sums" tabindex="0">
+
+| Gradient | Four ordered row contributions | Ordered running sums | Divide by 4 |
+| --- | --- | --- | --- |
+| $g_+$ | $0,0,−1/4,−1$ | $0,0,−1/4,−5/4$ | $−5/16$ |
+| $g_-$ | $−1,−1/4,0,0$ | $−1,−5/4,−5/4,−5/4$ | $−5/16$ |
+| $g_b$ | $−1,−1/2,−1/2,−1$ | $−1,−3/2,−2,−3$ | $−3/4$ |
+
+</div>
+
+The feature rows multiply feature by error. The bias row directly sums errors; no extra multiplication by 1 is needed in that scalar calculation. Every sum starts at positive zero.
+
+The **effective gradient** is what the optimizer is allowed to use. Capacity 1 selects all three mathematical derivatives. Capacity 0 selects $(g_+,0,g_b)$ while retaining $g_-$ for explanation. This selection is a gate, not a claim that $g_-$ mathematically equals zero.
+
+For coordinate index $j=0,1,2$ (positive coefficient, negative coefficient, bias), form $\delta_j=\eta g_{\mathrm{effective},j}$ and propose $\theta_{0,j}-\delta_j$. At full capacity the three deltas are $(−5/64,−5/64,−3/16)$, so
+
+$$
+\theta_1=\left(0-(-5/64),\;0-(-5/64),\;0-(-3/16)\right)
+         =(5/64,5/64,3/16).
+$$
+
+All three use the same $\theta_0$ and same gradient. Computing a later gradient after changing the first coordinate would be a different algorithm. Gradient descent subtracts a learning-rate-scaled gradient. This is the full-batch form of an SGD (stochastic gradient descent) update; stochastic means randomly sampled, but there is no such sampling here. The frozen coordinate also retains its delta and proposed subtraction, but its committed value is explicitly positive zero. Thus the restricted first state is $(5/64,0,3/16)$ even though its mathematical $g_-=-5/16$.
+
+Now really evaluate all eight points at $\theta_1$; the update's old loss is not its new loss.
+
+<div class="table-scroll" role="region" aria-label="Complete hand-derived default first-state predictions, errors and half-losses" tabindex="0">
+
+| Sample $x$ | Positive product | Negative product | Product sum | Prediction after $+3/16$ | Clean error | Half-loss |
+| --- | --- | --- | --- | --- | --- | --- |
+| Train −1 | 0 | 5/64 | 5/64 | 17/64 | −47/64 | 2209/8192 |
+| Train −1/2 | 0 | 5/128 | 5/128 | 29/128 | −35/128 | 1225/32768 |
+| Train 1/2 | 5/128 | 0 | 5/128 | 29/128 | −35/128 | 1225/32768 |
+| Train 1 | 5/64 | 0 | 5/64 | 17/64 | −47/64 | 2209/8192 |
+| Validation −3/4 | 0 | 15/256 | 15/256 | 63/256 | −129/256 | 16641/131072 |
+| Validation −1/4 | 0 | 5/256 | 5/256 | 53/256 | −11/256 | 121/131072 |
+| Validation 1/4 | 5/256 | 0 | 5/256 | 53/256 | −11/256 | 121/131072 |
+| Validation 3/4 | 15/256 | 0 | 15/256 | 63/256 | −129/256 | 16641/131072 |
+
+</div>
+
+For example, Train −1/2 has error $29/128-1/2=-35/128$, square $1225/16384$, then half-loss $1225/32768$. Training running sums, with denominator 32768, have numerators $8836,10061,11286,20122$. Dividing the final sum by 4 gives both training means **10061/65536**. Validation running sums, with denominator 131072, have numerators $16641,16762,16883,33524$. Dividing by 4 gives **8381/131072**.
+
+The default requests two updates. At stage 1, the next gradient is $(−223/1024,−223/1024,−129/256)$, giving $\theta_2=(543/4096,543/4096,321/1024)$. This stage needs its own evaluation: hand-derived train errors are $(−2269/4096,−985/8192,−985/8192,−2269/4096)$; validation errors are $(−5523/16384,1583/16384,1583/16384,−5523/16384)$. The two positive inner validation errors are real overpredictions. Squaring, halving, ordered summing and dividing by 4 gives training **21563669/268435456** and validation **16504709/536870912**. These hand anchors explain the case; they do not replace actual stage calculations.
+
+<details>
+<summary>Follow the default second update and final evaluation in full</summary>
+
+At stage 1, the positive-coefficient contributions are $0,0,-35/256,-47/64$, giving running sums $0,0,-35/256,-223/256$. The negative-coefficient contributions are $-47/64,-35/256,0,0$, with sums $-188/256,-223/256,-223/256,-223/256$. Each final sum divided by 4 is $-223/1024$. The bias directly adds the errors: its running sums are $-94/128,-129/128,-164/128,-258/128$, then division by 4 gives $-129/256$.
+
+Multiply these three gradients by $\eta=1/4$ to obtain deltas $(-223/4096,-223/4096,-129/1024)$. From the common old state, each feature coefficient becomes $320/4096-(-223/4096)=543/4096$; the bias becomes $192/1024-(-129/1024)=321/1024$. Commit all three together. With clean labels and symmetric coefficients, opposite inputs of equal magnitude have equal predictions; one of the two feature products is zero at each input.
+
+<div class="table-scroll" role="region" aria-label="Hand-derived default second-state products, predictions and losses" tabindex="0">
+
+| Split / input magnitude | Nonzero feature product | Bias in the same denominator | Prediction | Error | Square | Half-loss |
+| --- | --- | --- | --- | --- | --- | --- |
+| Train 1 | 543/4096 | 1284/4096 | 1827/4096 | −2269/4096 | 5148361/16777216 | 5148361/33554432 |
+| Train 1/2 | 543/8192 | 2568/8192 | 3111/8192 | −985/8192 | 970225/67108864 | 970225/134217728 |
+| Validation 3/4 | 1629/16384 | 5136/16384 | 6765/16384 | −5523/16384 | 30503529/268435456 | 30503529/536870912 |
+| Validation 1/4 | 543/16384 | 5136/16384 | 5679/16384 | 1583/16384 | 2505889/268435456 | 2505889/536870912 |
+
+</div>
+
+In original training order, use denominator 134217728 for half-losses. Their numerators are $20593444,970225,970225,20593444$; running-sum numerators are $20593444,21563669,22533894,43127338$. Divide the last sum by 4 and simplify to $21563669/268435456$. For validation, denominator 536870912 gives half-loss numerators $30503529,2505889,2505889,30503529$; running sums are $30503529,33009418,35515307,66018836$. Divide by 4 to obtain $16504709/536870912$.
+
+Stage 2 is the default's final evaluation. Its mathematical gradients are still computed for inspection, but they cause no third update. These exact hand fractions describe this named dyadic case (a fraction is dyadic when its denominator is a power of two) only; they are not a table of answers used by the lab.
+
+</details>
+
+## Why the gradient has this form
+
+For one sample, differentiating $e_i^2/2$ with respect to $e_i$ gives $e_i$. Changing $a_+$ changes prediction by $\phi_+(x_i)$ times that change. The chain rule therefore gives $e_i\phi_+(x_i)$. The negative feature works the same way. Changing $b$ changes prediction one-for-one, giving $e_i$. Finally the mean divides each sum by 4. There is no extra factor 2 because the half in the loss cancels it.
+
+The hidden features do not depend on the trained coordinates. Prediction is linear in those coordinates; squaring a linear expression makes the objective **quadratic** in them, and its gradient linear plus a constant. ReLU is nonlinear in $x$, but we are not differentiating $x$ or training the hidden features. All authored $x$ are nonzero. This does not assert that ReLU has a unique derivative at zero.
+
+<details>
+<summary>Optional deeper derivation: the matrix quadratic</summary>
+
+Using the training row design $F$ defined above, let $y:[4,1]$ be the observed target column. Let $H=F^TF/4:[3,3]$, $c=F^Ty/4:[3,1]$, and $q=y^Ty/8$ be a scalar. Expanding the sum of squared errors gives
+
+$$
+L(\theta)=\tfrac12\theta^TH\theta-c^T\theta+q,
+\qquad \nabla L(\theta)=H\theta-c,
+$$
+
+$$
+H=\begin{pmatrix}5/16&0&3/8\\0&5/16&3/8\\3/8&3/8&1\end{pmatrix}.
+$$
+
+$\nabla L$ names the whole gradient column. Clean labels give $c=(5/16,5/16,3/4)^T$ and $q=5/16$; the corrupted observed labels give $c=(5/16,7/16,7/8)^T$ and $q=15/32$. Features determine $H$, so changing the label leaves $H$ unchanged. This is an exact-real derivation, not a different floating-point reduction to substitute into the scalar trace. The ideal full-capacity representation $(1,1,0)$ is not an extra point in a three-update trajectory.
+
+</details>
+
+## More capacity, more steps and better labels are different claims
+
+A first restricted clean update gives training **22477/131072** and validation **18877/262144**. These exceed the full-capacity first-step values in this named case. They do not prove that greater capacity always improves validation at every step or for every target.
+
+For a concrete step-size failure, keep full capacity and clean labels but set $\eta=2$. The initial gradient is unchanged, giving $\theta_1=(5/8,5/8,3/2)$. At training magnitudes 1 and 1/2, predictions are $17/8$ and $29/16$; errors are $9/8$ and $21/16$. Thus
+
+$$
+L_{\mathrm{train},1}
+=\frac{2(9/8)^2+2(21/16)^2}{8}
+=\frac{765}{1024}
+>\frac{320}{1024}=\frac{5}{16}.
+$$
+
+This is a valid update that increases loss. The negative gradient points downhill locally; a large finite move can pass the useful region. Extra steps are not a guarantee of progress, and a trajectory may rise, fall or plateau.
+
+Now keep $\eta=1/4$ and full capacity but corrupt only Train 0. Initially the observed mean becomes **15/32**, while clean training remains **5/16** and validation **5/32**. The observed gradient is $(−5/16,−7/16,−7/8)$, giving $\theta_1=(5/64,7/64,7/32)$. Its observed training mean is **16201/65536**, clean training **8649/65536**, and validation **6969/131072**.
+
+The last value is **smaller** than the clean-label first-step validation mean $8381/131072$. A bad label has accidentally improved this particular small validation score at this particular early step. The clean first step was underpredicting; the changed slope and bias move some predictions closer to this grid's targets. The negative outer validation error magnitudes become $115/256$ and $121/256$, with inner errors $−1/256$ and $−3/256$. This is neither universal harm from noise at every finite step nor evidence that corrupting labels improves generalization. It demonstrates why the optimized labels, the retained truth and the evaluation set must be named separately.
+
+## What the saved stages count
+
+Stage $s$ means the parameters after $s$ completed updates, where $s=0,\ldots,u$ and $u=\texttt{updates}$. Evaluate all eight samples at that stage's same parameter vector; compute the three means and the observed training gradient there. If $s<u$, use that gradient for one simultaneous update. At $s=u$, the gradient is **diagnostic only**: it is not an extra SGD step. There are no padded stages or hidden copies of an old forward pretending to evaluate new parameters.
+
+<div class="table-scroll" role="region" aria-label="Actual work counts per requested update" tabindex="0">
+
+| Work quantity | Count for $u$ updates | Default $u=2$ |
+| --- | --- | --- |
+| Fixed feature maps, computed once | 8 | 8 |
+| Evaluated stages | $u+1$ | 3 |
+| Sample forward evaluations | $8(u+1)$ | 24 |
+| Three-coordinate gradient batches, including final diagnostic | $u+1$ | 3 |
+| Training-row contributions to those gradient batches | $4(u+1)$ | 12 |
+| Optimizer batches | $u$ | 2 |
+| Training rows used for actual updates | $4u$ | 8 |
+| Stored-coordinate update records | $3u$ | 6 |
+| Enabled-coordinate updates | $2u$ or $3u$ | 4 or 6 |
+| Validation omission means | $4(u+1)$ | 12 |
+
+</div>
+
+Each gradient batch contains three contractions over the same four rows: here a contraction means accumulating the row contributions into one coordinate's derivative. These are algorithmic counts, not timings, throughput (work per unit time) or FLOPs (floating-point operation counts). Frozen-coordinate arithmetic still occurs, and diagnostic work is disclosed separately. Inspecting another saved sample, coordinate or stage should use that saved evidence; it must not create a hidden forward evaluation. A plotted line between evaluated stages can only guide the eye; it is not evidence of additional measured points or a fitted scaling law.
+
+## Four validation omissions: descriptive sensitivity
+
+At one saved stage, call the four validation half-losses $v_0,v_1,v_2,v_3$. The all-four mean is $(v_0+v_1+v_2+v_3)/4$. For each omitted index $k$, compute $m_k$: start at positive zero, add the other **three saved losses in their original order**, then divide by 3. For example, omitting index 1 uses $v_0,v_2,v_3$. This is three additions and one division, not a rounded total-minus-omitted shortcut.
+
+At initialization, $(v_0,v_1,v_2,v_3)=(9/32,1/32,1/32,9/32)$. Omitting index 0 gives ordered sums $1/32,2/32,11/32$, then $m_0=11/96$. Omitting index 1 gives $9/32,10/32,19/32$, then $m_1=19/96$. Omitting index 2 also gives $19/96$, and omitting index 3 gives $11/96$. Their exact-real minimum and maximum are **[11/96,19/96]**, around the all-four mean $5/32$.
+
+That range reports **descriptive membership sensitivity on these four authored validation points**. All four subsets overlap and reuse saved losses. There is no retraining, cross-validation with retraining, new random draw, re-split or extra forward call. It is not a confidence interval, population error bound or independent replication. Equal subset means would only say that these particular omissions give equal means; they would not remove uncertainty outside this grid.
+
+Repeatedly choosing capacity, step count or learning rate by the best displayed validation score can overfit the selection to these four points. Disjointness from training is useful, but it does not make this grid a representative population or an untouched final test set.
+
+## Exact fractions and computer values
+
+The hand-worked fractions express real-number mathematics. **Binary64** stores a number using 64 bits, with 53 significant binary digits for normal nonzero values. Each separate addition, subtraction, product and division rounds to the nearest representable value; if two are equally near, ties-to-even selects the one with an even last significand bit. Gradual underflow allows smaller values with fewer significant bits before rounding to zero. There is no fused multiply-add combining a product and addition into one rounding. Inputs and intermediate results must be finite, meaning neither infinity nor the invalid numeric marker NaN. The local tables display decimal strings that recover the saved binary64 value when read back; those strings are not exact-real fractions. Positive and negative zero represent the same real zero but have different stored signs; the local operation tables preserve that distinction. In particular, dividing the omission sums by 3 generally rounds even when the input losses are exactly representable powers-of-two fractions. Do not infer that every allowed learning rate has an exact rational trajectory in binary64, or that equal printed decimals imply equal stored words.
+
+The mathematical gradient describes the underlying real quadratic at the saved represented parameters. It is not a derivative through the discontinuities of floating-point rounding. Independent checking must separately account for operation order, rounding and signed zero. A hand derivation explains a named case; it does not certify a program's numerical correctness. All program execution and checks described here remain UNRUN.
+
+## Read the actual Python mechanics
+
+The complete source below is `p13/generalization_reference.py`, imported directly from the reference file. NumPy stores the input grids and the three-coordinate parameter vector; explicit scalar loops perform the arithmetic. There is no matrix library reduction hiding a different addition order. This file provides the numerical mechanics and retained evidence; its internal evidence dictionary is not the five-field public lesson record.
+
+Read it in this order:
+
+1. `raw_state` captures the four values, checks all four numerical inputs before their domains, then normalizes the discrete selectors. It excludes booleans and strings rather than coercing them. `fixed_data` computes the eight actual feature pairs once for `mechanics_experiment`, retaining clean and observed targets separately.
+2. `_loss` saves the target, error, square and division by 2. `_mean` saves every `previousSum`, added value and new sum, followed by its explicit divisor and mean. These same ordered reductions explain the hand arithmetic above.
+3. `_evaluate` computes each prediction's `plusProduct`, `minusProduct`, `featureSum` and bias addition from one saved `theta`. It evaluates both training target roles separately, the validation losses, all three `mathematicalGradient` entries and the selected `effectiveGradient`. Its omissions reuse the saved validation losses. The range starts from the first actual omission mean and retains the subsequent comparisons; it never invents a numerical sentinel or another model evaluation.
+4. `mechanics_experiment` appends one evaluation per actual stage. Each update saves `old`, mathematical and effective gradients, `delta`, `proposed` and `committed` for every coordinate. It builds the complete `next_theta` before replacing the NumPy vector. The last stage has `usedForUpdate=0`, with a real final evaluation and diagnostic gradient.
+5. `work` records the actual loop counts. In addition to the table above, each stage has three gradient contractions, eight feature-error products, twelve loss records, twelve additions for the three loss means, twelve gradient additions, twelve omission additions and six range comparisons. Twelve loss records means two target roles on each of four training forwards plus one on each of four validation forwards; it does not mean twelve forward evaluations.
+
+The separate `evaluate_generalization(theta, capacity, corrupt)` endpoint evaluates an arbitrary finite three-coordinate state with fresh fixed data. It performs no update and does not certify that the supplied state came from training. The stage loop uses its retained data and internal `_evaluate` directly; it does not secretly call this endpoint to make extra copies of the forward computation. Its mathematical derivative is still with respect to the readout coordinates, not the discrete selectors.
+
+The helper's numerical inputs and intermediates have explicit finite guards. Only its known `NumericalFault` family denotes a declared input or numerical failure; an unknown programming failure should not be reinterpreted as a valid numerical answer. Reading or displaying this source is not evidence that it has been executed or independently validated.
+
+<PythonSource source={generalizationSource} />
+
+## Read the complete Python lesson record and command line
+
+The second complete panel is `p13/iv54.py`. Keep it adjacent to `generalization_reference.py`: together they are the complete authored Python source needed for this lesson, using NumPy and Python’s standard library. The wrapper loads that adjacent helper relative to its own file location. It neither copies precomputed trajectories nor substitutes an older training program.
+
+`derive_iv54(value)` calls `mechanics_experiment(value)`, then `_defined_record` publishes the result. `_bind_evaluation` copies each saved operation's operands and answers into the ordered steps and tensors; it does not recalculate the model using a second reduction. The public record contains `status`, `outputs`, `steps`, `tensors` and `texts`. Its first four outputs are the actual final observed training mean, clean training mean, validation mean and enabled coordinate count. Later outputs retain raw controls, work counts, final state and one named copy of each operation output. This explains why the lab summary and detailed evidence describe the same calculation even when you inspect an earlier stage.
+
+The wrapper catches only the declared `NumericalFault` family from a numerical query, returning `status="unavailable"`, a code and a reason. An unknown programming or backend failure propagates. Input checking never supplies missing controls from defaults: defaults apply only when the command has no argument.
+
+The following are usage examples for later execution. They have not been run here. From the Book IV directory, no argument requests the complete default case:
+
+```bash
+python3 code/python/p13/iv54.py
+```
+
+One JSON argument **replaces the entire raw input**, so provide all four fields. JSON is a text notation for objects and numbers; use double quotes around keys, and shell single quotes around the complete object:
+
+```bash
+python3 code/python/p13/iv54.py '{"capacity":0,"updates":1,"corrupt":0,"eta":0.25}'
+```
+
+A single `-` argument reads one complete JSON value from standard input. For example, after saving that same four-field object in `case.json`:
+
+```bash
+python3 code/python/p13/iv54.py - < case.json
+```
+
+A valid query prints the complete public record as JSON. Malformed JSON, duplicate object members at any depth and nonstandard `NaN`/`Infinity` tokens produce a declared invalid-input record at the parsing boundary. A valid JSON value with missing/extra fields, wrong numeric types or an out-of-domain control is rejected by the numerical boundary instead. Even when updates is zero, every field is checked. Booleans and numeric strings are not numbers here. Integer-valued JSON numbers such as `1.0` are allowed for discrete controls. The learning rate may be zero or negative zero; its stored floating sign is preserved. More than one command-line argument prints usage on standard error and returns exit code 2. An ordinary declared unavailable record is printed with exit code 0, so inspect `status` rather than treating that exit code as numerical validation.
+
+Importing the wrapper, calling `derive_iv54` and making default, replacement or standard-input queries do **not** run its local self-checks. Only the separate explicit command requests them:
+
+```bash
+python3 code/python/p13/iv54.py --self-check
+```
+
+`source_self_check` calls six named checks: hand anchors; guards and JSON behavior; stage/work invariants; the public record; query/check isolation; and the command-line boundary. Those are commented local checks, not an independent numerical authority or proof of Python/browser parity. The explicit self-check call is outside the parsing and numerical-query catches, so a failed assertion cannot become a successful unavailable query. Every execution and self-check remains **UNRUN** here; displaying source or listing a command claims no passing result.
+
+<PythonSource source={iv54Source} />
+
+## Recap and bridge
+
+- Capacity changes which functions the enabled coordinates can express; this network always stores three coordinates.
+- Updates use observed training labels and one common old parameter vector. Final-stage gradients are diagnostic.
+- Clean training and clean validation are separate reports. A wrong training label can accidentally improve one early validation score.
+- Four omission means describe sensitivity to this grid's membership; they do not estimate population confidence.
+- A few authored toy stages cannot establish universal LLM scaling laws, frontier performance, hardware tradeoffs or an empirical scaling exponent.
+
+Part XIII connected data boundaries, actual updates, continuation state and evaluation limits. Part XIV turns to **Fine-Tuning and Alignment**: once a starting model and evaluation question are fixed, which parameters should adaptation change, and what can a chosen objective establish? The distinctions between representational capacity, optimization and evidence remain essential.
