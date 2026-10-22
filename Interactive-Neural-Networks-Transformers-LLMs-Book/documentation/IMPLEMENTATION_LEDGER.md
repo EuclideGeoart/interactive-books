@@ -20,10 +20,10 @@ Branch: feature/book-iv-implementation. Baseline: 1e2f2ba48b86a12033e1c16e2cb8bb
 | p10 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Complete four-chapter language-model Part; two sequential source packets |
 | p11 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Four complete inference chapters; all packet authors closed; owner integration |
 | p12 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Three complete cache chapters; both packets and all authors closed |
-| p13 | IV51 SOURCE-REVIEWED; IV52–54 follow | DEFERRED | One chapter/five exercises integrated; whole Part pending |
+| p13 | IV51–52 SOURCE-REVIEWED; IV53–54 follow | DEFERRED | Two chapters/ten exercises integrated; whole Part pending |
 | p14–p15 | Not started | DEFERRED | Sequential Parts |
 
-Substantive chapter sources authored and source-reviewed: **51/66** (IV-01–IV-51). Part source checkpoints complete: **12/15**. Planned registrations do not count as lessons.
+Substantive chapter sources authored and source-reviewed: **52/66** (IV-01–IV-52). Part source checkpoints complete: **12/15**. Planned registrations do not count as lessons.
 
 Current checkpoint: whole Part XII commit6dcac29130260e377f862f606f2b326e8d4d1fa6, followed by complete IV51 packetA source gate. Accepted source count51/66,255 corrective exercises and12/15 full Parts. IV51 complete exact packing/UI/canonical/independent authority/fixtures/unit/V5/12browser declarations and final independent review are integrated; packet source commit is recorded below after creation. IV52 actual batch/optimizer implementation follows this local checkpoint. All runtime acceptance remains deferred.
 
@@ -165,3 +165,15 @@ p13a browser source recovery: Epicurus E CLOSED/nativepreviousrunning and subseq
 
 
 p13a OWNER SOURCE GATE COMPLETE: one substantive interactive packing chapter/five actual corrective exercises; two genuine retained tokenizer records, exact six-slot integer/bool packing/positions/permissions/separate target masks; canonical NumPy five-file closure, independent nine-file complete ordered public witness with handfixtures, owner unit/V5/mutation/strictCLI/checkgraph and12literal browser scenarios. Owner+D/freshF fully reviewed actual final sources/allfiveanswers and closed all required source findings, including shared inspector dtype/rank guidance and browser disclosure/link assumptions. Ten bounded packetA contributors CLOSED, old ownership before transfer, E attribution accurately owner-only. Source51/66,255exercises,12wholeParts. Runtime0; library/codec/transport/type/DOM/layout/accessibility/offline/production acceptance still deferred. IV08/25 SOURCE-PROTECTED, NOT RUNTIME-FROZEN. No push/merge/release/deploy.
+
+
+p13a local source checkpoint: **a2229ed22946a998cb325cd469123c23b4c2d1cc**. Staged whitespace inspection completed; hooks disabled for commit to honor hold. Only active UNSIGNED future-paper file remained untracked immediately after commit; no hidden clean-checkout claim. Canonicalmain/protectedBooks unchanged, solelockedworktree retained. Source51/255/12, runtime0; all10packetArolesCLOSED. Signedp13b actual52readout-onlybatch/SGDAdam follows this checkpoint; no runtime or publication approval.
+
+
+p13b begins AFTER a2229ed: freshRussell SolExtraHigh numericalFIRST3paths, Galileo SolHigh canonical3paths, Carson SolHigh teaching2paths andBernoulli SolExtraHigh independent4paths, fourdirectdisjointroles. Confucius paper-only stage COMPLETE+CLOSED beforethese4, exact-realdefault15gradients/weightedmean/Adamstate/constructive validlossincreaseproof and actualoldfeature/frame reconciliation owner-adopted. NewV3roundoffbudget/actualnewloops/modelinventory pending; parentauthored raw28/precedence/derived-weight/loss-increase unitSOURCE early. Source51/255/12, runtime0.
+
+
+p13b continuation: numerical FIRST corrected/adopted; initial A/B/C/D and fresh A2/B2/C2/D2 closed before transfer. Complete UI/fivequestions [1,0,1,0,2], canonical11source closure, independent9source fullpublic/V3 witness, handfixtures, owner units and actual all15 TS/canonical endpoint/V5/checkgraph sources authored; Mendel16browser declarations CLOSED. Euler final bounded audit CLOSED with F2 canonical inherited-prose mismatch, so source52 gate WITHHELD. Fresh Mencius repairs new canonical metadata only, Meitner writes actual quiz bindings/teaching integration review, Nietzsche independently audits final publication. At most three active workers, disjoint ownership; all runtime0/nested0. Source51/255/12 unchanged.
+
+
+p13b SOURCE GATE COMPLETE: actual readout-only batch/15gradients/simultaneousSGDAdam/finitepostreadout, complete substantive beginner UI/374linechapter/fivequestions, canonical11source closure, independent9source completepublic/V3 witness/handfixtures, ownerunits+actual15coordinateTS/canonicalendpointV5/checkgraph and16browserdeclarations. Euler withheld gate on canonical inherited prose mismatch; fresh Mencius fixed all24families locally without oldkernel edits, Nietzsche read stable full V5/Grepair/Hquiz+connectedauthorities and closed F2/noopenfindings. BrowserF1 and parserboundaryrepair closed with correctattribution. All13 packetB implementation/review roles CLOSED after bounded handoffs; Confucius priorpaper CLOSED. Acceptedsource52/66,260correctiveexercises,12/15wholeParts. Allruntime0; no tests/imports/numerics/builds/browsers/scans/training executed. IV08/25 source-protected NOT runtime-frozen; no publication approval. Newunsigned53papers remain preparation only until52localcheckpoint.

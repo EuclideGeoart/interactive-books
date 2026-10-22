@@ -1,0 +1,374 @@
+---
+chapterId: IV-52
+title: "Language-Model Training Steps and Batches"
+description: "Follow isolated toy documents through actual token losses, a masked token mean, all fifteen readout gradients and one simultaneous SGD or Adam update."
+prerequisites: [IV-43, IV-51, IV-13]
+---
+
+import IV52Lab from "../IV52Lab";
+import PrerequisiteLink from "../../../ui/PrerequisiteLink.astro";
+import PythonSource from "../../../ui/PythonSource.astro";
+import wrapperSource from "../../../../code/python/p13/iv52.py?raw";
+import trainingSource from "../../../../code/python/p13/training_reference.py?raw";
+import packingSource from "../../../../code/python/p13/packing_reference.py?raw";
+import iv39Source from "../../../../code/python/p09/iv39.py?raw";
+import bpeSource from "../../../../code/python/p09/bpe_reference.py?raw";
+import tokenSource from "../../../../code/python/p09/token_reference.py?raw";
+import tinySource from "../../../../code/python/p10/tiny_reference.py?raw";
+import componentSource from "../../../../code/python/p07/component_reference.py?raw";
+import ffnSource from "../../../../code/python/p07/ffn_reference.py?raw";
+import headSource from "../../../../code/python/p06/head_reference.py?raw";
+import choiceSource from "../../../../code/python/p11/choice_reference.py?raw";
+
+A model can assign probabilities without learning anything. Learning begins when we use known next tokens to calculate a loss, find how that loss changes with each parameter, and actually replace the parameters. Here we follow one small batch all the way through that replacement, including the state an optimizer keeps.
+
+**Learning objective:** Calculate token losses, reduced gradients and one optimizer update.
+
+<IV52Lab client:load />
+
+This is **readout-only training**: ten output weights and five output biases can change. The embeddings, attention, normalization and feed-forward network stay at the tiny decoder's actual defaults. An embedding looks up a feature vector for a token ID. Attention mixes permitted context values using computed weights; normalization rescales a token's features; the feed-forward network applies the same small nonlinear calculation at each position. Rotary position encoding (RoPE) rotates query/key feature pairs by position; this kernel adds no position embedding. Review <PrerequisiteLink id="IV-43" /> for the decoder and its loss derivatives, <PrerequisiteLink id="IV-51" /> for data boundaries, and <PrerequisiteLink id="IV-13" /> for Adam. <PrerequisiteLink id="IV-08" /> remains the complete manual-backpropagation example through earlier layers.
+
+The data are two authored strings, initially A=`a` and B=`b`. Their tokenizer trains on the authored corpus `abab`. These are teaching inputs, not measured language data. We give each document's first piece, predict its following pieces including one end marker, and combine the included predictions into one loss. No generated token replaces a known training input.
+
+## Use the one-step lab
+
+Start with the four summaries: loss before, loss after, included targets N and completed updates. At reset the inputs are A=`a`, B=`b`, merges=0, batch size 2, U00=U11=1 with all other U entries and biases zero, eta=.1, SGD and four requested masks equal to 1. Each edit starts a fresh calculation from the displayed **initial** weights and zero moments; editing again does not train for a second step or continue from the previous after-state.
+
+The two text areas are **Document A — authored toy text** and **Document B — authored toy text**. Open **Tokenization and isolated batch** to change **BPE merge budget (fixed corpus abab)** or **Selected isolated documents**. The merge choices activate a/b/EOS, then ab, then abab; the batch choices select A only or A then B. B is still validated and tokenized at batch size 1. The **Initial readout U [2,5]** and **Initial bias [5]** groups expose all fifteen starting coordinates, including inactive vocabulary slots.
+
+Open **One simultaneous optimizer update** for eta, the SGD/Adam choice, beta1, beta2 and epsilon. The beta controls exclude 1 and epsilon is outside sqrt. All these fields validate even for SGD. In **Four requested loss masks**, each mA0/mA1/mB0/mB1 chooses 0 to exclude a real row's loss while retaining its evidence, or 1 to include the row if it exists and its document is selected. Try eta=0 with Adam: compare unchanged weights with the saved moments and counters. Try a one-row A-only batch with mA0=0: an unused mA1 or unselected B cannot supply a denominator.
+
+Below the row-loss table, **Saved prediction row (inspection only)** selects the row and its document's actual forward. **Saved parameter contraction and update** selects one of the fifteen coordinates; choose b2 to follow the worked bias example. **Saved compact vocabulary slot** selects one of all five model slots, initially EOS slot 2. At merges=0, choosing slot 3 or 4 shows “Absent: inactive class” and structural zero derivative rather than a fabricated probability. These selectors change which saved evidence is displayed; they preserve inputs, trace cursor and graded answers. When a changed input leaves fewer rows, the displayed row is bounded to the remaining real rows. Selectors do not run a separate model calculation.
+
+The before/after row table preserves a masked row's actual probability and NLL alongside its zero weighted contribution. The selected document table shows X, LN1, R1, LN2, all three hidden FFN coordinates, F and Y; a separate true/false table shows its causal permissions. The class table shows actual readout/distribution operands. The fifteen-coordinate table shows old/new theta, gradient, subtracted delta and old/new moments; its counter table distinguishes Adam steps from completed updates. Open the saved-operation disclosures to read the products, running sums and bias corrections used by those tables.
+
+**Previous step**, **Next step** and **Calculation step** select the saved trace operation. A matching operation in the projection is marked current, and its saved equation/operands remain visible. Input edits, trace navigation and **Reset example** clear graded answers; reset restores the starting raw controls and trace cursor. An already mounted inspection selector can retain its selection. Invalid input shows its reason and removes unavailable results and questions. The complete inspector retains all scalar aliases, text, tensor values, axes, dtypes, precision and provenance. Displayed values never feed back into arithmetic.
+
+The lab contains the chapter's only five graded questions, with immediate reasoning after either answer. They distinguish the fifteen-coordinate readout scope, the exact reset features/two EOS losses, the **current saved** token-mean arithmetic, the **current saved** optimizer state, and the fixed loss-increase/derived-bias counterexample. The live mean uses all selected real rows, regardless of inspection choices. The optimizer question branches on SGD versus Adam and separately on eta=0, so unchanged weights are never mistaken for a cancelled update. Reset and transfer questions name their own fixed cases; moving an inspection selector does not change those cases. Work through the derivations below, then use the saved operands to explain each choice.
+
+## Words and shapes before arithmetic
+
+A **parameter** is a model number that training may replace. A **logit** is a real-valued class score before normalization. **Softmax** converts the active logits into probabilities summing to one in exact arithmetic. A **target** is the known next token. Its **negative log-likelihood**, or NLL, is minus the natural logarithm of its probability: lower means the model assigned that known answer more probability. Natural-log losses have units called **nats**.
+
+A **batch** is the selected group of examples used for one update. A **gradient** contains one derivative per trainable parameter: each derivative describes the local change of loss per small change in that parameter. An **optimizer** turns the gradient, a learning rate and possibly saved state into new parameter values. **Reduction** means combining many row losses or derivatives, here by summing included rows and dividing once by their count.
+
+A **tensor** is an array whose axes name the roles of its indices. Document index j means A or B; position t starts at zero separately in each document. Feature index d is 0 or 1. Compact class index c is a small array offset, not a public token ID. Write Tj for the number of prediction rows in document j, V for the number of active classes, and R for the sum of selected Tj values, including loss-masked rows.
+
+<div class="table-scroll" role="region" aria-label="Training arrays with explicit axes and dimensions" tabindex="0">
+
+| Quantity | Shape and axes | Meaning |
+| --- | --- | --- |
+| InputIDs, TargetIDs for j | `[Tj]`, Position | Public IDs of observed inputs and known next pieces; Tj is 1 or 2 |
+| Saved decoder Y for j | `[1,Tj,2]`, B,T,D | One isolated decoder call, two features per position |
+| Row notation Yj | `[Tj,2]`, Position,D | Same features with the singleton B axis explicitly removed |
+| U | `[2,5]`, D,ModelRow | Ten trainable readout weights, including inactive columns |
+| b | `[5]`, ModelRow | Five trainable biases |
+| Logits and probabilities for j | `[Tj,V]`, Position,Class | Only actual active classes, V=3+merges |
+| Row logit gradients | `[R,5]`, PredictionRow,ModelRow | Real selected rows; inactive columns have structural zero derivatives |
+| dU and db | `[2,5]` and `[5]` | Derivatives in the same orientation as U and b |
+| Optimizer vectors | `[15]`, Parameter | U00…U04, U10…U14, b0…b4, in that order |
+
+</div>
+
+The letter B in the old decoder's axis names is a singleton batch axis. Selecting two documents here makes **two isolated B=1 calls**; it does not secretly assemble one padded B=2 tensor. Multiplication Yj U is legal because Yj has two feature columns and U has two feature rows. The full storage has five output columns; the calculation visits only the first V active columns and creates no inactive logits or probabilities. Adding b means explicitly adding the same active class bias to every position.
+
+For Book II's orientation and derivatives, see <PrerequisiteLink id="II.9" />, <PrerequisiteLink id="III.7" /> and <PrerequisiteLink id="III.8" />. We use feature-last row storage here; a single Book II column-vector readout uses the transpose of U. Book III's <PrerequisiteLink id="III-05" /> separates parameters from optimizer settings; <PrerequisiteLink id="III-16" /> explains multiclass prediction.
+
+## Tokenize actual documents, then isolate their calculations
+
+Each document uses the accepted `tokenizePackingDocument` helper, which makes a real EOS-off tokenizer call on that string. Its actual content IDs, sequence IDs, active IDs and complete tokenizer record are retained. The sequence adds exactly one **EOS**, end-of-sequence ID 512. At reset the sequences are `[97,512]` and `[98,512]`; a is ID 97 and b is ID 98. Taking all but the final sequence entry gives the inputs; taking all but the first gives the targets. Thus each document has one input and one EOS target.
+
+Active classes are the first V entries of `[97,98,512,256,257]`: a, b, EOS, ab and abab. At zero merges V=3 even if a particular document contains only a. EOS occupies compact class 2; the public ID 512 must never be used as an array offset. With merges=1, `ab` becomes content `[256]`, so its input is that merged token and its one target is EOS. Changing tokenization can change the number and meaning of prediction rows.
+
+Raw documents are nonempty a/b strings of at most two UTF-8 bytes. Positions restart at zero for each separate forward. Within a document, causal attention can read earlier positions and itself; it cannot read a later input. Between documents there is no shared attention calculation. This is a real isolated batch. The triangular-only old decoder does not implement IV51's arbitrary packed document/chunk permission grid.
+
+A **loss mask** m_jt is numeric 0 or 1: it excludes or includes one existing target's loss. It does not remove that input from earlier context or alter an attention permission. The four raw requests mA0, mA1, mB0, mB1 all validate. An unused second request for a one-row document creates no extra row. Batch size 1 selects only A; batch size 2 selects A and B. Both source documents still validate and tokenize even when B is unselected. Unselected B has tokenizer evidence, but no claimed neural output.
+
+## Compute a stable loss and a nonempty mean
+
+For one row, the readout visits active c in order. It computes product0=Y[t,0]×U[0,c], product1=Y[t,1]×U[1,c], their sum, then adds b[c] last to obtain z[c]. Let M be the maximum active z. Form each shifted term exp(z[c]−M), left-add them from zero into S, and save logS=ln(S). The probability P[c] is that class term divided by S. Here exp is the exponential function and ln its inverse.
+
+Let k be the target's compact class. Save targetLogit=z[k] and gap=M−targetLogit, then NLL=gap+logS. This is exactly ln(sum exp(z))−z[k] over real numbers, but avoids subtracting the target from an already rounded M+logS. It also avoids taking ln of a target probability that might underflow to zero. There is no probability clipping.
+
+Count N by adding the requested masks on selected **real** rows, A before B and positions in ascending order. Only when N is positive define
+
+```
+weightedNLL[j,t] = m[j,t] * NLL[j,t]
+lossSum = left-to-right sum of weightedNLL, starting from 0
+L = lossSum / N
+```
+
+L denotes the batch mean loss. N counts included targets, not documents, classes or attention cells. If N=0, the result is unavailable after both tokenizations and before neural work. There is no empty mean 0, perplexity 1, parameter update or counter advance. If N is positive elsewhere, a selected document whose masks are all zero still receives its full promised forward and row evidence.
+
+### Why averaging document means gives the wrong weights
+
+Use A=`a`, B=`ab`, merges=0 and all real masks on. There is one A target and two B targets. Call their losses x, y and z; these are names for actual row losses, not invented numeric outputs. The token mean is (x+y+z)/3. The mean of document means is (x+(y+z)/2)/2, giving half the total influence to A's single target.
+
+Writing muA=x and muB=(y+z)/2, the document-mean expression minus the token mean is (muA−muB)/6. They agree only when the two document means happen to agree. The reset case has equal lengths, so it cannot reveal this weighting error. If a document has no included targets, its own mean is undefined; assigning it mean zero adds a second error.
+
+For an explicit valid counterexample, use A=`a`, B=`aa`, merges=0, batchSize=2, all real masks on, all ten U entries zero and biases `(1,0,0,0,0)`. Every row then has logits `(1,0,0)`, irrespective of its fixed features. Let Z0=exp(1)+2. The A target is EOS, with loss ln(Z0). The B targets are a then EOS, with losses ln(Z0)−1 and ln(Z0). The token mean is ln(Z0)−1/3, while averaging document means gives ln(Z0)−1/4: an exact difference of 1/12. These are exact-real expressions for allowed data and weights, not fabricated observed row values.
+
+## Derive the one-byte reset by hand
+
+Everything in this section is an **exact-real expression**, not an executed binary64 result. The implementations use binary64, a 64-bit floating-point number format that rounds arithmetic results; displayed decimals must come from their records. In particular the raw learning-rate default `.1` is a binary64 number, while 1/10 below describes its ideal decimal value.
+
+Here sqrt(x) means the nonnegative square root of x. A residual adds the incoming features back to a computed branch; feature normalization rescales a token using its own feature statistics.
+
+At one input a, the embedding is (1,0). Feature normalization subtracts the mean 1/2. Its population variance is ((1/2)²+(−1/2)²)/2=1/4; adding the fixed normalization epsilon 1 gives 5/4. Division by sqrt(5/4) gives (alpha,−alpha), where alpha (α)=1/sqrt(5). This epsilon belongs to normalization; it is separate from Adam's epsilon.
+
+At position zero the query/key rotary angle is zero. The sole allowed key has attention probability one, and identity value/output projections return the normalized pair. The first residual adds the original embedding, giving (1+alpha,−alpha). Its mean is again 1/2. For this hand calculation only, d is a scalar abbreviation, distinct from the feature index d. Define d=1/2+alpha; centered coordinates are (d,−d), variance d², and the second normalization gives (r,−r), where r=d/sqrt(1+d²).
+
+The actual feed-forward matrices have shapes `[2,3]` then `[3,2]`. They produce hidden preactivations (r,−r,0), ReLU outputs (r,0,0), and output (r,0). ReLU replaces a negative number with zero. The third hidden unit is actually computed; this is not an omitted two-unit network. The second residual therefore gives Ya=(A,−alpha), where A=1+alpha+r. This capital A is a scalar feature value; document A remains the name of the first example. Starting from b swaps the coordinates and gives Yb=(−alpha,A). No derivative through those fixed operations is needed for readout training.
+
+Reset U has U00=U11=1 and every other entry zero; all biases are zero. The active readout logits are therefore (A,−alpha,0) for a and (−alpha,A,0) for b. Both targets are EOS. Define
+
+```
+Z = exp(A) + exp(-alpha) + 1
+p = exp(A)/Z; q = exp(-alpha)/Z; s = 1/Z
+```
+
+Z is the unshifted exact-real normalizer. It differs from the stable shifted S. The probabilities are (p,q,s) and (q,p,s); p+q+s=1. Each target has probability s and NLL=−ln(s)=ln(Z). With N=2, the mean is (ln(Z)+ln(Z))/2=ln(Z).
+
+## From row derivatives to all fifteen parameter gradients
+
+The indicator I(c=k) is 1 when c is the target and 0 otherwise. Differentiating the log-normalizer gives P[c]; differentiating the subtracted target logit gives I(c=k). Multiplication by the loss mask and division by N therefore give
+
+```
+difference = P[c] - I(c == k)
+masked = m[j,t] * difference
+gLogit[j,t,c] = masked / N
+```
+
+For inactive c≥V the derivative is explicitly zero, without inventing an inactive probability. For reset the row gradients on the three active classes are (p/2,q/2,(s−1)/2) for A and (q/2,p/2,(s−1)/2) for B. Multiplying by each saved feature and adding rows gives dU[d,c]; adding row logit gradients alone gives db[c]. Every reduction starts at zero and visits A then B, position by position.
+
+For example dU00 = A×(p/2) + (−alpha)×(q/2) = (A p−alpha q)/2. The same parameter influences both examples, so both contributions belong in its derivative. Define G=(A p−alpha q)/2, H=(A q−alpha p)/2, K=(A−alpha)(s−1)/2 and J=(p+q)/2 to keep the complete table readable. These letters are exact expressions, not rounded helper results.
+
+<div class="table-scroll" role="region" aria-label="All fifteen exact-real default gradients and simultaneous SGD updates" tabindex="0">
+
+| Coordinate | Old value | Exact-real gradient | SGD at ideal eta=1/10 |
+| --- | --- | --- | --- |
+| U00 | 1 | G=(A p−alpha q)/2 | 1−G/10 |
+| U01 | 0 | H=(A q−alpha p)/2 | −H/10 |
+| U02 | 0 | K=(A−alpha)(s−1)/2 | −K/10 |
+| U03 | 0 | 0 | 0 |
+| U04 | 0 | 0 | 0 |
+| U10 | 0 | H | −H/10 |
+| U11 | 1 | G | 1−G/10 |
+| U12 | 0 | K | −K/10 |
+| U13 | 0 | 0 | 0 |
+| U14 | 0 | 0 | 0 |
+| b0 | 0 | J=(p+q)/2 | −J/10 |
+| b1 | 0 | J | −J/10 |
+| b2 | 0 | s−1 | (1−s)/10 |
+| b3 | 0 | 0 | 0 |
+| b4 | 0 | 0 | 0 |
+
+</div>
+
+Here dU/db name derivatives, not proposed weight changes. The learning rate converts them into changes. Each whole parameter contraction retains all its row products and running sums. Neither greedy predictions nor generated samples occur in this differentiation; known targets and all active probabilities do.
+
+## Make one simultaneous SGD or Adam update
+
+Write theta (θ) for any one of the fifteen old coordinates and g for its saved batch derivative. **SGD**, stochastic gradient descent, computes delta=eta×g, then thetaNew=theta−delta. Eta, written η in mathematics, is the learning rate. For default b2, g=s−1, delta=(s−1)/10 and the new bias is (1−s)/10 in ideal real arithmetic. The table applies the same rule to every coordinate from the same old gradient vector. Recomputing gradients after changing each coordinate would define a different algorithm.
+
+For **Adam**, m is the first-moment state, a weighted gradient average; v is the second-moment state, a weighted average of squared gradients. Beta1 and beta2 choose how much old state to retain. They are less than one. The Adam counter tAdam counts Adam updates; it is separate from completedUpdates, which counts updates of either optimizer. Initially every moment and both counters are zero.
+
+Compute and save the common setup once, then reuse it for all fifteen coordinate updates. In the coordinate lines, mOld and vOld are that coordinate's old m and v:
+
+```
+completedNew = completedUpdates + 1
+tNew = tAdam + 1
+oneMinusBeta1 = 1 - beta1; oneMinusBeta2 = 1 - beta2
+power1 = beta1**tNew; power2 = beta2**tNew
+correction1 = 1 - power1; correction2 = 1 - power2
+
+mDecay = beta1*mOld; mProduct = oneMinusBeta1*g
+mNew = mDecay + mProduct
+square = g*g
+vDecay = beta2*vOld; vProduct = oneMinusBeta2*square
+vNew = vDecay + vProduct
+mHat = mNew/correction1; vHat = vNew/correction2
+root = sqrt(vHat); denominator = root + epsilon
+normalized = mHat/denominator
+delta = eta*normalized; thetaNew = theta - delta
+```
+
+Hat means bias-corrected: starting the moving averages at zero otherwise shrinks the early averages. Epsilon is a positive small stabilizer **outside** the square root. From zero moments, ideal beta1=9/10, beta2=999/1000 and tNew=1 give decays 0, contributions g/10 and g²/1000, corrections 1/10 and 1/1000, mHat=g, vHat=g², root=abs(g), denominator=abs(g)+epsilon. Here abs means absolute value. Thus the first ideal Adam update is theta−eta g/(abs(g)+epsilon), not theta−eta g.
+
+For b2 specifically, put g=s−1. Since `0<s<1`, abs(g)=1−s. Its ideal moments become (s−1)/10 and (s−1)²/1000; normalized=(s−1)/(1−s+epsilon); with ideal eta=1/10 the new bias is (1−s)/(10×(1−s+epsilon)). This differs from SGD's (1−s)/10. For each of G,H,K,J in the table, substituting that expression for g gives all the corresponding Adam intermediates. A zero derivative gives zero moments and update, including every inactive coordinate. The implementation must retain the unsimplified products, powers, divisions and stored results: ideal cancellations are not a license to fabricate binary64 intermediates.
+
+After available SGD, the unused Adam moment vectors stay all zero, tAdam stays 0 and completedUpdates becomes 1. After available Adam, both counters become 1 and all new moments are retained. At eta=0 both methods preserve weights; Adam can still change moments and its counter. Unavailable N=0 performs neither kind of update. New arrays are detached from old arrays, so inspecting old state must not mutate it.
+
+## Why updated loss can reuse Y, and what it must recompute
+
+U and b first enter the decoder at its readout. Consequently the actual saved Y is independent of all fifteen trainable coordinates. Compute the updated readout on that Y using the same two products and bias-last association, then compute a new stable distribution and target NLL. Reducing these new row losses with the same masks/N gives the real after loss. This is justified for every allowed document, not only the symmetric reset.
+
+There is one initial full forward per selected document, including fully loss-masked selected documents when N>0. Afterwards there are R new readout rows. Reusing Y is a dependency argument, not a second full forward or reuse of arbitrary cached model evidence. If embeddings or block weights changed, this justification would fail. A KV cache from a different model identity cannot silently survive a parameter update.
+
+Initial editor bounds and derived-state validity answer different questions. The initial controls restrict U to [−2,2] and b to [−4,4] for a bounded teaching experiment. A finite optimizer result may lie outside those intervals. It must be checked for valid finite arithmetic and state, not clamped or passed into the old raw-input validator to obtain after loss. Likewise updated finite logits use the derived distribution path without the old raw logit editor's [−40,40] restriction.
+
+For completeness, the ideal SGD reset update in the table gives A’s new active logits
+
+```
+z0New = A - (A*G - alpha*H + J)/10
+z1New = -alpha - (A*H - alpha*G + J)/10
+z2New = (-(A-alpha)*K + (1-s))/10
+```
+
+B swaps the first two and shares z2New. Both targets remain EOS, so the exact-real new mean is ln(exp(z0New)+exp(z1New)+exp(z2New))−z2New. The maintained calculation uses the stable shifted form above, with actual updated parameters; this expression supplies a hand comparison, not invented stored after-loss digits.
+
+## A valid step that increases the loss
+
+A gradient describes local behavior. A finite jump can overshoot, even within the permitted learning-rate range. Here is a constructive exact-real example; no training curve or computed decimal is assumed.
+
+Choose A=`a`, B=`aa`, merges=0, batchSize=2, mA0=1, mA1=1, mB0=1, mB1=0. All ten U entries are zero. Set biases (b0,b1,b2,b3,b4)=(1,−4,−1,0,0), eta=1 and SGD; retain valid default Adam settings. The unused mA1 still validates. A contributes a→EOS; B contributes its first a→a, while its second a→EOS row is evaluated but loss-masked. Both included rows have the same position-zero feature y=(A,−alpha), because the causal first position cannot read the later a.
+
+Let P_a, P_b and P_E be the probabilities of logits (1,−4,−1), with E meaning EOS. The two targets have frequencies f=(1/2,0,1/2). Put C=1+A²+alpha² and D=P_a−P_E. The mean gradients are y[d]×(P[c]−f[c]) for U and P[c]−f[c] for b. Applying eta=1 therefore changes the logits on either included row to zNew[c]=z[c]−C×(P[c]−f[c]).
+
+Subtract the a/EOS midpoint from every updated logit; this common shift leaves probabilities unchanged. The centered logits become (xNew,wNew,−xNew), where xNew=1−CD/2 and wNew=−4−3C P_b/2. Define cosh(x)=(exp(x)+exp(−x))/2 and sinh(x)=(exp(x)−exp(−x))/2. The old and new means are
+
+```
+LBefore = ln(2*cosh(1) + exp(-4))
+LAfter  = ln(2*cosh(xNew) + exp(wNew))
+```
+
+The following rational bounds establish the direction without manufactured decimals. Alpha>4/9 gives d>17/18, r>2/3 and A>19/9, hence C>2291/405>11/2. Writing e=exp(1), its positive series gives e>65/24>27/10. Then e³(e²−7)>3, which implies D>3/4 by multiplying out the positive softmax denominator. Therefore `xNew<1−(11/2)×(3/4)/2=−17/16`.
+
+Since sinh(1)>1, the increase from 2cosh(1) to 2cosh(17/16) is greater than 1/8: its derivative 2sinh(x) exceeds 2 throughout an interval of length 1/16. Also `exp(−4)<1/16` because e>2. Thus 2cosh(xNew)>2cosh(1)+exp(−4). Adding the positive exp(wNew) and taking the increasing ln function proves LAfter>LBefore.
+
+This same example produces `b1New=−4−P_b<−4`. Clipping it at −4 would change the optimizer, and rejecting it through the initial bias bounds would discard a valid derived update. The inequalities concern the exact-real model. A floating-point verdict also needs the independent error analysis and actual records; this proof is not an executed numerical pass.
+
+## Follow the saved training record
+
+The entry `deriveIV52` returns a defined record with exactly `status`, `outputs`, `steps`, `tensors` and `texts`, in that order. An unavailable result has only `status`, `code` and `reason`; it is not a partly completed update. The first four output summaries are `meanNLLBefore`, `meanNLLAfter`, `validTargets` and `completedUpdates`. Read them together: an available eta=0 calculation can leave both losses unchanged while recording one completed update.
+
+There are 45 summary entries before the step-output aliases. Those summaries include `fullForwardCalls`, `postReadoutRows`, `predictionRows`, `tAdam`, `frames` and `tensorCount`, plus eleven actual tokenizer summaries for each document. Every saved step output is then copied once into `outputs` under `stepID_outputName`, in step order. For example, `gradient_parameter_12_gradient` names the b2 derivative, and `optimizer_parameter_12_thetaNew` names its updated value. These aliases refer to saved arithmetic; they do not run it again. The 35 text entries retain the scope and reduction policies, actual model vocabulary and both complete tokenizer reconstructions/labels.
+
+Each step has six fields: `id`, `label`, `equation`, `explanation`, `inputs`, `outputs`. Begin at `setup`, follow all `docA_` tokenizer steps and `docA_append_eos`, then the corresponding `docB_` steps. `count` identifies the selected real rows and counts their masks. The complete `forwardA_` steps, followed by `forwardB_` at batch size 2, precede the row losses and `before_mean`. `gradient_count` explicitly counts the supplied gradient masks again; `gradient_row_0` onward records every active subtraction/mask/division and inactive zero. `gradient_parameter_0` through `gradient_parameter_14` retain the row contributions to every parameter. `optimizer_setup` saves common counter/Adam arithmetic once; its fifteen coordinate steps retain the simultaneous updates. Finally `postA_0_readout_0` and the other actual post-row/class steps lead to new losses, `after_mean` and `finish`.
+
+Use tensors to see the same calculation by shape. `RowDocIDs`, `RowPositions`, `InputIDs`, `TargetIDs`, `TargetRows` and `RequestedMask` share the real `PredictionRow` axis. `forwardA_Y` and, when selected, `forwardB_Y` retain the genuine old encoder features; the full old tensors and provenance accompany them. `BeforeNLL`/`AfterNLL`, their `WeightedNLL` and `LossRunning` companions, and the phase-specific target probabilities distinguish a real row loss from its masked contribution. `dLogits`, `dU`, `db` and `Gradient` retain every derivative. `ThetaBefore`/`ThetaAfter`, `MBefore`/`MAfter`, `VBefore`/`VAfter` and `CountersBefore`/`CountersAfter` retain optimizer state. Counters are ordered `[tAdam,completedUpdates]`: after SGD `[0,1]`, after Adam `[1,1]`. `UAfter` and `BiasAfter` are slices of the actual new parameters.
+
+A tensor records `id`, `shape`, `axes`, `dtype` (data type), flat row-major `values`, `provenance` (where the values came from) and `precision`. Precision describes display, not arithmetic rounding. A post-row tensor such as `postA_0_P` contains only the V actual probabilities. The five-column `dLogits` instead includes inactive structural zeros. Both tokenizer records are retained even at batch size 1; unselected B has no `forwardB_` or `postB_` neural evidence. Unique document and phase prefixes keep old and new values separate.
+
+The manual source inventory gives reset batch size 2 exactly 217 frames and 211 tensors; batch size 1 gives 145 and 143. The reachable maximum is 441 frames and 271 tensors for two two-byte non-`ab` documents at merges=2 with N positive. These are counts from the source loops, not observations from an executed lesson. More tensors than frames is legitimate: saving a tensor need not add an arithmetic step.
+
+The shared numeric helpers have distinct jobs. `trainingState(state)` validates the initial raw record; `finiteReadout(y,theta,classIDs,trace,prefix)` computes the derived readout and full distribution; `readoutGradients(rows,classIDs,trace,prefix)` contracts the saved row derivatives; `optimizerUpdate(state,gradient,config,trace,prefix)` creates detached new parameters, moments and counters. Their finite arrays validate numerical structure and domains. They cannot prove that caller-supplied Y came from an encoder or that supplied probabilities belong to that same objective. The chapter wrapper supplies actual saved Y and probabilities from the same old forward, with the same classes, targets, masks and row order, and retains their full witness. An arbitrary finite feature array is not certified model evidence.
+
+## Boundaries and what this experiment cannot establish
+
+The raw record has exactly 28 fields. Own names and data descriptors precede captured value reads; accessors, symbols and extras are rejected. Both actual string types validate A then B. All 26 numeric fields validate before either document's Unicode/content semantics, including inactive fields. Non-number/nonfinite numeric input gives `NONFINITE`; finite numbers outside their domains give `INVALID_INPUT`. There is no string/boolean coercion.
+
+Numeric domains are merges integer 0…2, batchSize 1 or 2, U in [−2,2], b in [−4,4], eta in [0,1], optimizer numeric 0 for SGD or 1 for Adam, beta1/beta2 in [0,1), epsilon in [1e−8,1], and masks numeric 0 or 1. In particular beta=1 is excluded and epsilon cannot be zero. All fields still validate for SGD and eta=0. Document semantics then follow the accepted helper's order: outer UTF-16 length bound, strict surrogate handling, actual UTF-8 byte count, a/b alphabet, nonempty; finish A before B. No invalid input is silently repaired.
+
+A check of these gradients must hold Y, classes, tokenization and masks fixed while perturbing one finite U or b coordinate. Differentiating BPE switches, greedy choices, mask switches or an optimizer step would test a different function. The smooth readout extends beyond raw editor bounds, so a central difference at an initial endpoint must not reapply raw limits. Its step must be representable and genuinely change both endpoints.
+
+For the one-byte features, `abs(Y)<3` gives the conservative third-derivative bound M3=27/4 for a U coordinate and 1/4 for a bias. The ideal central-difference truncation bound is M3×h²/6 for positive step h. Actual numerical comparison additionally needs independently justified loss-evaluation roundoff, endpoint/subtraction/division allowances and analytic-gradient roundoff. Agreement alone does not determine a tolerance. See Book II's <PrerequisiteLink id="III.14" /> and <PrerequisiteLink id="VIII.3" />.
+
+For the declared **one-byte batch-size-2** check only, both actual position-zero masks are 1 and merges is 0 or 2, giving V=3 or V=5 active classes. The independent source budget fixes `h=2^-12`, `u=2^-53`, `R=8192u` and `G=32768u` before any discrepancy is measured. Here u is binary64 unit roundoff, R bounds one conditional objective evaluation, and G bounds the computed analytic gradient's roundoff. They are unrelated to the earlier row-count R and gradient abbreviation G in the hand table. The complete allowed comparison error is
+
+```
+M3*h*h/6 + 2*R/h + G
+```
+
+The selected coordinate center is exactly 0 or 1 from reset, or a selected raw boundary ±2 for U / ±4 for bias; other coordinates remain at defaults. The witness requires actual fixed stored features with `abs(Y)<3` and exact, distinct endpoints separated by 2h. Inactive coordinates use M3=0. This budget does not cover arbitrary centers, longer documents, changed masks, V=4 or arbitrary updated readouts.
+
+The proof assumes separate round-to-nearest-even binary64 operations, gradual underflow, no fused multiply-add, and deterministic exp/log with at most four units in the last place of absolute error at the represented argument. A unit in the last place is the spacing of nearby representable numbers. The independent witness must bind the actual old features, endpoint elementary results and exact analytic-gradient copies, and justify the endpoint/gradient arithmetic against R and G before comparing derivatives. Those implementation/library premises remain unverified at runtime. This is a conditional, predeclared error argument, not evidence that a gradient check has run or passed. A complete public-record review also covers step aliases, text, tensor metadata and provenance; agreement of a private numerical projection cannot certify the whole record.
+
+This experiment makes one bounded readout update. It does not train the full Transformer, shuffle a corpus, establish held-out generalization, explain a frontier model or supply a measured scaling curve. A lower training loss, if obtained, concerns the selected known targets. Book III's <PrerequisiteLink id="III-04" /> explains why independent evaluation remains necessary.
+
+## Read the actual Python source closure
+
+The eleven panels below load actual maintained project files as raw source. They do not execute Python. Keep their relative directories under `code/python`; the standard library and NumPy supply the external runtime requirements. Loading a displayed file and running its explicit validation entry points are separate actions.
+
+The entry `iv52.py` defines `derive_iv52(state)`. It first prepares the real tokenized documents, then selects/counts rows before any neural call. For N positive it copies one initial `forward_tiny` per selected document, extracts each actual Y row and same-forward probabilities, scores the old losses, calls the gradient and optimizer helpers, and computes each new readout/loss on that Y. Its final five-field record copies only the 45 summaries before appending every saved step-output alias once. A deep copy detaches all returned Python lists/dictionaries. The TypeScript entry additionally freezes its snapshot; Python detachment does not make its lists immutable.
+
+The public Python entry catches only the enumerated known NumericalFault classes. A new unexpected implementation exception propagates. Its main dispatcher is the existing `packing_reference.run`: no argument copies the defaults, one JSON argument replaces the **complete** raw28 object, and `-` reads that complete JSON from standard input (stdin). Missing fields are not filled from reset. The JSON parser rejects duplicate keys, including inside nested objects, and rejects NaN/Infinity constants. Parsing failures have their own unavailable result; the derive call is outside that parsing catch. `--self-check` cannot be combined with a state query and invokes the local wrapper assertion leaf outside query catches.
+
+The following are command examples for later execution, **after the human validation hold is lifted**. They have not been run. With Python 3 and NumPy already available, use the Book IV project root as the working directory:
+
+```sh
+python3 code/python/p13/iv52.py
+```
+
+For a complete stdin replacement choosing eta=0 and Adam, retain all 28 fields:
+
+```sh
+python3 code/python/p13/iv52.py - <<'JSON'
+{"docA":"a","docB":"b","merges":0,"batchSize":2,"u00":1,"u01":0,"u02":0,"u03":0,"u04":0,"u10":0,"u11":1,"u12":0,"u13":0,"u14":0,"b0":0,"b1":0,"b2":0,"b3":0,"b4":0,"eta":0,"optimizer":1,"beta1":0.9,"beta2":0.999,"epsilon":1e-8,"mA0":1,"mA1":1,"mB0":1,"mB1":1}
+JSON
+```
+
+The same complete JSON may instead be passed as the single quoted positional argument. A fragment such as `{"eta":0}` is invalid replacement input. The CLI prints the full JSON record, including both tokenizer witnesses and every actual neural/gradient/update step; it does not reduce the answer to a few loss numbers.
+
+```sh
+python3 code/python/p13/iv52.py --self-check
+```
+
+That explicit flag selects `iv52.source_self_check`, the local public-record/CLI assertion leaf. It does not call `training_reference.source_self_check`, `iv52.gradient_source_self_check`, any old source's check or an oracle. The mechanics leaf and the separate conditional finite-difference leaf are independently invoked functions for the later owner validation campaign. The latter checks the declared inequality with fixed saved Y; it cannot establish the runtime rounding/library premises by itself. None of these leaves runs on module load or an ordinary query. A defined query is a computed record, not a certificate that an independent oracle, parity, gradient, browser or accessibility check passed.
+
+The retained older files declare five additional explicit checks: `packing_reference.source_self_check`, `iv39.source_self_check`, `bpe_reference.source_self_check`, `tiny_reference.source_self_check` and `choice_reference.source_self_check`. Only the old explicitly invoked `iv39` check calls the old BPE check. None is reached from the new query or its three separate checks. Thus the eleven source paths contain eight check declarations; seven do not call another declared check. File-relative loading can create multiple module instances from one source path, so eleven files does not mean eleven loaded module objects.
+
+Follow `training_reference.py` in four small stages:
+
+1. `training_state` builds a fresh ordered raw record after checking both strings and all numeric domains. It compares arbitrary-size Python integers with their domains before float conversion and rejects booleans. `tokenize_training_documents` passes an explicit complete IV51 configuration to `packing_reference.tokenize_documents`; it uses the real EOS-off records and sequences without calling the separate packing-grid calculation.
+2. `finite_readout` validates a two-feature row, fifteen finite weights/biases and the active class prefix. NumPy arrays store the values; explicit builtin-float products and additions compute feature 0, feature 1, their sum and bias last. It calls `choice_reference.direct_distribution`, which retains the real shifted exponentials, ascending denominator sums, probabilities and logS. Using an array for storage does not imply a BLAS matrix multiplication or a reordered reduction.
+3. `readout_gradients` validates every supplied row, counts its masks, and allocates a real `[R,5]` zero array. The active-class branch fills subtraction, mask multiplication and division by N; the inactive branch records structural zero. Its outer parameter loop visits all fifteen coordinates; the inner row loop immediately adds each feature product, or each bias contribution, to its running sum. `.reshape(-1).tolist()` serializes the same row-major values; it does not recompute a gradient.
+4. `optimizer_update` checks exact state/configuration dictionaries, all finite fifteen-entry vectors, nonnegative second moments and consistent safe counters. Zero Adam steps require zero moments, and SGD requires unused zero Adam state. The setup computes common corrections once. The coordinate loop fills new NumPy theta/m/v arrays from the old arrays and saved gradient; it returns detached lists only after every coordinate succeeds. No intermediate result overwrites an old input.
+
+The comments and `trace.add` calls show where the hand equations enter real saved operands. A `source_self_check` definition is an explicit assertion leaf, not an operation that runs merely because a function is defined. The numerical helpers' local leaf checks hand-derived binary-exact gradients/SGD, invalid raw/state inputs, eta=0 Adam state and finite derived values beyond editor bounds; it calls no other file's check leaf. Independent oracle authority remains separate from this production reference.
+
+**Chapter entry — `p13/iv52.py`:** the adjacent training-module loader, full five-field public record, local explicit check leaves and strict CLI entry.
+
+<PythonSource source={wrapperSource} />
+
+**Training mechanics — `p13/training_reference.py`:** raw28 validation, two-document preparation, real NumPy storage, scalar-ordered readout and gradient calculations. Follow the comments and saved operands alongside the hand derivations.
+
+<PythonSource source={trainingSource} />
+
+**Accepted data helper — `p13/packing_reference.py`:** `tokenize_documents` validates its explicit ten-field data configuration and calls the actual EOS-off tokenizer for each document, appending one EOS per sequence. The packing-grid function is separate from tokenization and is not an isolated decoder.
+
+<PythonSource source={packingSource} />
+
+**Tokenizer composition — `p09/iv39.py`:** the actual two calls retain the complete corpus/target encoding, ranked rules and reconstructed strings.
+
+<PythonSource source={iv39Source} />
+
+**BPE operations — `p09/bpe_reference.py`:** overlapping pair counts, numeric tie order, disjoint replacements, ranked encoding and inverse expansions.
+
+<PythonSource source={bpeSource} />
+
+**Codec and integer trace — `p09/token_reference.py`:** strict explicit UTF-8 encoding/decoding, public token IDs and integer tensor records.
+
+<PythonSource source={tokenSource} />
+
+**Actual fixed decoder — `p10/tiny_reference.py`:** `forward_tiny` calculates the old features, readout and distributions with all its saved steps and tensors. Its own text-tokenization/objective path is distinct from calling the observed-ID kernel on our prepared inputs.
+
+<PythonSource source={tinySource} />
+
+**Normalization and residual mechanics — `p07/component_reference.py`:** explicit feature statistics, named-shape additions, finite scalar records and float64 tensor serialization.
+
+<PythonSource source={componentSource} />
+
+**Feed-forward network — `p07/ffn_reference.py`:** actual two-to-three-to-two arrays and scalar contractions. Tiny supplies its explicit parameter overrides; the standalone FFN defaults are a different example.
+
+<PythonSource source={ffnSource} />
+
+**Attention heads — `p06/head_reference.py`:** projections, reshape and permutation, causal key softmax, weighted values, concatenation and output projection. Tiny supplies the one-head identity projections and the rotary query/key arrays.
+
+<PythonSource source={headSource} />
+
+**Derived distribution — `p11/choice_reference.py`:** `direct_distribution` accepts finite computed logits without the raw editor bounds and saves every active exponential, denominator, probability and computed-logit decision. The decision is evidence, never a replacement training target.
+
+<PythonSource source={choiceSource} />
+
+The loader graph is `iv52 → training_reference → packing_reference, tiny_reference, choice_reference`. Packing loads `iv39 → bpe_reference → token_reference`; tiny loads the component, FFN, head and BPE helpers. Paths resolve from `__file__`, not a caller-selected working directory. For the unchanged FFN bare import, tiny temporarily binds its canonical component module and then restores the prior binding. No oracle provides the production answer.
+
+## Recap and bridge
+
+- Known next tokens define the targets; generation and greedy choices do not supply training answers.
+- The loss denominator counts included real targets. Zero included targets means no defined update.
+- Every readout gradient sums the saved old row contributions; all fifteen coordinates update simultaneously.
+- Adam's moments and counters are state even when eta=0 leaves the weights unchanged.
+- Recomputing the updated readout on fixed Y is valid here; a finite step can still increase loss.
+
+Next, <PrerequisiteLink id="IV-53" /> asks what must be saved to stop and reproduce a training computation, including optimizer state rather than weights alone.

@@ -1,0 +1,137 @@
+{
+  "chapter": "IV-52",
+  "status": "SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED",
+  "provenance": "Hand-authored exact expressions, predicates and independently justified bounds. No produced record, floating fixture generation or numerical execution. Independent FIRST B_FIRST_PREPARATION.md is preserved; this worker's FIRST and V3 audit are in B_MATH_REVIEW.md.",
+  "defaultState": {
+    "docA": "a", "docB": "b", "merges": 0, "batchSize": 2,
+    "u00": 1, "u01": 0, "u02": 0, "u03": 0, "u04": 0,
+    "u10": 0, "u11": 1, "u12": 0, "u13": 0, "u14": 0,
+    "b0": 0, "b1": 0, "b2": 0, "b3": 0, "b4": 0,
+    "eta": 0.1, "optimizer": 0, "beta1": 0.9, "beta2": 0.999, "epsilon": 1e-8,
+    "mA0": 1, "mA1": 1, "mB0": 1, "mB1": 1
+  },
+  "exactRealDefault": {
+    "definitions": {
+      "alpha": "1/sqrt(5)", "d": "1/2+alpha", "r": "d/sqrt(1+d*d)", "A": "1+alpha+r",
+      "Z": "exp(A)+exp(-alpha)+1", "p": "exp(A)/Z", "q": "exp(-alpha)/Z", "s": "1/Z"
+    },
+    "features": [["A", "-alpha"], ["-alpha", "A"]],
+    "activeIDs": [97, 98, 512],
+    "targets": [512, 512],
+    "logits": [["A", "-alpha", "0"], ["-alpha", "A", "0"]],
+    "meanNLLBefore": "ln(Z)",
+    "gradient": [
+      "(A*p-alpha*q)/2", "(A*q-alpha*p)/2", "(A-alpha)*(s-1)/2", "0", "0",
+      "(A*q-alpha*p)/2", "(A*p-alpha*q)/2", "(A-alpha)*(s-1)/2", "0", "0",
+      "(p+q)/2", "(p+q)/2", "s-1", "0", "0"
+    ],
+    "sgd": "for each coordinate k: thetaNew[k]=thetaOld[k]-gradient[k]/10",
+    "adam": "from zero m/v: mNew=(1-beta1)*g; vNew=(1-beta2)*g*g; mHat=g; vHat=g*g; thetaNew=thetaOld-eta*g/(abs(g)+epsilon)",
+    "qualification": "These are exact-real expressions, not literal binary64 outputs. Binary64 default eta is the represented JSON number 0.1, not exact 1/10. The witness uses Fraction.from_float for all actual raw doubles and every separate RN operation."
+  },
+  "tokenCases": [
+    {"id": "default-isolated", "patch": {}, "sequences": [[97, 512], [98, 512]], "N": 2, "realMasks": [1, 1]},
+    {"id": "inactive-doc-still-tokenized", "patch": {"batchSize": 1, "docB": "ba"}, "sequences": [[97, 512], [98, 97, 512]], "N": 1, "realMasks": [1]},
+    {"id": "unequal-lengths", "patch": {"docB": "aa"}, "sequences": [[97, 512], [97, 97, 512]], "N": 3, "realMasks": [1, 1, 1]},
+    {"id": "merge-and-unmerged", "patch": {"docA": "ab", "docB": "ba", "merges": 1}, "sequences": [[256, 512], [98, 97, 512]], "N": 3, "realMasks": [1, 1, 1]},
+    {"id": "five-active-not-five-observed", "patch": {"docA": "ab", "docB": "ab", "merges": 2}, "sequences": [[256, 512], [256, 512]], "N": 2, "realMasks": [1, 1]},
+    {"id": "four-real-rows", "patch": {"docA": "aa", "docB": "bb", "merges": 2}, "sequences": [[97, 97, 512], [98, 98, 512]], "N": 4, "realMasks": [1, 1, 1, 1]},
+    {"id": "masked-b-tail", "patch": {"docB": "aa", "mB1": 0}, "sequences": [[97, 512], [97, 97, 512]], "N": 2, "realMasks": [1, 1, 0]},
+    {"id": "masked-selected-a-still-has-forward", "patch": {"mA0": 0}, "sequences": [[97, 512], [98, 512]], "N": 1, "realMasks": [0, 1]},
+    {"id": "unused-mask-slots-not-rows", "patch": {"mA1": 0, "mB1": 0}, "sequences": [[97, 512], [98, 512]], "N": 2, "realMasks": [1, 1]}
+  ],
+  "semanticFaults": [
+    {"id": "both-string-types-first", "patch": {"docA": "\ud800", "docB": null, "merges": null}, "expect": ["INVALID_INPUT", "docB", "string-type"]},
+    {"id": "numeric-before-doc-semantics", "patch": {"docA": "", "b4": null}, "expect": ["NONFINITE", "b4", "finite-number"]},
+    {"id": "inactive-doc-numeric-mask-validates", "patch": {"batchSize": 1, "mB1": 2}, "expect": ["INVALID_INPUT", "mB1", "numeric-domain"]},
+    {"id": "inactive-bias-validates", "patch": {"b4": 4.5}, "expect": ["INVALID_INPUT", "b4", "numeric-domain"]},
+    {"id": "inactive-u-validates", "patch": {"u04": 2.5}, "expect": ["INVALID_INPUT", "u04", "numeric-domain"]},
+    {"id": "beta-one-excluded", "patch": {"beta1": 1}, "expect": ["INVALID_INPUT", "beta1", "numeric-domain"]},
+    {"id": "beta2-one-excluded-even-sgd", "patch": {"beta2": 1}, "expect": ["INVALID_INPUT", "beta2", "numeric-domain"]},
+    {"id": "epsilon-zero", "patch": {"epsilon": 0}, "expect": ["INVALID_INPUT", "epsilon", "numeric-domain"]},
+    {"id": "batch-is-not-bias", "patch": {"batchSize": 3}, "expect": ["INVALID_INPUT", "batchSize", "numeric-domain"]},
+    {"id": "optimizer-is-numeric", "patch": {"optimizer": "SGD"}, "expect": ["NONFINITE", "optimizer", "finite-number"]},
+    {"id": "outer-units-before-surrogate", "patch": {"docA": "aa\ud800"}, "expect": ["UNSUPPORTED_SIZE", "docA", "utf16-bound"]},
+    {"id": "strict-high-surrogate", "patch": {"docA": "\ud800"}, "expect": ["INVALID_INPUT", "docA", "strict-surrogates"]},
+    {"id": "strict-low-surrogate", "patch": {"docA": "\udc00"}, "expect": ["INVALID_INPUT", "docA", "strict-surrogates"]},
+    {"id": "strict-surrogate-after-letter", "patch": {"docA": "a\ud800"}, "expect": ["INVALID_INPUT", "docA", "strict-surrogates"]},
+    {"id": "utf8-before-alphabet", "patch": {"docA": "€"}, "expect": ["UNSUPPORTED_SIZE", "docA", "utf8-bound"]},
+    {"id": "valid-pair-but-four-bytes", "patch": {"docA": "\ud83e\udd8a"}, "expect": ["UNSUPPORTED_SIZE", "docA", "utf8-bound"]},
+    {"id": "two-byte-unsupported-alphabet", "patch": {"docA": "é"}, "expect": ["UNAVAILABLE", "docA", "alphabet"]},
+    {"id": "no-trimming", "patch": {"docA": " a"}, "expect": ["UNAVAILABLE", "docA", "alphabet"]},
+    {"id": "empty", "patch": {"docA": ""}, "expect": ["UNAVAILABLE", "docA", "empty"]},
+    {"id": "a-before-b-semantics", "patch": {"docA": "c", "docB": "\ud800"}, "expect": ["UNAVAILABLE", "docA", "alphabet"]},
+    {"id": "inactive-doc-still-validates", "patch": {"batchSize": 1, "docB": ""}, "expect": ["UNAVAILABLE", "docB", "empty"]},
+    {"id": "no-selected-targets", "patch": {"mA0": 0, "mB0": 0}, "expect": ["UNAVAILABLE", "mask", "all-masked"]},
+    {"id": "inactive-b-cannot-supply-denominator", "patch": {"batchSize": 1, "mA0": 0, "mB0": 1}, "expect": ["UNAVAILABLE", "mask", "all-masked"]}
+  ],
+  "meanOfMeansCounterexample": {
+    "patch": {"docB": "aa", "u00": 0, "u11": 0, "b0": 1, "b1": -4, "b2": -1},
+    "definition": "Z0=exp(1)+exp(-4)+exp(-1)",
+    "rowLosses": ["ln(Z0)+1", "ln(Z0)-1", "ln(Z0)+1"],
+    "correctMean": "ln(Z0)+1/3", "incorrectDocumentMean": "ln(Z0)+1/2", "incorrectMinusCorrect": "1/6"
+  },
+  "lossIncreaseCounterexample": {
+    "patch": {"docB": "aa", "u00": 0, "u11": 0, "b0": 1, "b1": -4, "b2": -1, "eta": 1, "mB1": 0},
+    "definitions": ["C=1+A*A+alpha*alpha", "D=(exp(1)-exp(-1))/(exp(1)+exp(-4)+exp(-1))", "xNew=1-C*D/2", "wNew=-4-3*C*P_b/2"],
+    "strictBounds": ["alpha>4/9", "r>2/3", "A>19/9", "C>2291/405>11/2", "D>3/4", "xNew<-17/16", "2*cosh(17/16)-2*cosh(1)>1/8", "exp(-4)<1/16"],
+    "meanNLLBefore": "ln(2*cosh(1)+exp(-4))",
+    "meanNLLAfter": "ln(2*cosh(xNew)+exp(wNew))",
+    "conclusions": ["meanNLLAfter>meanNLLBefore", "b1New=-4-P_b<-4"],
+    "qualification": "Exact-real proof, not an observed IEEE loss increase. Full primitive interval witness must establish any actual-record claim."
+  },
+  "V3": {
+    "scope": "actual fixed old Y, a/b one-byte batch2 N2, V3 or5, default or one selected dyadic raw-boundary center",
+    "h": "1/4096", "u": "1/9007199254740992", "R": "8192*u", "G": "32768*u",
+    "M3Weight": "27/4", "M3Bias": "1/4", "M3Inactive": "0",
+    "budget": "M3*h*h/6+2*R/h+G",
+    "endpointRequirements": ["xMinus=x-h exactly", "xPlus=x+h exactly", "xPlus-xMinus=2*h exactly", "abs(actualY)<3"],
+    "premises": ["separate RN-even +,-,*,/", "gradual underflow", "no FMA", "deterministic four-ULP exp/log at actual operands", "complete old-forward primitive witness", "exact analytic-gradient copy from RN contractions"],
+    "independentAudit": "B_MATH_REVIEW.md; constants predeclared before any computation/discrepancy. R/G checked using outward ideal fixed-feature intervals; quotient arithmetic has a separate R/h reserve."
+  },
+  "invalidJSON": ["{\"state\":{},\"state\":{},\"record\":{}}", "{\"state\":NaN,\"record\":{}}", "{\"state\":Infinity,\"record\":{}}", "{\"state\":{},\"record\":{},}"],
+  "publicFaults": [
+    {"id":"string-before-numbers","patch":{"docB":null,"merges":null},"code":"INVALID_INPUT","reason":"docB must be an actual string, without coercion."},
+    {"id":"numeric-before-empty","patch":{"docA":"","b4":null},"code":"NONFINITE","reason":"b4 must be an actual finite number."},
+    {"id":"merges-domain","patch":{"merges":3},"code":"INVALID_INPUT","reason":"merges must be an integer from 0 to 2."},
+    {"id":"batch-membership","patch":{"batchSize":3},"code":"INVALID_INPUT","reason":"batchSize must be 1 or 2."},
+    {"id":"inactive-u","patch":{"u04":2.5},"code":"INVALID_INPUT","reason":"u04 must be between -2 and 2."},
+    {"id":"inactive-bias","patch":{"b4":4.5},"code":"INVALID_INPUT","reason":"b4 must be between -4 and 4."},
+    {"id":"eta-domain","patch":{"eta":2},"code":"INVALID_INPUT","reason":"eta must be between 0 and 1."},
+    {"id":"optimizer-type","patch":{"optimizer":"SGD"},"code":"NONFINITE","reason":"optimizer must be an actual finite number."},
+    {"id":"optimizer-domain","patch":{"optimizer":2},"code":"INVALID_INPUT","reason":"optimizer must be numeric 0 or 1."},
+    {"id":"beta1-open","patch":{"beta1":1},"code":"INVALID_INPUT","reason":"beta1 must be at least 0 and less than 1."},
+    {"id":"beta2-open-even-sgd","patch":{"beta2":1},"code":"INVALID_INPUT","reason":"beta2 must be at least 0 and less than 1."},
+    {"id":"epsilon-domain","patch":{"epsilon":0},"code":"INVALID_INPUT","reason":"epsilon must be between 1e-8 and 1."},
+    {"id":"inactive-mask-domain","patch":{"batchSize":1,"mB1":2},"code":"INVALID_INPUT","reason":"mB1 must be numeric 0 or 1."},
+    {"id":"outer-before-surrogate","patch":{"docA":"aa\ud800"},"code":"UNSUPPORTED_SIZE","reason":"docA: more than 2 UTF-16 units necessarily exceeds this 2-byte field."},
+    {"id":"high-surrogate","patch":{"docA":"\ud800"},"code":"INVALID_INPUT","reason":"docA: Unpaired high surrogate at UTF-16 offset 0."},
+    {"id":"low-surrogate","patch":{"docA":"\udc00"},"code":"INVALID_INPUT","reason":"docA: Unpaired low surrogate at UTF-16 offset 0."},
+    {"id":"surrogate-offset","patch":{"docA":"a\ud800"},"code":"INVALID_INPUT","reason":"docA: Unpaired high surrogate at UTF-16 offset 1."},
+    {"id":"utf8-before-alphabet","patch":{"docA":"€"},"code":"UNSUPPORTED_SIZE","reason":"docA: the actual UTF-8 encoding exceeds 2 bytes; shorten this field explicitly."},
+    {"id":"pair-utf8","patch":{"docA":"\ud83e\udd8a"},"code":"UNSUPPORTED_SIZE","reason":"docA: the actual UTF-8 encoding exceeds 2 bytes; shorten this field explicitly."},
+    {"id":"alphabet","patch":{"docA":"é"},"code":"UNAVAILABLE","reason":"docA: only raw a/b letters are supported; no trimming or normalization is performed."},
+    {"id":"a-before-b","patch":{"docA":"c","docB":"\ud800"},"code":"UNAVAILABLE","reason":"docA: only raw a/b letters are supported; no trimming or normalization is performed."},
+    {"id":"inactive-doc","patch":{"batchSize":1,"docB":""},"code":"UNAVAILABLE","reason":"docB: provide a nonempty document; its first content piece is given."},
+    {"id":"zero-denominator","patch":{"mA0":0,"mB0":0},"code":"UNAVAILABLE","reason":"No selected real target has mask 1; the masked mean is undefined."},
+    {"id":"unused-slot-cannot-rescue","patch":{"batchSize":1,"mA0":0,"mA1":1,"mB0":1},"code":"UNAVAILABLE","reason":"No selected real target has mask 1; the masked mean is undefined."}
+  ],
+  "sourceInventories": [
+    {"id":"default","patch":{},"frames":217,"tensors":211,"summaryKeys":45,"textKeys":35,"outputKeys":817},
+    {"id":"default-adam","patch":{"optimizer":1},"frames":217,"tensors":211,"summaryKeys":45,"textKeys":35,"outputKeys":973},
+    {"id":"batch1","patch":{"batchSize":1},"frames":145,"tensors":143,"summaryKeys":45,"textKeys":35},
+    {"id":"maximum","patch":{"docA":"aa","docB":"bb","merges":2},"frames":441,"tensors":271,"summaryKeys":45,"textKeys":35,"outputKeys":1683},
+    {"id":"maximum-adam","patch":{"docA":"aa","docB":"bb","merges":2,"optimizer":1},"frames":441,"tensors":271,"summaryKeys":45,"textKeys":35,"outputKeys":1839}
+  ],
+  "publicMutationPaths": [
+    ["outputs","meanNLLBefore"],["outputs","setup_byteBound"],
+    ["steps",0,"label"],["steps",0,"equation"],["steps",0,"explanation"],
+    ["steps",0,"inputs","beta1"],["steps",0,"outputs","classCount"],
+    ["steps",1,"label"],["steps",1,"equation"],["steps",1,"explanation"],
+    ["tensors",0,"id"],["tensors",0,"shape",0],["tensors",0,"axes",0],
+    ["tensors",0,"dtype"],["tensors",0,"values",0],["tensors",0,"provenance"],["tensors",0,"precision"],
+    ["texts","updatePolicy"],["texts","numericCoherence"],["texts","modelVocabulary",0],
+    ["texts","docA_trainingStop"]
+  ],
+  "additionalInvalidJSON": ["{\"state\":1e999,\"record\":{}}","{\"state\":{},\"record\":{},\"extra\":0}"]
+}
