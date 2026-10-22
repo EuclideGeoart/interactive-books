@@ -120,7 +120,7 @@ test('IV43 default complete ordered outputs/text/tensor metadata/values and ever
   await projection(lab, result, true);
   await expect(tinyView(lab).locator('[data-tiny-selected-step]')).toHaveAttribute('data-tiny-selected-step', 'finish');
   const details = await inspector(lab);
-  await expect(details.locator(':scope > summary')).toHaveText('Inspect all numeric values, text metadata and tensor storage');
+  await expect(details.locator(':scope > summary')).toHaveText('Inspect all stored values, text metadata and tensor storage');
   await expect(details).toContainText('These are the stored values, shown without display rounding.');
   await expect(details.locator('.tensor thead th:nth-child(2)')).toHaveText(result.tensors.map(() => 'Stored value'));
 });

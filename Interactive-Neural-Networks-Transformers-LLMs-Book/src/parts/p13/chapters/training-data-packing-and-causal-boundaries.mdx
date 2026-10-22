@@ -1,0 +1,285 @@
+---
+chapterId: IV-51
+title: "Training Data, Packing and Causal Boundaries"
+description: "Pack two authored toy documents into six slots, derive every causal permission and shifted-target mask, and distinguish document isolation, chunk cuts, EOS and PAD."
+prerequisites: [IV-39, IV-41]
+---
+
+import IV51Lab from '../IV51Lab';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import PythonSource from '../../../ui/PythonSource.astro';
+import wrapperSource from '../../../../code/python/p13/iv51.py?raw';
+import packingSource from '../../../../code/python/p13/packing_reference.py?raw';
+import iv39Source from '../../../../code/python/p09/iv39.py?raw';
+import bpeSource from '../../../../code/python/p09/bpe_reference.py?raw';
+import tokenSource from '../../../../code/python/p09/token_reference.py?raw';
+
+Two short documents need not each occupy a mostly empty training block. **Packing** places their tokens in shared storage. But sharing storage raises two separate decisions: may one document read the other, and which next-token pairs belong to the task? We will make those decisions explicit before a neural network receives anything.
+
+**Learning objective:** Turn short documents into training chunks and loss masks.
+
+<IV51Lab client:load />
+
+Reset uses document A=`ab`, document B=`ba`, zero BPE merges, one six-slot chunk, document isolation on and all five requested target masks on. The first four summaries are **6 packed tokens, 0 padding slots, 12 allowed attention cells and 4 eligible targets**. Turn isolation off: the same six tokens now permit 21 cells and 5 targets. These are integer counts and boolean permissions; no neural forward calculation, attention probabilities, loss or training update is computed.
+
+Use **Saved global query (inspection only)** and **Saved local key in this query's chunk** to select an existing permission cell. At reset, query 3/key 0 exposes the causal-but-cross-document failure. **Saved prediction row (inspection only)** starts at row 2, showing the actual EOS→b target and its excluded structural product. Open each saved-operands disclosure to read the complete gate inputs rather than infer permission from a color.
+
+Editing a document, merge count, chunk size, isolation choice or requested mask recomputes the result and clears graded answers. **Reset example** restores the default. **Previous step**, **Next step** and **Calculation step** select saved trace operations and also clear answers. The three inspection selectors only choose evidence: they preserve the input state, trace cursor and graded answers. An invalid input shows a reason and removes the unavailable result and its questions.
+
+The documents and the fixed tokenizer-training corpus `abab` were authored for this lesson. They are tiny strings for inspecting boundaries, not a downloaded corpus or evidence about language-model quality. Review <PrerequisiteLink id="IV-39" /> for actual byte-pair encoding (BPE) and <PrerequisiteLink id="IV-41" /> for shifted targets. Book II's <PrerequisiteLink id="I.8" /> explains indices and sums; Book III's <PrerequisiteLink id="III-02" /> distinguishes inputs from targets. <PrerequisiteLink id="III-04" /> supplies the broader training/validation/test distinction: a context boundary inside a packed example does not by itself prevent evaluation-data leakage.
+
+## Give tokens, storage and targets different names
+
+A **document** is one source string. A **token** is a piece represented by an integer **ID**; a token can contain more than one character. **Tokenization** converts text into those pieces. A **chunk** is one fixed-width block of physical slots. **Context** is the set of input positions a prediction is permitted to use. **Causal** context excludes future inputs. **Isolation** additionally excludes other documents, even when their earlier tokens share a chunk.
+
+A **mask** is a set of permissions or inclusion choices. Here `true` means permitted and `false` means forbidden. We sometimes write 1 and 0 in hand tables so their sums are easy to count. An attention mask chooses **keys an input query may read**. A target mask chooses **next-token pairs eligible for later scoring**. Neither is a probability.
+
+A **query** identifies the input position whose attention row we inspect; a **key** identifies a candidate context position in that row. This chapter saves only permission flags, not query/key feature vectors or dot products. A **tensor** is an array with named axes. Shape `[C,S,S]` means C chunks, S query positions per chunk and S candidate keys per query. Its last two axes have different jobs even when they have the same length.
+
+<div class="table-scroll" role="region" aria-label="Packing controls and raw input domains" tabindex="0">
+
+| Raw field | Meaning | Permitted values | Reset |
+| --- | --- | --- | --- |
+| docA, docB | Exact source strings, separately tokenized | Nonempty raw a/b strings, at most 2 UTF-8 bytes each | `ab`, `ba` |
+| merges | Requested BPE rule count, on fixed corpus `abab` | Integer 0,1,2 | 0 |
+| blockSize, written S | Slots in one chunk | 3 or 6 | 6 |
+| isolate | Document boundary policy | Numeric 1 for isolation, 0 for concatenation | 1 |
+| m0 through m4 | Requested inclusion for physical pair i→i+1 | Each numeric 0 or 1 | All 1 |
+
+</div>
+
+A **byte** is an eight-bit storage unit; UTF-8 encodes Unicode text as bytes. This lesson accepts only a and b, each one byte. The bounds still validate actual encoding: text is never trimmed, normalized, shortened or replaced with an unknown-token marker. A numeric string such as `"1"` and a boolean such as `true` are not numeric 1 at the raw-state boundary.
+
+## Tokenize first, then append one separator
+
+Each document makes a genuine IV39 call with `corpus='abab'`, the requested merges and `eos=0`. The two calls train the same rules separately; both complete traces are retained as `docA_…` and `docB_…`. This is two calls, not one shared training call. Old trace statements about a 24-byte input bound and four possible merges describe the reused tokenizer. Our outer lesson narrows each document to 2 bytes and the request to two merges.
+
+At zero merges, A becomes `[97,98]` and B becomes `[98,97]`: 97 is a and 98 is b. Append **exactly one EOS/512** to each result, giving `[97,98,512]` and `[98,97,512]`. **EOS**, end of sequence, is an explicit separator/control token and can be a real next-token target. It does not automatically change an attention permission.
+
+**PAD/768** means an unused physical slot. PAD is outside the prediction classes. The restricted active ID list is the first `V=3+merges` entries of `[97,98,512,256,257]`; V counts classes, not slots. At zero merges its compact class rows are 0,1,2. At one merge ID 256 occupies row 3; at two merges ID 257 occupies row 4. These compact rows differ from public token IDs and from the tokenizer's full byte vocabulary.
+
+Here is the actual rule arithmetic. Corpus `abab` starts `[97,98,97,98]`. Adjacent pair `(97,98)` occurs twice; `(98,97)` occurs once. The first rule replaces a,b with ID 256, leaving `[256,256]`. The second rule replaces that pair with ID 257, whose byte expansion is `abab`. Applying those ranked rules to A=`ab` gives `[256]` at either one or two merges. B=`ba` remains `[98,97]`; it contains neither learned pair. Thus the merged document sequences are `[256,512]` and `[98,97,512]`. A larger merge budget need not shorten either input further. Learning these BPE rules means counting and replacing pairs; it does not update neural-network parameters.
+
+## Six slots, two kinds of position
+
+Concatenate A's complete sequence, then B's, and fill only the remaining tail with PAD. There are always six slots. Write `C=6/S` for the number of chunks: S=6 gives C=1; S=3 gives C=2. Storage is **row-major**: finish the first chunk's slots before the second chunk. No token is dropped to obtain those shapes.
+
+For global slot index g=0,…,5, `chunkID=floor(g/S)` and `chunkPosition=g%S`. floor means round down; `%` gives the remainder after division. `docID` is 0 for A and 1 for B. `docPosition` starts at 0 independently in each document and includes EOS. For PAD, docID and docPosition are −1 and valid is false. Physical chunk identities still exist for PAD storage.
+
+The declared **positionID** policy is docPosition under isolation and chunkPosition under concatenation; PAD has −1. This is saved data policy. We do not claim an uncalled decoder has consumed these positions or masks.
+
+At reset the slot identities are:
+
+<div class="table-scroll" role="region" aria-label="Default physical slots and document positions" tabindex="0">
+
+| Global slot | ID | docID | docPosition | Chunk ID / local slot | positionID isolated / concat |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 97 | 0 | 0 | 0 / 0 | 0 / 0 |
+| 1 | 98 | 0 | 1 | 0 / 1 | 1 / 1 |
+| 2 | 512 | 0 | 2 | 0 / 2 | 2 / 2 |
+| 3 | 98 | 1 | 0 | 0 / 3 | 0 / 3 |
+| 4 | 97 | 1 | 1 | 0 / 4 | 1 / 4 |
+| 5 | 512 | 1 | 2 | 0 / 5 | 2 / 5 |
+
+</div>
+
+Every reset slot is valid. Notice that the two occurrences of ID 98 belong to different documents; token identity alone cannot decide isolation.
+
+<div class="table-scroll" role="region" aria-label="Packing tensor shapes axes and dtypes" tabindex="0">
+
+| Saved tensor family | Shape and named axes | Meaning / dtype |
+| --- | --- | --- |
+| ActiveIDs | `[V]`, Class | Public class IDs; int32 |
+| docA_ContentIDs, docB_ContentIDs | `[NA]`, `[NB]`, ContentPosition | Actual EOS-off tokens, each N is 1 or 2; int32 |
+| docA_SequenceIDs, docB_SequenceIDs | `[NA+1]`, `[NB+1]`, DocumentPosition | Each content stream plus one EOS; int32 |
+| SlotIDs, SlotGlobalIndices, SlotDocIDs, SlotDocPositions, SlotChunkIDs, SlotChunkPositions, SlotPositionIDs | `[C,S]`, Chunk, Slot | All six physical positions; int32 |
+| SlotValid | `[C,S]`, Chunk, Slot | Whether a real token occupies each slot; bool |
+| Allowed | `[C,S,S]`, Chunk, Query, Key | Every key permission, including false cells; bool |
+| InputIDs/TargetIDs and input/target document, chunk and position columns | `[5]`, PredictionRow | All physical pairs, including excluded targets; int32 |
+| RequestedMask, TargetRows, ValidTargetsRunning | `[5]`, PredictionRow | Requested 0/1, compact target row and running count; int32 |
+| InputValid, TargetValid, SameChunk, SameDoc, IsolationGate, StructuralMask, EffectiveMask | `[5]`, PredictionRow | Saved target eligibility predicates; bool |
+
+</div>
+
+NA and NB count content tokens in A and B, excluding EOS. All arrays introduced here use exact int32 IDs/counts or booleans, with display precision 0. A dtype is the stored kind of value: int32 means a signed 32-bit whole number, and bool means true or false. Display precision 0 shows whole numbers without decimal rounding. The two retained tokenizer records also expose their original shapes, bytes, rules, expansions and provenance. There is no feature axis, batch of neural outputs or probability tensor in this lesson.
+
+## Derive the attention permissions
+
+Choose chunk c, local query q and local key k, each local index starting at 0. Their global slots are `c*S+q` and `c*S+k`. Let Qvalid and Kvalid be the two stored validity flags, and sameDoc compare their docIDs. Then
+
+```
+causal = (k <= q)
+isolationGate = (isolate == 0) OR sameDoc
+allowed[c,q,k] = Qvalid AND Kvalid AND causal AND isolationGate
+```
+
+AND requires every operand to be true; OR requires at least one. Chunk membership is fixed before this rule: k never ranges outside c's chunk. Causality alone cannot prevent cross-document context. At reset, global q=3 is B's first b and k=0 is A's a. Both are valid and 0≤3, but their docIDs differ, so isolation forbids the cell.
+
+The complete reset grid below uses global row/column labels because there is one chunk. Rows are queries; columns are keys. A1 means A's b at document position 1; AE means A's EOS. One means allowed.
+
+<div class="table-scroll" role="region" aria-label="Default isolated query by key permission grid" tabindex="0">
+
+| Query / key | A0 | A1 | AE | B0 | B1 | BE | Row count |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| A0 | 1 | 0 | 0 | 0 | 0 | 0 | 1 |
+| A1 | 1 | 1 | 0 | 0 | 0 | 0 | 2 |
+| AE | 1 | 1 | 1 | 0 | 0 | 0 | 3 |
+| B0 | 0 | 0 | 0 | 1 | 0 | 0 | 1 |
+| B1 | 0 | 0 | 0 | 1 | 1 | 0 | 2 |
+| BE | 0 | 0 | 0 | 1 | 1 | 1 | 3 |
+
+</div>
+
+Each three-token document contributes 1+2+3=6 cells, giving 12. With isolation off, successive rows allow 1,2,3,4,5,6 keys: 21 altogether. In particular B's first row may read all three A tokens. EOS is still present in both modes; only the explicit gate changes that context.
+
+With S=3, reset chunks are `[97,98,512]` and `[98,97,512]`. Each has one six-cell triangle, so the total is 12 in either isolation mode. Turning isolation off cannot restore cross-chunk context. The shape is `[2,3,3]`, containing 18 stored booleans rather than the 36 in `[1,6,6]`; 12 are true in either case.
+
+## Shift targets without admitting future context
+
+There are always **five physical prediction rows**, i=0,…,4. Input is slot i and target is slot i+1. The last slot has no following stored target. Saving a target for comparison does not permit the input query to read it; the causal attention gate still forbids a future key.
+
+For each pair, save inputValid, targetValid, sameChunk and sameDoc. The structural mask enforces the task's boundaries; the requested mask can only remove an otherwise eligible pair:
+
+```
+isolationGate = (isolate == 0) OR sameDoc
+structuralMask = inputValid * targetValid * sameChunk * isolationGate
+effectiveMask = m_i * structuralMask
+validTargets = sum of effectiveMask in rows 0,1,2,3,4
+```
+
+Here multiplication uses 0/1 flags, so it has the same truth table as AND. `validTargets` counts eligible targets; it is not a loss value. `targetRow` maps a valid target ID to its compact class even if that pair is excluded. For a PAD target it is −1, metadata that must never be gathered as a class index.
+
+At reset all requests are 1 and both slots of every pair are valid. Row 2 therefore has structural product 1×1×1×0=0 under isolation, while row 0 has 1×1×1×1=1:
+
+<div class="table-scroll" role="region" aria-label="Default five shifted target pairs" tabindex="0">
+
+| i | Input→target | Same chunk | Same document | Structural / effective | Target class |
+| --- | --- | --- | --- | --- | --- |
+| 0 | a97→b98 | 1 | 1 | 1 / 1 | 1 |
+| 1 | b98→EOS512 | 1 | 1 | 1 / 1 | 2 |
+| 2 | EOS512→b98 | 1 | 0 | 0 / 0 | 1 |
+| 3 | b98→a97 | 1 | 1 | 1 / 1 | 0 |
+| 4 | a97→EOS512 | 1 | 1 | 1 / 1 | 2 |
+
+</div>
+
+The mask `[1,1,0,1,1]` gives running counts `[1,2,2,3,4]`. Each isolated document's first piece is given; each EOS is eligible through its preceding content pair. Under concatenation, row 2 also becomes eligible, giving five targets. That defines a different conditioning task: B's first token may follow A's EOS and use A's earlier context.
+
+With S=3, row 2 crosses chunks. Its actual target b98 remains visible, but sameChunk=0 excludes it even with isolation off. Changing a loss request cannot bridge that cut. Setting m0=0 at reset changes only effective row 0 to 0 and the count to 3; tokens, positions and attention permissions remain unchanged.
+
+## A merge moves the chunk boundary inside a document
+
+Use merges=1 or 2 with the original documents. The six physical slots are now `[256,512,98,97,512,768]`; five are real and one is PAD. The docIDs are `[0,0,1,1,1,-1]` and docPositions `[0,1,0,1,2,-1]`.
+
+At S=6, isolated positionIDs equal those docPositions. Concatenated positionIDs are `[0,1,2,3,4,-1]`. Isolated attention has a two-token triangle 3 plus a three-token triangle 6, totaling 9. Concatenation has a five-token triangle 1+2+3+4+5=15. PAD adds no allowed cell.
+
+Now set S=3. Chunks become `[256,512,98]` and `[97,512,768]`. B's b is the last token of chunk 0, while its a is first in chunk 1. Isolated positionIDs remain `[0,1,0,1,2,-1]`; concatenated positionIDs become `[0,1,2,0,1,-1]`.
+
+The full local query-row patterns under isolation are chunk 0=`[100,110,001]` and chunk 1=`[100,110,000]`, where each three-character row lists keys 0,1,2. Chunk 0 contributes 1+2+1=4 cells; chunk 1 contributes 1+2+0=3, total 7. Under concatenation chunk 0 becomes `[100,110,111]`, contributing 6; chunk 1 still contributes 3, total 9. B's first token in chunk 1 cannot read its own preceding b in chunk 0.
+
+<div class="table-scroll" role="region" aria-label="Merged target masks under both chunk and isolation policies" tabindex="0">
+
+| Merged physical row | Pair | S=6 isolated / concat effective | S=3 isolated / concat effective |
+| --- | --- | --- | --- |
+| 0 | ab256→EOS512 | 1 / 1 | 1 / 1 |
+| 1 | EOS512→b98 | 0 / 1 | 0 / 1 |
+| 2 | b98→a97 | 1 / 1 | 0 / 0 |
+| 3 | a97→EOS512 | 1 / 1 | 1 / 1 |
+| 4 | EOS512→PAD768 | 0 / 0 | 0 / 0 |
+
+</div>
+
+All requested masks are 1 in this table. Counts are 3/4 at S=6 and 2/3 at S=3. Row 2 is the counterexample to “same document means every target survives”: sameDoc=1 but sameChunk=0. Row 1 is the counterexample to “EOS automatically blocks reading or scoring the next document.” The selected policy, not the separator ID alone, decides.
+
+## Padding and empty masks are defined storage cases
+
+Every PAD query row is all false, and every PAD key column is false. These are storage permissions, **not softmax rows**. Softmax converts allowed numerical scores to probabilities by dividing by their positive exponential sum. If an attention kernel were incorrectly asked to process an all-false row, no allowed term would exist: the old contract returns `FULLY_MASKED_ROW`. It must not invent a uniform row, a valid zero-probability distribution or an unmasked PAD key.
+
+In contrast, set all five requested masks to 0. The packing record remains defined with validTargets=0: its documents, slots and permission flags still make sense. There is no objective 0, mean 0 or perplexity 1 here. A later mean loss would need a nonzero target count and must reject an all-masked denominator separately. The name “loss mask” describes intended later use; no logits, probabilities P, negative log-likelihood (NLL), gradients, optimizer state or training are calculated in IV51. IV41 requested an actual mean; this chapter requests bookkeeping. That difference explains why a zero count is allowed here without defining an empty mean.
+
+## Invalid data stays visible as an error
+
+The raw record has exactly the ten fields above. Own names and data descriptors are checked before reading values; both document string types precede numeric validation. All eight numeric fields validate in default order: merges, blockSize, isolate, m0,…,m4. This includes inactive requests. A nonfinite or nonnumeric numeric field returns `NONFINITE`; a finite number outside its permitted domain returns `INVALID_INPUT`. Only then are A's semantics checked, followed by B's.
+
+For each document the outer UTF-16 storage-unit bound precedes the strict reused Unicode codec, then the actual 2-byte UTF-8 bound, the raw a/b alphabet and nonemptiness. For example, `aaa` is `UNSUPPORTED_SIZE`; an unpaired surrogate within the outer bound is `INVALID_INPUT`; an emoji occupying two UTF-16 units still exceeds two actual UTF-8 bytes; `é` fits two bytes but fails this lesson's alphabet with `UNAVAILABLE`; an empty document is `UNAVAILABLE`. Nothing is silently repaired. If m4=2 and A contains an invalid surrogate, the numeric-domain error is found first.
+
+These restrictions make every cell inspectable. They are not a production data pipeline: there is no shuffling, sampling, overlapping window, automatic context carry, corpus split, corpus-quality measurement or claim that packing alone trains a model. Isolation promises no cross-document context **inside this declared packing record**; it is not a privacy or generalization guarantee.
+
+## Follow one saved record
+
+The public helper `tokenizePackingDocument(text, merges, field)` accepts an actual string, merge count and document label (`docA` by default, or `docB`). It returns detached, frozen `contentIDs`, `sequenceIDs`, `activeIDs` and the complete old tokenizer `result`. The content IDs are copied from real EOS-off TargetIDs; only sequenceIDs adds EOS. Invalid input raises a typed numerical fault. There is no hidden token history or second tokenization to obtain these IDs. IV52 can reuse this data helper without treating a copied default token list as tokenization.
+
+The chapter derivation validates the complete state before calling that helper once for A and once for B. It then saves setup, both tokenizer traces and explicit separators, six slot records, six grouped query rows, five alignment records, counts and finish. Select an `allowed_…` record to read every local key operand and its causal, document and final gates; select `alignment_…` to read the actual target plus the structural product. Scalar trace flags use exact 0/1; permission and gate tensors use actual booleans.
+
+A defined public result has ordered sections `status`, `outputs`, `steps`, `tensors`, `texts`. The first four outputs are the visible counts; later outputs include every saved step result under its step-ID prefix. Each step retains its ID, label, equation, explanation, inputs and outputs. Tensors carry shapes, named axes, dtype, exact values and provenance; texts retain both source documents, both tokenizer reconstructions and the declared policies. This makes a false cell or excluded target inspectable instead of merely coloring it differently.
+
+## Read the complete Python dependency closure
+
+The five panels below display the maintained project files through raw-source imports. Preserve their relative directories under `code/python`: IV51 loads the adjacent packing helper; packing loads `p09/iv39.py`; IV39 loads adjacent BPE source; BPE loads adjacent token source. Python's standard library and NumPy are requirements, not additional hidden project files. Reading a panel does not execute it.
+
+**Chapter entry — `code/python/p13/iv51.py`:** the complete ordered public record, integer aliases, copied old tokenizer evidence, tensors, policy texts and CLI entry.
+
+<PythonSource source={wrapperSource} />
+
+**Packing mechanics — `code/python/p13/packing_reference.py`:** `packing_state` validates raw fields; `tokenize_documents` calls A then B; `pack_arrays` creates actual NumPy int32/bool arrays. Follow `slots`, `docIDs`, `positionIDs`, `allowed`, `structuralMask`, `effectiveMask` and `validTargets` against the tables above.
+
+<PythonSource source={packingSource} />
+
+**Actual reused tokenizer composition — `code/python/p09/iv39.py`:** each call trains on `abab`, encodes its own document with EOS off, reconstructs actual strings and saves its full evidence.
+
+<PythonSource source={iv39Source} />
+
+**Actual BPE operations — `code/python/p09/bpe_reference.py`:** pair counting, numeric tie order, left-to-right nonoverlapping replacements, ranked encoding and inverse expansions.
+
+<PythonSource source={bpeSource} />
+
+**Actual strict codec and integer records — `code/python/p09/token_reference.py`:** manual UTF-8 encoding/decoding, Unicode checks, exact scalar traces and tensor serialization.
+
+<PythonSource source={tokenSource} />
+
+## Trace the actual entry point and CLI
+
+In `derive_iv51`, `tokenize_documents` first checks every raw field, then tokenizes A and B in order. `pack_arrays` allocates six int32 slots and bool permissions, fills the real-token prefix, sets positions, visits every chunk/query/key cell and then visits all five target pairs. `allowed_cells` adds one for each true permission; `valid_targets_running` records the ascending effective-mask count. No matrix multiplication or neural call is hidden in those loops.
+
+The wrapper copies both complete old records, adds its actual outer steps and saves the new arrays as flat JSON lists with explicit shapes. `TokenTrace.result` appends each step-output alias after the ordered summaries; the wrapper returns a deep copy of the complete result. That detaches the Python record from intermediate arrays and later calls. The TypeScript helper additionally freezes its detached arrays. The default source count is 62 steps and 72 tensors; merges=1 gives 78/94, merges=2 gives 89/110 for ab/ba, and the reachable maximum aa/bb at merges=2 is 92/110. These are manual source inventories, not observed validation output.
+
+The following commands describe the maintained CLI for later authorized execution; none was run for this chapter. From the book root, no arguments select the complete default state:
+
+```sh
+python3 code/python/p13/iv51.py
+```
+
+One JSON argument **replaces** the whole state. For example, this requests the merged three-slot isolated example; it supplies every field rather than patching defaults:
+
+```sh
+python3 code/python/p13/iv51.py '{"docA":"ab","docB":"ba","merges":1,"blockSize":3,"isolate":1,"m0":1,"m1":1,"m2":1,"m3":1,"m4":1}'
+```
+
+Alternatively, put that complete JSON object in `state.json` and use standard input:
+
+```sh
+python3 code/python/p13/iv51.py - < state.json
+```
+
+`-` reads one JSON document to the end of standard input. Duplicate object keys, including nested duplicates, and the non-JSON constants NaN/Infinity/−Infinity are rejected. Missing fields are rejected rather than supplied from defaults. Parse failures produce an unavailable JSON record; known numerical faults retain status, code and reason. Unknown implementation errors that escape the derivation propagate as errors instead of becoming a successful record. The old reused IV39 fault boundary remains its original implementation.
+
+The separate assertion mode is:
+
+```sh
+python3 code/python/p13/iv51.py --self-check
+```
+
+It cannot be combined with a state query. The CLI calls the IV51 `source_self_check` leaf outside query fault handling; that leaf calls no other declared check leaf. The packing helper has its own separate `source_self_check`, also calling no other check leaf. Old IV39's declared check calls the old BPE check only when explicitly invoked. Imports, defaults, JSON queries and stdin queries invoke none of these checks. Every assertion, syntax/import check, parity check and rendered interaction remains unrun under the resource hold.
+
+## Read the five live corrective checks
+
+The lab above renders the only graded set, defined in `exercisesIV51`. The separator check distinguishes an EOS marker from an enforced boundary; the reset check uses the six saved IDs and four eligible targets. The live count check reads the current starting-input counts, including a possible zero target count. The live boundary check always uses saved global query 3 and local key 0, independently of the inspection selectors: with S=6/isolation on the cell is forbidden; with S=6/concatenation it is allowed; with S=3 local key 0 belongs to query 3's own chunk and names global slot 3. The transfer check uses the merged S=3 row-2 cut derived above. Each selected option receives the actual question's corrective explanation.
+
+## Recap and bridge
+
+- Packing shares physical storage; explicit causal, document and chunk rules determine context.
+- EOS is a real separator/target. PAD is unused storage outside the class vocabulary.
+- Five shifted pairs remain inspectable even when document boundaries, chunk cuts or requests exclude them.
+- Attention permissions and target masks answer different questions; neither computes a loss.
+
+Next, <PrerequisiteLink id="IV-52" /> adds actual model calculations, token losses, reduction and an optimizer update to a declared training example. This chapter supplies the data bookkeeping that such a calculation must respect.
