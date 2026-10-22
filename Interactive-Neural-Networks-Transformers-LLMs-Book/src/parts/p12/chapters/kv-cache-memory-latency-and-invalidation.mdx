@@ -1,0 +1,305 @@
+---
+chapterId: IV-50
+title: "KV Cache Memory, Latency and Invalidation"
+description: "Calculate exact logical K/V storage and next-step work, then inspect genuine cache reuse and invalidation without confusing a large planner with a tiny neural probe."
+prerequisites: [IV-49]
+---
+
+import IV50Lab from '../IV50Lab';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import PythonSource from '../../../ui/PythonSource.astro';
+import wrapperSource from '../../../../code/python/p12/iv50.py?raw';
+import cacheSource from '../../../../code/python/p12/cache_reference.py?raw';
+import inferenceSource from '../../../../code/python/p11/inference_reference.py?raw';
+import choiceSource from '../../../../code/python/p11/choice_reference.py?raw';
+import tinySource from '../../../../code/python/p10/tiny_reference.py?raw';
+import iv39Source from '../../../../code/python/p09/iv39.py?raw';
+import bpeSource from '../../../../code/python/p09/bpe_reference.py?raw';
+import tokenSource from '../../../../code/python/p09/token_reference.py?raw';
+import componentSource from '../../../../code/python/p07/component_reference.py?raw';
+import ffnSource from '../../../../code/python/p07/ffn_reference.py?raw';
+import headSource from '../../../../code/python/p06/head_reference.py?raw';
+
+Saving yesterday's calculations avoids doing them again, but the saved numbers occupy space. A KV cache makes that trade: it retains past attention keys and values so that the next token needs only one new query row. We will count the storage, identify the work that remains, and examine when those saved numbers may be reused.
+
+**Learning objective:** Calculate cache footprint and demonstrate relevant invalidations.
+
+**Two separate experiences:** the planner describes hypothetical dimensions and storage bits; it never allocates that hypothetical cache. The real reuse probe always uses one sequence, one layer, one head, two old tokens and two features per key/value in float64. Changing the planner does not enlarge or quantize the probe.
+
+<IV50Lab client:load />
+
+At reset the planner's old payload is **64 bytes**. Adding one token adds **32 bytes**, giving **96 bytes**. Those are logical K/V counts, not a measurement of JavaScript memory. The independent probe prefills the observed IDs `[97,98]` and attempts to append observed ID97 using the actual cache helper. A successful attempt contains real new-row arithmetic; a rejected attempt contains the real guard reason and no new neural row.
+
+Read the first four summaries as old payload bytes, next payload bytes, bytes per token and actual reuse acceptance. In **Analytical budget: count a payload without allocating it**, the saved `PlannerPayload[8]`, `PlannerToken[6]` and `PlannerWork[6]` vectors contain named count slots, rather than one slot per hypothetical token. Open **Every saved budget multiplication, addition and division** to follow the actual saved operands.
+
+In **Actual fixed probe: reuse, or reject before a new neural row**, inspect the unchanged baseline, detached attempt, separately requested IDs and all26 baseline/target parameters. The outcome reports whether δ was used, its actual represented target and whether the model changed. **Saved neural path (inspection only)** offers the actual prefill and, after success, the accepted append. **Saved query**, **Attention key** and **Active compact class** select saved operands. The append has absolute query2/local0; switching to prefill selects its last available query1, and you can explicitly inspect query0 as well. After rejection only prefill remains available.
+
+Editing an input, choosing **Reset example**, or seeking with **Previous step**, **Next step** or **Calculation step** clears graded answers. The four inspection selectors preserve answers and the trace cursor because they only select saved evidence. Invalid drafts show a reason and remove the unavailable result and its questions. No result is repaired behind the controls.
+
+Review <PrerequisiteLink id="IV-49" /> for cached/full equivalence. Book II's <PrerequisiteLink id="I.8" /> explains indexed counting, <PrerequisiteLink id="II.4" /> explains a dot product, and <PrerequisiteLink id="VIII.2" /> explains rounding. Book III's <PrerequisiteLink id="III-41" /> reviews composition of operations and <PrerequisiteLink id="III-16" /> reviews logits and probabilities.
+
+## Give each number a job
+
+A **token** is an observed input piece represented by an integer ID. **Prefill** processes the old prompt and constructs its cache. A **key** is a feature vector compared with a query; a **value** is the feature vector mixed using attention weights. A **query** belongs to the token currently asking for that mixture. A **head** is one such comparison-and-mixture channel. A **layer** is one decoder block, with its own past keys and values.
+
+Q denotes queries, K denotes keys and V denotes values. A **tensor** is an array with named dimensions, called axes. A shape such as `[B,Hkv,T,Dk]` tells us how many entries occur along each axis. Multiplying those lengths counts scalar entries. A **payload** means only the numeric K/V entries counted here. A **bit** is one binary digit; eight bits make one byte. A proposed bit width is a storage assumption, not evidence that the running model uses that representation.
+
+| Planner symbol / control | Meaning | Allowed values | Reset |
+| --- | --- | --- | --- |
+| B | Number of sequences in the batch | Integer 1 through 4 | 1 |
+| L | Number of decoder layers | Integer 1 through 64 | 1 |
+| Hkv | Key/value heads per layer | Integer 1 through 32 | 1 |
+| T | OLD stored tokens per sequence | Integer 0 through 8192 | 2 |
+| Dk | Scalar features in one key, and in a matching query | Integer 1 through 256 | 2 |
+| Dv | Scalar features in one value | Integer 1 through 256 | 2 |
+| bits | Hypothetical stored bits per K/V scalar | Exactly 8, 16, 32 or 64 | 64 |
+| editKind | Which real reuse request to try | Integer 0 through 5 | 0 |
+| delta, written δ in equations | Requested parameter adjustment in selected edits | Finite number from −1 through 1 | 0.5 |
+
+All nine fields validate, including δ when the chosen edit does not use it. Dimensions must already be integers: 2.5 is rejected, not rounded down. At the raw state boundary, a numeric string is not a number; the native controls separately parse and validate their text drafts. Nonfinite numeric inputs are unavailable, and an invalid state has a reason rather than an old successful result.
+
+For the planner, define `factor = B × L × Hkv`: the number of batch/layer/head combinations. One layer's K has conceptual shape `[B,Hkv,T,Dk]`; its V has `[B,Hkv,T,Dv]`. L copies contribute to the total. These are conceptual shapes, not arrays allocated by the lesson.
+
+We assume ordinary **multi-head attention (MHA)**: the query-head count Hq equals Hkv. Hq is the number of query heads. Grouped-query attention, where different query heads can share K/V, needs a separate mapping and is developed in <PrerequisiteLink id="IV-61" />. Our score-count formula should not be carried into that setting unchanged.
+
+## Count entries before counting bytes
+
+Each old token has Dk key entries and Dv value entries for every batch/layer/head combination. Follow this arithmetic in order:
+
+$$
+\begin{aligned}
+\mathrm{factor}&=B L Hkv,\\
+\mathrm{KElements}&=\mathrm{factor}\,T Dk,\\
+\mathrm{VElements}&=\mathrm{factor}\,T Dv,\\
+\mathrm{payloadElements}&=\mathrm{KElements}+\mathrm{VElements},\\
+\mathrm{payloadBits}&=\mathrm{payloadElements}\,\mathrm{bits},\\
+\mathrm{payloadBytes}&=\mathrm{payloadBits}/8.
+\end{aligned}
+$$
+
+Names ending in Elements count scalars; Bits count bits; Bytes count bytes. Keys and values are separate payloads, so their counts add. Multiplication by L includes every layer; forgetting it undercounts a multilayer model. Multiplying by two instead of Dk+Dv works only when the key and value widths have already been counted correctly.
+
+One additional token contributes
+
+$$
+\mathrm{bytesPerToken}=\mathrm{factor}(Dk+Dv)\mathrm{bits}/8,
+\qquad
+\mathrm{nextPayloadBytes}=\mathrm{payloadBytes}+\mathrm{bytesPerToken}.
+$$
+
+At reset, factor=1×1×1=1. There are 1×2×2=4 key entries and 4 value entries. Their 8 scalars occupy 8×64=512 bits, or 512/8=64 bytes. One new token adds 1×(2+2)=4 scalars, then 4×64/8=32 bytes. The next payload is 64+32=96 bytes. The key and value parts each grow from 32 to 48 bytes.
+
+To separate the two widths, change only Dk from2 to3 at reset. K now has6 entries and V still has4, so the old10 scalars use80 bytes. Each token adds5 scalars or40 bytes, giving next payload120 bytes. Score-cell counts remain3 and9 although each dot product is longer. These planner edits leave the actual two-feature probe unchanged.
+
+Hold dimensions fixed and change bits from64 to32,16,8. The old logical payload becomes32,16,8 bytes; its next payload becomes48,24,12 bytes, respectively. This arithmetic assumes that proposed representation. No quantizer, rounding of neural features, packed buffer or changed model dtype follows from this control. Actual probe arithmetic stays float64, also called binary64: a 64-bit floating-point representation.
+
+The estimate excludes queries, model weights, attention scores, output tensors, token IDs, metadata, object headers, allocator padding and temporary workspaces. An **allocator** is the runtime's memory manager. The lesson also retains extensive teaching evidence beyond the reusable cache. Neither total process memory nor peak memory equals this payload formula.
+
+## An empty analytical cache is a useful boundary
+
+Set only T=0 at the reset dimensions. KElements=1×0×2=0 and VElements=0, so payloadElements, payloadBits and payloadBytes are all0. Per-token storage is still32 bytes. The next hypothetical cache has one token and32 bytes.
+
+Write Tk=T+1 for the number of available keys after that next token. Here Tk=1. Cached and full next-prefix score counts are both1, and each projects one head row. There is no past work to save on the first token. T=0 creates no empty neural tensor: the separate real probe still prefills its fixed two observed tokens. Likewise, planner T=8192 permits an analytical next length8193 without extending the toy kernel's three-token capacity.
+
+## A large exact count without a large allocation
+
+At the maximum settings, B=4, L=64, Hkv=32, T=8192, Dk=Dv=256 and bits=64. Powers of two let us check the arithmetic by hand. The notation 2 raised to n means multiply 2 by itself n times.
+
+factor=4×64×32=8192=2^13. Each K/V part has 2^13×2^13×2^8=2^34=17,179,869,184 scalar entries. Together that is 2^35=34,359,738,368 entries. Multiplying by 64=2^6 gives 2^41=2,199,023,255,552 bits; dividing by8 gives 2^38=**274,877,906,944 bytes**.
+
+One new token adds 2^13×(256+256)=2^22=4,194,304 entries. Its 2^28=268,435,456 bits occupy 2^25=33,554,432 bytes. Therefore nextPayloadBytes=274,877,906,944+33,554,432=**274,911,461,376** and the next bit count is2,199,023,255,552+268,435,456=**2,199,291,691,008**.
+
+These are handwritten integer anchors, not observed allocations. At these settings each key/value part contributes 137,438,953,472 bytes, adding to the total above. Every intermediate integer in this bounded planner is below2^53, the limit relevant to consecutive exact integers in binary64. Count tensors use float64 with display precision0. A 32-bit integer conversion would corrupt large counts; a scientific-looking decimal rounded for display must not become a later operand. The evidence uses small fixed vectors, rather than a row for each hypothetical token.
+
+## One new query still reads all keys and values
+
+Caching saves the projection of old rows; it does not remove old rows from attention. A query must compare itself with every available key, normalize those scores, then mix every corresponding value. **Bandwidth** is the amount of data transferred per unit time. Reading a growing cache can therefore matter even when only one new row is projected.
+
+For the next token, Tk=T+1. A **score cell** is one query/key dot product divided by the square root of Dk. For one batch/layer/head, the cached score shape is `[1,Tk]`, whereas a full next-prefix call has `[Tk,Tk]`. Including all combinations gives
+
+$$
+\begin{aligned}
+\mathrm{cachedScoreCells}&=\mathrm{factor}\,Tk,\\
+\mathrm{fullScoreCells}&=\mathrm{factor}\,Tk^2,\\
+\mathrm{cachedProjectedHeadRows}&=\mathrm{factor},\\
+\mathrm{fullProjectedHeadRows}&=\mathrm{factor}\,Tk.
+\end{aligned}
+$$
+
+A **projected head row** here means the pair of newly computed K and V vectors for one head/token. It does not mean Hkv different input-token embeddings, two separate rows for K versus V, or a specified number of floating-point operations. The full score count includes the square kernel's raw future-key cells; its causal mask later forbids those keys for earlier queries. It is not a count of only the allowed lower triangle.
+
+At reset, Tk=3, so cached/full score cells are 1×3=3 and 1×3×3=9. Projected head rows are 1 and 3. The cached query still reads three keys and three values. Making Dk larger lengthens each dot product even if the score-cell count is unchanged; making Dv larger lengthens the weighted mixture. Counting cells alone cannot describe all arithmetic.
+
+At maximum, Tk=8193 and Tk²=(8192+1)²=8192²+2×8192+1=67,125,249. Cached cells are 8192×8193=2^26+2^13=**67,117,056**. Full cells are 8192×67,125,249=2^39+2^27+2^13=**549,890,039,808**. Projected head rows are 8192 cached and67,117,056 full.
+
+**Latency** means elapsed time to obtain a result. None of these counts measures it. Hardware, data movement, kernel implementation and fixed overhead affect elapsed time. The lesson has no timer or measured speedup, and a ratio of cell counts is not a measured latency ratio. Cached next-query attention grows linearly with Tk under these assumptions; it does not become constant-time.
+
+## Fix the actual model before trying reuse
+
+The probe is deliberately small and independent of every planner dimension: B=L=H=1, where H is the actual head count, old length N=2, feature widths D=Dk=Dv=2, where D is the input and residual feature width, float64, and zero BPE merges. N denotes actual old probe tokens, while T remains the planner's hypothetical old context. BPE means byte-pair encoding; this probe already receives observed IDs and does not tokenize text again. IDs97 and98 denote a and b; appended ID97 denotes a. The input is `[97,98]` then97, rather than a generated choice.
+
+The fixed **embedding** table E has shape `[5,2]`, mapping a compact row to two input features. Its five rows, in compact storage order a,b,EOS,ab,abab, are `(1,0)`, `(0,1)`, `(0,0)`, `(1/2,1/2)`, `(1,1)`. The **readout** U has shape `[2,5]`, with rows `(1,0,0,0,0)` and `(0,1,0,0,0)`; its five biases are0. E entries named e00 or e40 mean row0/feature0 or row4/feature0. U entry u00 means feature0/output-column0. Only compact classes0,1,2, mapped to public IDs `[97,98,512]`, are active at zero merges. ID512 is EOS, end of sequence. Five stored columns do not make five active output probabilities.
+
+The 26 model fields comprise one merge count, ten E entries, ten U entries and five biases. The probe starts each derivation with all26 defaults. First the actual `prefillCache` constructs the old cache and preserves every full-forward step and tensor. A separate target model, requested prefix and attempted cache are then prepared. The original cache is retained unchanged. The actual `appendCached` checks the attempt before it can gather a new embedding or compute attention; it is not a table of predicted success messages.
+
+## Why these are the keys and values being saved
+
+This short real-arithmetic derivation connects the probe to the counted payload. A row vector x=(x0,x1) has feature mean μ=(x0+x1)/2 and population variance v=((x0−μ)²+(x1−μ)²)/2. **Layer normalization** subtracts that mean and divides by√(v+1), with fixed scale1 and offset0. The added1 is epsilon, preventing division by zero. For a=(1,0), μ=1/2, v=1/4 and divisor√5/2. Define α=1/√5 and u=(α,−α). The first normalized a is u and normalized b is−u.
+
+Identity Q/K/V projection matrices preserve these two features. **RoPE**, rotary positional encoding, rotates Q and K at absolute token position j using
+
+$$
+R_j(x,y)=(x\cos j-y\sin j,\ x\sin j+y\cos j).
+$$
+
+Here cos and sin are cosine and sine, the functions that determine a two-dimensional rotation. Angles are j radians; j=0,1,2 counts positions from the original origin. Values remain unrotated. Thus the old cache has K=`[u,−R1u]`, V=`[u,−u]` and positions `[0,1]`. The new a has q=k_new=R2u and v_new=u. Its local row index0 is absolute position2. The updated K/V shapes are `[1,1,3,2]`; new Q has shape `[1,1,1,2]`, with axes batch, head, query, key feature.
+
+Define g=√2/5. The three scaled query/key scores are `(g cos2,−g cos1,g)` in key order0,1,2. For example, q dotted with u is2α²cos2, and division by√Dk=√2 yields g cos2. Every key is allowed because its position is at most2. Subtract the maximum g; define exponential terms e0=exp(g(cos2−1)), e1=exp(−g(1+cos1)), e2=1, and denominator Z=((0+e0)+e1)+1. Here exp is the exponential function. Attention weight pj=ej/Z, with j labeling the corresponding key, gives mixture `(αh,−αh)` where h=p0−p1+p2=1−2p1.
+
+For completeness, the first residual adds the new embedding: R1=(1+αh,−αh). Its mean is1/2. Put d=1/2+αh and r=d/√(1+d²). The second normalization is `(r,−r)`. The fixed feed-forward network (FFN) projects to three hidden coordinates `(r,−r,0)`, applies ReLU (replace negatives with0) to get `(r,0,0)`, then projects to `(r,0)`. The second residual gives final features Y=(1+αh+r,−αh). All three hidden coordinates are actually calculated.
+
+A **logit** is an unnormalized output-class score. Let A=1+αh+r. The three active logits are `(A,−αh,0)`. Subtracting maximum A gives class denominator Zclass=((0+1)+exp(−αh−A))+exp(−A), and class probabilities `(1,exp(−αh−A),exp(−A))/Zclass`. These class probabilities differ from attention weights pj. The largest logit selects a/97; an exact tie uses the lowest compact class index. Display rounding does not choose the winner.
+
+These expressions are exact-real explanations, not a substitute for the saved binary64 operations. Products, ordered additions, sine, cosine, square roots and exponentials can round. Read the actual saved probabilities and intermediate values in the inspector; the manuscript does not invent a decimal probability or claim universal cross-library bit equality.
+
+## Six requests, three kinds of identity
+
+**Invalidation** means refusing reuse because the request does not satisfy the cache contract. It does not mean silently editing the old cache to make the request fit. The **model** is its parameters and fixed kernel revision; the **prefix** is the ordered old IDs; the **position** records where those IDs occurred. Matching shapes alone cannot establish any of those identities.
+
+| editKind | Actual request | What the probe demonstrates |
+| --- | --- | --- |
+| 0 | Same model, requested IDs `[97,98]`, positions `[0,1]` | Reuse succeeds for every valid δ; δ is inactive |
+| 1 | Target e00 becomes the represented result of1+δ | An actual represented change rejects model identity; old a K/V can change |
+| 2 | Requested old IDs become `[98,97]` | Rejected prefix identity; same length does not mean same ordered context |
+| 3 | A detached attempted cache has positions `[1,2]` | Rejected position identity; this helper requires the original0-based positions |
+| 4 | Target u00 becomes represented1+δ | An actual change rejects the conservative model policy even though readout is downstream of old K/V |
+| 5 | Target e40 becomes represented1+δ | An actual change rejects the same policy even though row4 is inactive here |
+
+**Policy versus minimum dependency:** old K/V in this one-layer model depend on old embeddings, normalization, projections and positions. U reads final features afterward, so changing only U does not require different old K/V mathematically. An inactive embedding row is not read by this observed prefix either. Nevertheless, this helper deliberately compares all26 numeric fields. That conservative rule is simple and safe within its declared contract; it does not assert that every changed field mathematically changes every cache coordinate. Deeper decoders require reasoning about dependencies separately for each layer.
+
+For a concrete active-embedding counterexample, choose edit1 and δ=−1. The target a row becomes `(0,0)`, so its normalized row, required key and required value become zero. Retaining the old nonzero a key/value would be stale. With δ=0.5, the target a row `(1.5,0)` has normalized coordinates `(3/5,−3/5)` in exact arithmetic, different from `(1/√5,−1/√5)`.
+
+A prefix swap requests a different computation without changing the cache's own IDs. This is why `expectedPrefixIDs` is a separate argument: checking `cache.ids` against itself cannot detect changed intent. A position shift changes the rotation angles. The attempted `[1,2]` metadata is rejected; the helper does not rebuild a cache at a shifted origin or silently reset its positions.
+
+## A nonzero edit can leave the represented model unchanged
+
+Binary64 stores selected real numbers. **Round to nearest, ties to even (RN)** chooses the nearest representable value; at an exact halfway case it chooses the value with an even last significand bit. The **significand** is the stored significant binary digits. δ is first a represented input, and the addition1+δ produces another represented result. Reuse compares that actual target field with1 using numeric equality, with no tolerance.
+
+The next representable value above1 is1+2^−52; the next below is1−2^−53. Spacing halves below this power-of-two boundary. The upward midpoint is therefore1+2^−53, while the downward midpoint is1−2^−54. Both ties select1. For a represented δ,
+
+$$
+\operatorname{RN}(1+\delta)=1
+\quad\text{exactly when}\quad
+-2^{-54}\leq\delta\leq2^{-53}.
+$$
+
+| Represented δ | Target after the addition | Model-edit reuse for edits1,4,5 |
+| --- | --- | --- |
+| 0, including either signed zero | 1 | Accepted |
+| +2^−53 | 1, upward midpoint tie | Accepted |
+| −2^−54 | 1, downward midpoint tie | Accepted |
+| +2^−52 | 1+2^−52 | Rejected: actual model change |
+| −2^−53 | 1−2^−53 | Rejected: actual model change |
+| ±2^−1074, the smallest nonzero binary64 magnitudes | 1 | Accepted |
+| +0.5 | 1.5 | Rejected: actual model change |
+
+The smallest positive magnitude is `Number.MIN_VALUE` in JavaScript. Such **subnormal** numbers extend representation toward zero with fixed tiny spacing; adding either sign here is too small to change1. The unequal midpoint distances are why the same-sized positive and negative edits can behave differently. For example, +2^−53 leaves1 unchanged while −2^−53 changes it. No tolerance or “δ is nonzero” shortcut reproduces these boundary cases correctly. Signed zeros compare numerically equal. All of this concerns the actual target addition; planner integers are never silently rounded into a valid dimension.
+
+## What rejected and accepted attempts actually contain
+
+A rejected attempt leaves the real prefill intact. It has zero new neural frames and zero new neural tensors: there is no new Q, score row, probability vector, prediction or copied-looking placeholder. Planner quantities remain meaningful because they describe a separate analytical calculation. Model and prefix rejections have code `UNAVAILABLE` and reasons beginning `CACHE_MODEL_MISMATCH` or `CACHE_PREFIX_MISMATCH`; the position rejection has code `INVALID_INPUT` and reason beginning `CACHE_POSITION_MISMATCH`. A handled rejection records the actual complete code/reason pair; an unrelated fault must not be relabeled as a familiar invalidation.
+
+A successful attempt gathers only the new a row, projects it, rotates its Q/K once at absolute2, appends K/V and reads all three available keys/values. It retains actual old-coordinate copy flags, logits, class probabilities and prediction. Actual harness rows are2 prefill+1 append=3 when accepted and2+0=2 when rejected. Those counts never multiply by planner B, L or Hkv. There is no additional full-append reference in this probe.
+
+For orientation, the source retains112 full-prefill steps and one capture step, plus57 original full-forward tensors and four captured cache tensors. The accepted append contributes57 more steps and67 tensors. Three small planner vectors and the request/outcome evidence complete the record:
+
+| Complete saved lesson record | Steps | Tensors | Actual query rows |
+| --- | --- | --- | --- |
+| Accepted reuse | 177 | 138 | 2 prefill + 1 append = 3 |
+| Rejected reuse | 120 | 71 | 2 prefill + 0 append = 2 |
+
+These are manually counted source declarations, not observed execution results. They stay the same when only planner dimensions change. A **step** saves an operation and its operands/outputs; a **tensor record** saves an array and its shape/axis/dtype/provenance metadata, so these are different counts. Extra teaching records are excluded from the logical payload budget.
+
+Structural guards still cannot certify an arbitrary finite external K/V payload. A forged array can have correct shape and IDs but incorrect numbers; freezing prevents later mutation, not forgery. This lesson constructs its own coherent prefill and does not accept learner-entered K/V. Claims about unchanged copies concern this internally produced record, rather than a universal provenance certificate.
+
+Equal predictions are also insufficient evidence. Resetting both new Q/K rotations to0 while retaining old keys changes scores to `(g,−g cos1,g)`; a can still win with different probabilities. With repeated a values, all V rows equal u, so an exact normalized mixture can stay u even when scores are wrong. Inspect keys, positions and scores as well as final predictions. A model edit may be invalid even if its winning ID stays the same.
+
+## From cache reuse to training contexts
+
+K/V storage grows with batch size, layers, key/value heads, context, widths and assumed bits. One cached query avoids old projections while still reading the whole available prefix. Valid reuse requires the declared model, ordered context and position contract; conservative policy can reject more edits than minimal K/V dependence requires.
+
+<PrerequisiteLink id="IV-51" /> turns to training data, packing and causal boundaries. It changes which examples and contexts are supplied to a training calculation. Caching alone updates no model parameters and supplies no evidence of learning.
+
+## Use the five checks in the lab
+
+The five graded checks above use the current saved record and are defined once in the lab. The first follows the live old/next/per-token footprint through K and V entry counts, bits and bytes. The second distinguishes live score-cell counts from paired K/V head rows and from measured latency. Changing planner dimensions changes those two checks while the neural probe stays fixed.
+
+The third checks the evidence that actually exists. Accepted reuse has new Q `[1,1,1,2]`, available K `[1,1,3,2]`, logits `[1,3]` and a class-probability vector `[3]`. Rejected reuse instead has the real prefill K `[1,1,2,2]`, no new neural frames and no append Q/logits/probability/winner. Its corrective feedback refers to the actual guard reason, rather than looking up an absent tensor. Baseline and attempted metadata are evidence of the request, not a substitute for a computed append.
+
+The fourth uses the saved edit kind, δ, edited field, represented target and modelChanged. An accepted model edit explains why the actual rounded target still equals1; the unchanged-request branch explains matching model/prefix/positions. A rejected branch supplies the actual code and reason. Its feedback separates conservative full26 policy from minimum K/V dependence and warns that shape alone cannot certify a finite payload. The fifth transfers the asymmetric RN interval and tiny-delta examples to all three editable model fields. These are the same five checks at the top, with immediate corrective feedback after an answer.
+
+## Read the complete Python dependency closure
+
+Each panel below displays a maintained file through a raw-source import, including its implementation and any explicitly declared checks. The project closure is eleven unique source files: the IV50 entry plus ten dependencies. Python's standard library and NumPy are runtime requirements, rather than additional project panels. Reading source does not execute it or establish parity with TypeScript.
+
+Keep the `code/python/p12`, `p11`, `p10`, `p09`, `p07` and `p06` directory relationships intact. Loaders resolve from their own `__file__` paths, rather than from the caller's working directory. Copying only the entry file would omit its executable dependencies. Several loaded module instances can come from the same file; the panels disclose unique source paths, not one panel per module instance.
+
+For later owner-authorized execution, the entry accepts no arguments for fresh defaults, one complete replacement JSON object, or `-` to read that complete object from standard input. A full reset object is `{"B":1,"L":1,"Hkv":1,"T":2,"Dk":2,"Dv":2,"bits":64,"editKind":0,"delta":0.5}`. Supplying only `{"T":0}` is not an edit patch. The strict JSON parser rejects duplicate keys and non-JSON `NaN`, `Infinity` and `-Infinity`. Invalid raw state returns an unavailable record; a known rejected reuse attempt instead keeps the defined planner and real prefill, with its actual failure text. Unknown mechanical faults propagate.
+
+`--self-check` is an explicit separate assertion mode, outside ordinary query fault handling, and cannot combine with a state query. Imports and default/JSON/stdin queries call no declared self-check. The IV50 check leaf does not invoke dependency check leaves. These paths and assertions are provided as source for later validation; no execution is claimed here.
+
+The graph is IV50 → adjacent cache reference → p11 inference and choice references. Inference loads the Tiny decoder and IV39. Tiny loads component, FFN, head and BPE references; IV39 also loads BPE; BPE loads the token codec. This loader closure is broader than the calculation actually invoked: this probe uses fixed observed IDs, so it does not call IV39 tokenization, decode a newly generated text, train weights or invoke the old objective/gradient functions.
+
+**Entry and planner — `code/python/p12/iv50.py`.** `budget_state` validates the complete nine-field replacement. `logical_counts` computes small scalar quantities without allocating planner-sized neural arrays. `invalidation_probe` creates an actual fixed `prefill_cache`, preserves its detached baseline, constructs the requested target/prefix/attempt and calls the actual `append_cached`. It handles only the exact known invalidation code/reason pairs; unexpected faults propagate. `derive_iv50` combines the planner, all actual prefill/request/accepted-only append evidence and outcome counts, then `chapter_record` detaches the complete ordered outputs, steps, tensors and policy texts. `run` parses strict query input separately before calling the derive, so a mechanical failure is not mislabeled as a JSON error. The source preserves the represented target addition, rather than deciding reuse from the sign or magnitude of δ.
+
+<PythonSource source={wrapperSource} />
+
+**Real cache operations — `code/python/p12/cache_reference.py`.** `prefill_cache` retains the old full-forward result and captures its actual rotated K and unrotated V. `append_cached` validates the target, baseline structure, positions, expected ordered prefix, next ID and conservative parameter identity before computing a genuine new row. Follow the one-query scores and value mixture, both residuals, normalization, all three FFN coordinates, readout and stable class distribution. This module also contains IV48/49 compositions; the IV50 probe does not call their growth/comparison/decoding paths.
+
+<PythonSource source={cacheSource} />
+
+**Dependency composition — `code/python/p11/inference_reference.py`.** This file loads the actual Tiny, IV39 and codec modules that the cache helper reuses. Its prompt/tokenizer and controlled full-prefix lesson functions remain visible, but are not invoked merely because the probe obtains its dependencies through this loader.
+
+<PythonSource source={inferenceSource} />
+
+**Actual output distribution — `code/python/p11/choice_reference.py`.** `direct_distribution` retains the maximum, shifted logits, exponentials, left-to-right denominator, log normalization, each class probability and the strict computed-logit decision. It works on all active classes. The cached result's `ChoiceP` has shape `[3]`; its `Logits` has shape `[1,3]`.
+
+<PythonSource source={choiceSource} />
+
+**Fixed decoder and complete prefill — `code/python/p10/tiny_reference.py`.** `forward_tiny` computes all old rows and supplies the full prefill evidence. It gathers the embedding, normalizes features, projects Q/K/V, rotates Q/K, computes causal attention, adds residuals, applies the three-coordinate FFN and reads out active classes. Its unused objective/derivative functions are not cache training. The loader temporarily supplies the intended component module for FFN's bare import and restores the previous module binding afterward.
+
+<PythonSource source={tinySource} />
+
+**Loaded tokenizer composition — `code/python/p09/iv39.py`.** This maintained composition trains ranked BPE rules from a supplied corpus, encodes a separate input and retains exact integer evidence. It belongs to the import closure; the IV50 probe already has `[97,98]` and appended97, so it does not call `derive_iv39`.
+
+<PythonSource source={iv39Source} />
+
+**Loaded BPE operations — `code/python/p09/bpe_reference.py`.** These functions count adjacent pairs, apply ranked nonoverlapping replacements and expand retained IDs with explicit EOS policy. They explain tokenization in the earlier lessons. The fixed probe does not retokenize its observed IDs or use decoding to decide cache identity.
+
+<PythonSource source={bpeSource} />
+
+**Loaded strict codec — `code/python/p09/token_reference.py`.** The codec distinguishes Unicode character numbers, UTF-16 code units and UTF-8 bytes. Its numerical/fault utilities are also reused through the old dependencies. Importing this file does not mean the IV50 probe performed a text conversion.
+
+<PythonSource source={tokenSource} />
+
+**Normalization and residual addition — `code/python/p07/component_reference.py`.** `feature_norm` records the feature mean, population variance, epsilon-inside-root divisor and normalized features. `same_shape_add` adds residuals only after checking matching shapes. These operations act within a row, preserving the causal argument about earlier positions.
+
+<PythonSource source={componentSource} />
+
+**Complete FFN — `code/python/p07/ffn_reference.py`.** `feed_forward` saves all hidden projection products, bias additions, ReLU results and output contractions. A zero hidden coordinate remains a computed coordinate; removing it from the explanation would hide part of the actual path.
+
+<PythonSource source={ffnSource} />
+
+**Head projections and full attention — `code/python/p06/head_reference.py`.** `project_heads` makes the explicit Q/K/V layout conversions. The full prefill uses the old square attention/join operations. The cache helper separately performs its rectangular one-query attention, since retaining only the last row of a newly computed square result would not save old-row work.
+
+<PythonSource source={headSource} />
+
+## Numerical checks and limits
+
+The planner can be checked against the exact hand-counted integer anchors above. For the real probe, independent numerical verification must first establish the complete actual prefill and then bind every accepted new-row operand, result and unchanged coordinate to that produced prefix. It must also check that a rejected request has no new neural region. Shape checks or a canonical implementation compared with itself cannot replace that independent argument.
+
+Exact-real algebra, numerical equality of retained copies within one implementation, and agreement across floating-point libraries are separate claims. Elementary-function error assumptions still need later owner validation. Source review has not established Python/TypeScript parity, executable import linkage, rendered accessibility or timing; all runtime checks for this chapter remain unrun.
+
+## Recap
+
+Count scalar K and V entries, then convert bits to bytes. Keep hypothetical storage separate from the actual probe. Inspect the actual represented model edit and actual guard outcome; rejected reuse has no new neural evidence. Neither fewer score cells nor a smaller logical payload is a measured speedup.

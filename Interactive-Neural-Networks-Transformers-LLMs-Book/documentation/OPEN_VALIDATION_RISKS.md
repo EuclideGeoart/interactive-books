@@ -44,3 +44,9 @@
 
 
 - Part XII packet A static source gate registers48/49 only. Final F audit closes all source blockers without validating actual library premises or execution. V5 adds complete-actual-record admissible alternate-log positive controls and coherent one-ulp last-nonwinning-P negative controls inside the continuous enclosure, plus exhaustive recursive mutations of six actual TS/Python records. Budget that replay separately after clearance; its cost is unknown. All strict JSON/check-graph/NumPy/DOM/native keyboard/table/raw-panel/offline assertions remain UNRUN. Source counts default48 371/306,49 375/236,EOS141/82 and maxima431/325,442/255 are manual, not measurements.
+
+
+- IV50 uses the existing numeric workbench for integer fields; a finite in-range fractional input can reach the model guard. Owner source-corrected numeric controls aria-invalid to follow the same draft-or-model failure that already selects their error description, matching the text workbench. No input/state/trace/grade/numerical behavior changed. Later IV50 fractional-field browser assertions and protected IV08/25 workbench accessibility regression must cover it; no rendering/a11y execution occurred.
+
+
+- Part XII final source gate adds IV50 exact logical counts below2^53 in small F64 precision0 vectors and an independently bounded real invalidation probe. Default/max/T0/allbits/RN anchors are handwritten/source-reviewed only. Full independent witnesses precede within-implementation copies; owner copy-view prefix and browser locator/API/type source findings were corrected before the gate, never executed. All12 browser declarations and complete177/120-step/138/71-tensor records, strictCLI/checkgraphs/NumPy/interval premises remain unrun. Native subnormal/exponent/signed-zero inputs, keyboard, DOM, full assertion cost and shared older-reference ARIA regression require later acceptance.

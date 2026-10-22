@@ -19,10 +19,10 @@ Branch: feature/book-iv-implementation. Baseline: 1e2f2ba48b86a12033e1c16e2cb8bb
 | p09 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Three complete Unicode/vocabulary/learned-BPE chapters; two sequential source packets |
 | p10 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Complete four-chapter language-model Part; two sequential source packets |
 | p11 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Four complete inference chapters; all packet authors closed; owner integration |
-| p12 | Packet A48/49 SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED;50 pending | DEFERRED | All packet A authors closed; owner integration |
+| p12 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Three complete cache chapters; both packets and all authors closed |
 | p13–p15 | Not started | DEFERRED | Sequential Parts |
 
-Substantive chapter sources authored and source-reviewed: **49/66** (IV-01–IV-49). Part source checkpoints complete: **11/15**. Planned registrations do not count as lessons.
+Substantive chapter sources authored and source-reviewed: **50/66** (IV-01–IV-50). Part source checkpoints complete: **12/15**. Planned registrations do not count as lessons.
 
 Current checkpoint: whole Part XI IV44–47 source gate complete under dispatch/p11a.md and p11b.md. Accepted source count47/66,235 corrective exercises and11/15 full Parts. Whole-XI local source commit2743bd6ad0cf8cd072a8a9b286824d3c2bca4f70 is complete. Part XII architecture signing now follows that checkpoint. All runtime acceptance remains deferred.
 
@@ -134,3 +134,15 @@ Part XII A1 numerical source inventory is owner-adopted after complete read of a
 
 
 Part XII packet A source gate: two substantive interactive chapters/ten actual corrective exercises, true one-query cache growth/append beside retained full57/F references, actual six-family error evidence, terminal EOS absence, full canonical NumPy11file closures, independent exact-RN/Decimal/Taylor full ordered conditional witnesses, handmade fixtures, unit/V5 sources and15 literal browser scenarios are source-reviewed. Owner/F/D4 read all stable actual publications, including complete MDX/alltenquestions/E sources; F-REVIEW-01/F-PUB-01 and all required source findings CLOSED IN SOURCE. Fifteen bounded contributors CLOSED, predecessors before transfers,0nested/0heavy/0authorGit. Source49/66,245exercises,11/15wholeParts;50 pending. Runtime0; library premises and exhaustive mutation cost remain deferred validation risks; IV08/25 SOURCE-PROTECTED, NOT RUNTIME-FROZEN. No push/merge/release/deploy.
+
+
+Part XII packet A local source commit: **3ff3ffc0226d5c77310df1c0beba5ee7cc0ab5a6**. Staged whitespace check passed; commit hooks disabled to honor hold, worktree clean immediately after checkpoint. Canonical main clean, sole locked BookIV worktree and protected Books unchanged by lightweight Git inspection. Signed p12b IV50 follows actual accepted cache helpers; no runtime clearance.
+
+
+p12b four fresh bounded source authors dispatched after3ff3ffc: Noether the 2nd independent-FIRST authority/hand fixtures; Plato the 2nd numerical-FIRST/actual UI; Dalton the 2nd canonical NumPy; Boyle the 2nd beginner manuscript. Exactly separated4/3/2/2-path ownership under signed dispatch. Only lead dispatches; maxfour globally, no nested/Git/heavy author work. Accepted source49/245/11 until final50gate.
+
+
+p12b owner source adoption: complete actual iv50.ts numerical source reviewed/adopted after independent FIRST. Manual fixed177/138 accepted,120/71 rejected; mathematical planner neverallocatesitsconceptualcache. Owner authored unit and platform fullactualrecord/guard/mutation/CLI/check-graph SOURCE; canonical/independent/UI/teachingfinalbinding pending. Finite-huge-Python-int preconversion mismatch flagged/corrected in independent raw guard source. Shared numeric workbench ARIA model-error flag corrected, matching existing error description; later fractional-field/protected-reference rendering regression deferred. Source49/245/11;runtime0.
+
+
+Part XII source closure: three substantive interactive chapters/15correctiveexercises integrate real cache growth, shared-prefill/trueonequery/fullprefix comparisons, exact logical payload/work and real conservative model/prefix/position invalidation. PacketB adds actual177/138accepted or120/71rejected fullrecords, canonicalNumPy11pathclosure, independent integer/FractionRN+conditionalfullneural witness, handmade planner/edit/RN/raw fixtures, ownerunit/V5source and12literalbrowser scenarios; wholeXII27browserdeclarations. Owner/F independently read all actual final A/B/C/D/E sources/notes/all5questions and closed source findings, including test-helper wrapper-prefix and browser API/relative-selector wiring. All6packetBcontributors CLOSED/nativeconfirmed,0nested/0heavy/0authorGit; all15packetAcontributors alreadyCLOSED. Source50/66,250exercises,12/15wholeParts. All runtimeUNRUN, librarypremises/nativeinput/completeassertioncost/sharedolder-referenceARIA regression deferred; IV08/25 SOURCE-PROTECTED, NOT RUNTIME-FROZEN. No push/merge/release/deploy.
