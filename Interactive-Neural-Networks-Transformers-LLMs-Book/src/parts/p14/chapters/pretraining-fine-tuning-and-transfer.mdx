@@ -1,0 +1,617 @@
+---
+chapterId: IV-55
+title: "Pretraining, Fine-Tuning and Transfer"
+description: "Derive two real pretraining updates and a two-output adaptation step, compare prepared and fresh starts, and separate held-out transfer from a dictionary's perfect training fit."
+prerequisites: [IV-52]
+---
+
+import PrerequisiteLink from "../../../ui/PrerequisiteLink.astro";
+import PythonSource from "../../../ui/PythonSource.astro";
+import IV55Lab from "../IV55Lab";
+import transferSource from "../../../../code/python/p14/transfer_reference.py?raw";
+import iv55Source from "../../../../code/python/p14/iv55.py?raw";
+
+Suppose we have already adjusted a small model to produce one pair of numbers, and now we want a different pair. Should we keep its adjusted weights or start again from zero? We can answer for one small, completely specified example by calculating both paths. We will also construct a lookup table that gets every training answer right while failing to improve any held-out answer.
+
+**Learning objective:** Compare which model parameters, data and objectives change in adaptation.
+
+**Pretraining** means updating parameters on an earlier task before adaptation. **Fine-tuning** means making further parameter updates for the new task. **Transfer** is the effect of carrying the earlier parameters into that new task. A prepared start can help, hurt or make no difference; the word “pretrained” alone does not settle the comparison.
+
+In <PrerequisiteLink id="IV-52" />, a tiny language model supplied fixed features to a trainable text-class readout. Its objective was next-token cross-entropy, a penalty based on the known next token's probability. Here we deliberately use **regression**, predicting two numerical values. Our two fixed ReLU features and four adjustable readout weights make every update manageable by hand. There are no tokens, probabilities, softmax or language-model training in this example. We do not learn the hidden features or differentiate a whole neural network.
+
+For matrix shapes, review <PrerequisiteLink id="II.9" /> and <PrerequisiteLink id="II.10" />. For why training and held-out examples have different jobs, review <PrerequisiteLink id="III-04" />. <PrerequisiteLink id="III-07" /> and <PrerequisiteLink id="III-09" /> connect squared-error regression to gradient descent. The prerequisite <PrerequisiteLink id="IV-52" /> supplies the earlier distinction between a diagnostic gradient and an actual parameter replacement.
+
+<IV55Lab client:load />
+
+## Follow the saved experiment
+
+The default case requests two PRE updates, one ADAPT update per comparison group, full ADAPT scope and ADAPT learning rate $1/2$. PRE always starts from zero, trains all four weights and uses its own fixed rate $1/2$. Editing a raw input starts the complete calculation again, including PRE; it does not continue from the locally inspected weights. There is no text input in this lab.
+
+<div class="table-scroll" role="region" aria-label="IV55 four raw controls, exact labels, domains and defaults" tabindex="0">
+
+| Raw field | Control label | Permitted values | Default |
+| --- | --- | --- | --- |
+| `preUpdates` ($P$) | PRE updates from zero (learning rate fixed at 0.5) | Integers 0–3 | 2 |
+| `updates` ($U$) | ADAPT updates (each of prepared and fresh) | Integers 0–3 | 1 |
+| `scope` | ADAPT scope (PRE always trains all four weights) | 0: train W00, W01, W10 and W11; 1: train W00 and W11, freeze old cross weights | 0 |
+| `eta` ($\eta$) | ADAPT learning rate η (eta; from 0 to 2) | Any finite number in [0,2] | 0.5 |
+
+</div>
+
+The four summary cards report `fineTunedValidationLoss`, `freshValidationLoss`, `memorizerValidationLoss` and `trainableAdaptParameters`. The first three measure the **final ADAPT objective** for prepared, fresh and lookup predictions; the fourth counts enabled ADAPT weights. They do not report the locally selected stage. The separate table **PRE objective only: every saved stage and weight** reports the earlier feature-copy task. Use **ADAPT objective: every saved prepared and fresh stage and weight** and **Whole current root: final ADAPT comparison** to compare the new task fairly.
+
+Four further selectors inspect already saved evidence. **Cohort (inspection only)** starts at option 1, prepared ADAPT; **Evaluated stage (inspection only)** starts at stage 0, before its first fine step. **Sample (inspection only)** starts at train0 ($x=-1$); **Readout coordinate (inspection only)** starts at W00. Cohorts 0, 1 and 2 are PRE, prepared ADAPT and fresh ADAPT. Samples 0–3 train; 4–7 are held out. Coordinate options follow W00, W01, W10, W11. Stage options run from 0 through that cohort's requested update count, with its last stage marked final diagnostic.
+
+Inspection changes neither raw inputs nor the calculation, trace cursor or graded answers. Each local index is bounded to the new saved domain before any stage or tensor lookup. If stage 3 is selected and you reduce its update count to 0, inspection reads stage 0 immediately. The remembered stage choice may reappear when the larger domain returns. **Reset example** restores the four raw defaults and trace start; choose prepared cohort and stage 0 explicitly when returning to this walkthrough, because local inspection has its own state.
+
+At the default prepared stage 0, open **Selected sample: actual feature construction, forward and loss operands**. For train0 it shows the once-computed features, the copied PRE weights, and the new ADAPT error calculation derived below. Then read the four mathematical/effective gradients, the selected coordinate's four training contributions, and **adapt update 1: four proposals from the same old W**. Select stage 1 to inspect the evaluated committed result: it has diagnostic gradients and no outgoing proposal table. The lookup tables separately expose all dictionary rows, all eight selections, all 32 comparisons and all eight losses, including source indices and copied operands.
+
+**Previous step**, **Next step** and **Calculation step** navigate the saved operation sequence; this trace selection is independent of local inspection. Matching operations in an open evidence disclosure are marked current. Raw edits, reset and trace navigation clear graded answers. The four inspection selectors preserve answers. Invalid raw drafts show an explicit reason and remove the unavailable results and questions until corrected. A very small positive rate can round a proposed change away; a requested step does not guarantee numerical movement or a strict loss decrease. Positive and negative zero remain visible as different stored words.
+
+Open **Inspect all stored values, text metadata and tensor storage** for every scalar output, complete text evidence, tensor axes, dtype, display precision and flat storage index. The named table regions can receive keyboard focus and scroll horizontally; the same numbers and operation descriptions are available as text. The five corrective questions appear only inside the lab. Their fixed cases state all four inputs, while the live question reads the entire current calculation independently of inspection.
+
+## What we keep and what we change
+
+A **sample** is one input and its target answer. A **feature** is a number computed from that input. A **readout** combines features into outputs. A **parameter** is a stored model number that an update may replace. A **target** is the answer against which we compare a prediction; it is not another prediction.
+
+Here the scalar input is $x$. “Scalar” means one number. The feature column is
+
+$$
+\phi(x)=\begin{bmatrix}\phi_+(x)\\\phi_-(x)\end{bmatrix}
+=\begin{bmatrix}\max(0,x)\\\max(0,-x)\end{bmatrix}.
+$$
+
+The symbol $\phi$ names the feature function. ReLU, the rectified linear unit, keeps a positive argument and replaces a negative argument with zero. At $x=-1/2$, the two arguments are $-1/2$ and $+1/2$, so the feature column is $(0,1/2)^T$. The superscript $T$ means transpose: writing the pair across the page and transposing makes it a column. At positive inputs only $\phi_+$ is nonzero; at negative inputs only $\phi_-$ is nonzero. Neither feature is adjustable.
+
+<div class="table-scroll" role="region" aria-label="What changes between pretraining and adaptation" tabindex="0">
+
+| Ingredient | PRE: earlier task | ADAPT: new task |
+| --- | --- | --- |
+| Inputs and features | Four fixed training inputs and four held-out inputs; fixed $\phi$ | The same inputs and features |
+| Targets | Copy the two feature values | Mix them by the explicit rule below |
+| Stored parameters | Four readout weights, starting at positive zero | Four weights, copied from final PRE or freshly zeroed |
+| Loss form | Sum two output half-squared errors, then average four samples | The same form, against ADAPT targets |
+| Updated coordinates | All four | All four, or only the two diagonal coordinates |
+| Learning rate | Fixed $1/2$ | Chosen $\eta$; default $1/2$ |
+
+</div>
+
+The earlier and later objectives have the same formula but different targets. Even at identical weights they are different functions. Compare prepared and fresh starts **on the ADAPT objective**; comparing a PRE loss with an ADAPT loss would mix the task change into the initialization comparison.
+
+## Four weights, two output rows
+
+Let $W$ be the weight matrix, and $\widehat y$ the prediction column. A hat marks a prediction rather than a target:
+
+$$
+W=\begin{bmatrix}W_{00}&W_{01}\\W_{10}&W_{11}\end{bmatrix},\qquad
+\widehat y=W\phi
+=\begin{bmatrix}W_{00}\phi_++W_{01}\phi_-\\W_{10}\phi_++W_{11}\phi_-\end{bmatrix}.
+$$
+
+Indices start at zero. The first index of $W_{oi}$ chooses output row $o$; the second chooses feature column $i$. Feature index 0 means plus, and index 1 means minus. There is no bias or extra constant term. Each sample requires **four products followed by two row sums**, including products whose numerical value is zero.
+
+<div class="table-scroll" role="region" aria-label="Single-sample column convention and explicit batch conversion" tabindex="0">
+
+| Quantity | Shape | Axes and meaning |
+| --- | --- | --- |
+| $\phi$ | `[2,1]` | Feature, singleton column |
+| $W$ | `[2,2]` | Output, Feature |
+| $\widehat y$ and target $y$ | `[2,1]` | Output, singleton column |
+| Stored flat weights | `[4]` | $W_{00},W_{01},W_{10},W_{11}$, row-major order |
+| Training feature rows $F$ | `[4,2]` | Sample, Feature; row $j$ is $\phi(x_j)^T$ |
+| Batch predictions $FW^T$ | `[4,2]` | Sample, Output |
+
+</div>
+
+“Row-major” means store the first row before the second row. A batch places samples in rows, so its multiplication uses $W^T$: `[4,2]` times `[2,2]` gives `[4,2]`. This is the transpose of the single-sample calculation, not a silent switch in what the weights mean. A **tensor** is an array with named axes; the names tell us what each index selects.
+
+## Eight authored samples and two actual target rules
+
+These inputs and rules are authored teaching data. They are nonrandom, not observations from a population. Training uses $-1,-1/2,1/2,1$ in that order. Validation uses $-3/4,-1/4,1/4,3/4$ in that order. No validation error enters a gradient.
+
+PRE copies the features: $y^{\mathrm{PRE}}=(\phi_+,\phi_-)^T$. ADAPT uses the fixed target matrix
+
+$$
+T=\begin{bmatrix}1&1/2\\-1/2&1\end{bmatrix},\qquad
+y^{\mathrm{ADAPT}}=T\phi.
+$$
+
+$T$ specifies the target rule; it is not the adjustable $W$. Construct ADAPT targets by computing $(1/2)\phi_-$, adding it to $\phi_+$, computing $(-1/2)\phi_+$, then adding it to $\phi_-$. Those are two half-scalings and two additions per sample. PRE simply copies two features; it does not need a fictitious identity-matrix computation.
+
+<div class="table-scroll" role="region" aria-label="Complete eight by seven authored data with both target rules" tabindex="0">
+
+| Split | $x$ | $\phi_+$ | $\phi_-$ | PRE $y_0$ | PRE $y_1$ | ADAPT $y_0$ | ADAPT $y_1$ |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Train 0 | −1 | 0 | 1 | 0 | 1 | 1/2 | 1 |
+| Train 1 | −1/2 | 0 | 1/2 | 0 | 1/2 | 1/4 | 1/2 |
+| Train 2 | 1/2 | 1/2 | 0 | 1/2 | 0 | 1/2 | −1/4 |
+| Train 3 | 1 | 1 | 0 | 1 | 0 | 1 | −1/2 |
+| Validation 0 | −3/4 | 0 | 3/4 | 0 | 3/4 | 3/8 | 3/4 |
+| Validation 1 | −1/4 | 0 | 1/4 | 0 | 1/4 | 1/8 | 1/4 |
+| Validation 2 | 1/4 | 1/4 | 0 | 1/4 | 0 | 1/4 | −1/8 |
+| Validation 3 | 3/4 | 3/4 | 0 | 3/4 | 0 | 3/4 | −3/8 |
+
+</div>
+
+Each numerical data row has seven fields: input, two features, two PRE targets, two ADAPT targets. The split label in this table is explanatory. Features and targets are prepared once for all three training paths. Changing the task chooses target columns; it does not regenerate features or change the held-out inputs.
+
+## The loss: sum two outputs, average four samples
+
+Write $e_{jo}=\widehat y_{jo}-y_{jo}$ for the signed error of output $o$ on sample $j$. The index $j$ selects one of the four samples in the split being evaluated. For one sample, compute each error, each square and each half before adding the outputs:
+
+$$
+\ell_j=\frac{e_{j0}^2}{2}+\frac{e_{j1}^2}{2},\qquad
+L_{\mathrm{train}}=\frac{\ell_0+\ell_1+\ell_2+\ell_3}{4}.
+$$
+
+$\ell$ names a sample loss and $L$ a dataset mean. Validation has the identical reduction over its own four losses. This chapter's **two-output half-MSE** is the mean over samples of the **sum** of two output half-losses. We divide by **4**, not 8. Averaging eight output coordinates would define a different loss and halve every gradient.
+
+The ordered calculation starts a sum at floating positive zero, adds the four saved sample losses in row order, then divides once by 4. It evaluates all eight samples using the same weights before any replacement. Validation is independently computed from its own predictions, not filled in by halving a training result.
+
+For example, at fresh zero weights on ADAPT, $x=-1$ predicts $(0,0)$ against $(1/2,1)$. Its errors are $(-1/2,-1)$, squares $(1/4,1)$, halves $(1/8,1/2)$, and sample loss $5/8$. At $x=-1/2$ everything scales by half before squaring, giving halves $(1/32,1/8)$ and sample loss $5/32$. The four training losses are $(5/8,5/32,5/32,5/8)$; running sums are $20/32,25/32,30/32,50/32$. Their mean is $25/64$.
+
+## Why all four derivatives have an error times a feature
+
+A **gradient** collects the derivatives of a loss with respect to its parameters. A derivative tells us the local loss change per small parameter change. Gradient descent subtracts a scaled gradient: moving opposite that local slope is the reason for the minus sign. A **learning rate** sets the scale of that subtraction. Here a full training batch means all four training samples, with no stochastic sample selection.
+
+For one output, the chain rule differentiates half the squared error, then the error, then the prediction. The target and features stay fixed:
+
+$$
+\frac{\partial(e_{jo}^2/2)}{\partial e_{jo}}=e_{jo},\qquad
+\frac{\partial e_{jo}}{\partial\widehat y_{jo}}=1.
+$$
+
+Only its own output row depends on a weight. Thus all four chains, including the other output's zero contribution, are
+
+$$
+\begin{aligned}
+\partial\ell_j/\partial W_{00}&=e_{j0}\cdot1\cdot\phi_+(x_j)+e_{j1}\cdot1\cdot0,\\
+\partial\ell_j/\partial W_{01}&=e_{j0}\cdot1\cdot\phi_-(x_j)+e_{j1}\cdot1\cdot0,\\
+\partial\ell_j/\partial W_{10}&=e_{j0}\cdot1\cdot0+e_{j1}\cdot1\cdot\phi_+(x_j),\\
+\partial\ell_j/\partial W_{11}&=e_{j0}\cdot1\cdot0+e_{j1}\cdot1\cdot\phi_-(x_j).
+\end{aligned}
+$$
+
+The computed contractions need only the surviving error-feature products; those extra zero terms explain the calculus, not additional numerical operations. Define $G_{oi}=\partial L_{\mathrm{train}}/\partial W_{oi}$. For each coordinate, multiply its four training errors by its feature, accumulate in training order from positive zero, and divide by 4:
+
+$$
+G_{oi}=\frac14\sum_{j=0}^{3}e_{jo}\phi_i(x_j).
+$$
+
+The summation symbol means add the terms for the indicated indices. There is no derivative of a validation loss in $G$, and no derivative of ReLU with respect to a learned hidden weight: there is no such learned weight here.
+
+## First actually prepare the model: PRE stages 0, 1 and 2
+
+A **stage** is an evaluated weight state; an **update** is a transition to a new state. Two updates require three evaluations: before either update, after the first, and after the second. PRE always starts with four positive-zero weights, uses all four coordinates, and has learning rate $1/2$.
+
+At PRE stage 0 every prediction is zero. For the four training rows, output errors are $(0,-1),(0,-1/2),(-1/2,0),(-1,0)$. Applying the four chains gives these ordered products:
+
+<div class="table-scroll" role="region" aria-label="All four initial pretraining gradient contractions" tabindex="0">
+
+| Coordinate | Four error-feature products | Running sums | Divide last sum by 4 |
+| --- | --- | --- | --- |
+| 00 | $0,0,-1/4,-1$ | $0,0,-1/4,-5/4$ | $-5/16$ |
+| 01 | $0,0,0,0$ | $0,0,0,0$ | $0$ |
+| 10 | $0,0,0,0$ | $0,0,0,0$ | $0$ |
+| 11 | $-1,-1/4,0,0$ | $-1,-5/4,-5/4,-5/4$ | $-5/16$ |
+
+</div>
+
+The tables use rational zero; signed floating zero is discussed below. Subtracting half the gradient produces
+
+$$
+W^{\mathrm{PRE}}_1=\begin{bmatrix}0-(1/2)(-5/16)&0-(1/2)0\\0-(1/2)0&0-(1/2)(-5/16)\end{bmatrix}
+=\begin{bmatrix}5/32&0\\0&5/32\end{bmatrix}.
+$$
+
+At stage 1, $x=-1$ has four forward products $(5/32)\cdot0,0\cdot1,0\cdot0,(5/32)\cdot1$ in coordinate order 00,01,10,11. Row sums give $(0,5/32)$; subtracting $(0,1)$ gives $(0,-27/32)$. The squares are $(0,729/1024)$, the halves $(0,729/2048)$, and the sample loss is $729/2048$. At magnitude $1/2$ the active error is $-27/64$, its square $729/4096$, and its half $729/8192$. The positive inputs exchange which output carries that error.
+
+The second update must use **stage 1 errors**. Its diagonal products and sums are
+
+$$
+\begin{aligned}
+G_{00}&=(0+0-27/128-27/32)/4=-135/512,\\
+G_{11}&=(-27/32-27/128+0+0)/4=-135/512.
+\end{aligned}
+$$
+
+Their four running sums are respectively $(0,0,-27/128,-135/128)$ and $(-27/32,-135/128,-135/128,-135/128)$. Both off-diagonal product lists and sums are zero. Therefore each diagonal becomes
+
+$$
+\frac5{32}-\frac12\left(-\frac{135}{512}\right)
+=\frac{160}{1024}+\frac{135}{1024}=\frac{295}{1024},\qquad
+W^{\mathrm{PRE}}_2=\frac{295}{1024}I.
+$$
+
+$I$ is the two-by-two identity matrix: diagonal entries 1 and off-diagonal entries 0. The final PRE error magnitude per unit input is $1-295/1024=729/1024$. Its square is $531441/1048576$. We evaluate this final state and its gradient; that diagnostic does **not** cause a third pretraining update.
+
+<div class="table-scroll" role="region" aria-label="Exact pretraining states, losses and diagonal diagnostics" tabindex="0">
+
+| PRE stage | Diagonal weights | Training mean | Validation mean | Each diagonal gradient |
+| --- | --- | --- | --- | --- |
+| 0 | 0 | $5/16$ | $5/32$ | $-5/16$ |
+| 1 | $5/32$ | $3645/16384$ | $3645/32768$ | $-135/512$ |
+| 2 | $295/1024$ | $2657205/16777216$ | $2657205/33554432$ | $-3645/16384$ |
+
+</div>
+
+These fractions are hand-derived consequences of the updates, not weights or losses to insert as canned program inputs. For a third allowed PRE update, the same subtraction gives diagonal $13085/32768$.
+
+## Complete sample arithmetic without hiding the repeated rows
+
+A shared calculation lets us inspect every sample at each default state. In this paragraph $a$ is a diagonal weight, $b$ the upper-right weight, and the lower-left weight is $-b$ in real arithmetic. Write $t=0$ for PRE or $t=1/2$ for ADAPT, $d=1-a$ for the diagonal shortfall and $c=t-b$ for the cross-output shortfall. The input magnitude is $v=|x|$, a nonnegative number.
+
+At a negative input, features are $(0,v)$. The four forward products are $(a\cdot0,bv,(-b)\cdot0,av)$; row sums give $(bv,av)$. Targets are $(tv,v)$; errors are $(-cv,-dv)$; squares are $(c^2v^2,d^2v^2)$; halves are $(c^2v^2/2,d^2v^2/2)$. At a positive input the products are $(av,b\cdot0,-bv,a\cdot0)$, predictions $(av,-bv)$, targets $(v,-tv)$, errors $(-dv,+cv)$, and the two square/half columns exchange places.
+
+Define $S=d^2+c^2$, the sum of the two squared shortfalls, and $B=S/8$, the loss at magnitude $1/2$. These symbols only abbreviate the hand table. The actual loss computation still forms both squares and halves before summing.
+
+<div class="table-scroll" role="region" aria-label="Every default state and its exact error square ingredients" tabindex="0">
+
+| State | $a$ | $b$ | $d$ | $c$ | $d^2$ | $c^2$ | $S=d^2+c^2$ |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| PRE 0 | 0 | 0 | 1 | 0 | 1 | 0 | 1 |
+| PRE 1 | $5/32$ | 0 | $27/32$ | 0 | $729/1024$ | 0 | $729/1024$ |
+| PRE 2 | $295/1024$ | 0 | $729/1024$ | 0 | $531441/1048576$ | 0 | $531441/1048576$ |
+| Prepared ADAPT 0 | $295/1024$ | 0 | $729/1024$ | $1/2$ | $531441/1048576$ | $262144/1048576$ | $793585/1048576$ |
+| Prepared ADAPT 1, full | $13085/32768$ | $5/64$ | $19683/32768$ | $27/64$ | $387420489/1073741824$ | $191102976/1073741824$ | $578523465/1073741824$ |
+| Fresh ADAPT 0 | 0 | 0 | 1 | $1/2$ | 1 | $1/4$ | $5/4$ |
+| Fresh ADAPT 1, full | $5/32$ | $5/64$ | $27/32$ | $27/64$ | $2916/4096$ | $729/4096$ | $3645/4096$ |
+
+</div>
+
+Use each row above in the following eight-row table. It explicitly gives the squared magnitudes, halves, losses and running sums for both splits; “negative” and “positive” select the error ordering just derived. This supplies all samples at PRE 1/PRE 2 and at both ADAPT starts and first full fine steps.
+
+<div class="table-scroll" role="region" aria-label="Eight sample losses and every ordered reduction intermediate for each state" tabindex="0">
+
+| Sample | Side | $v$ | $v^2$ | Half-square pair | Sample loss | Split running loss sum |
+| --- | --- | --- | --- | --- | --- | --- |
+| Train 0 | Negative | 1 | 1 | $(c^2/2,d^2/2)$ | $S/2=4B$ | $4B$ |
+| Train 1 | Negative | $1/2$ | $1/4$ | $(c^2/8,d^2/8)$ | $S/8=B$ | $5B$ |
+| Train 2 | Positive | $1/2$ | $1/4$ | $(d^2/8,c^2/8)$ | $S/8=B$ | $6B$ |
+| Train 3 | Positive | 1 | 1 | $(d^2/2,c^2/2)$ | $S/2=4B$ | $10B$ |
+| Validation 0 | Negative | $3/4$ | $9/16$ | $(9c^2/32,9d^2/32)$ | $9S/32=9B/4$ | $9B/4$ |
+| Validation 1 | Negative | $1/4$ | $1/16$ | $(c^2/32,d^2/32)$ | $S/32=B/4$ | $10B/4$ |
+| Validation 2 | Positive | $1/4$ | $1/16$ | $(d^2/32,c^2/32)$ | $S/32=B/4$ | $11B/4$ |
+| Validation 3 | Positive | $3/4$ | $9/16$ | $(9d^2/32,9c^2/32)$ | $9S/32=9B/4$ | $20B/4$ |
+
+</div>
+
+Divide each split's final running sum by 4: training mean $5S/16$ and validation mean $5S/32$. For example, PRE 1 uses $B=729/8192$; PRE 2 uses $B=531441/8388608$. Prepared ADAPT 0 uses $B=793585/8388608$ and prepared ADAPT 1 uses $B=578523465/8589934592$. Fresh ADAPT 0 uses $B=5/32$ and fresh ADAPT 1 uses $B=3645/32768$. Every fraction in the state-loss tables follows from these individual losses and ordered sums.
+
+The same $d,c$ values also specify **every intermediate gradient contraction** at these states, including the final diagnostics. Each list below uses only the four training rows. Substitute a state row's $d,c$; for example PRE 2 uses $729/1024,0$, whereas prepared ADAPT 0 uses $729/1024,1/2$. This table is real-arithmetic shorthand; the numerical calculation retains each signed-zero product as well.
+
+<div class="table-scroll" role="region" aria-label="Reusable four-coordinate gradient products and ordered sums for all default states" tabindex="0">
+
+| Coordinate | Four error-feature products | Four running sums from positive zero | Final sum /4 |
+| --- | --- | --- | --- |
+| 00 | $0,0,-d/4,-d$ | $0,0,-d/4,-5d/4$ | $-5d/16$ |
+| 01 | $-c,-c/4,0,0$ | $-c,-5c/4,-5c/4,-5c/4$ | $-5c/16$ |
+| 10 | $0,0,c/4,c$ | $0,0,c/4,5c/4$ | $+5c/16$ |
+| 11 | $-d,-d/4,0,0$ | $-d,-5d/4,-5d/4,-5d/4$ | $-5d/16$ |
+
+</div>
+
+## Change the task; compare two honest starts
+
+The **prepared** ADAPT path starts from an exact separate copy of the final PRE weights. Fine-tuning must not mutate that saved PRE state. The **fresh** ADAPT path starts from four positive-zero weights. Both paths use the same ADAPT labels, learning rate and parameter mask. They are two separately computed training paths, not an earlier and later stage of one path.
+
+At the default prepared start, $x=-1$ still predicts $(0,295/1024)$ but now targets $(1/2,1)$. Its errors are $(-1/2,-729/1024)$, not the PRE errors. Their squares are $(1/4,531441/1048576)$, halves $(1/8,531441/2097152)$, and sum $793585/2097152$.
+
+<div class="table-scroll" role="region" aria-label="All prepared initial adaptation predictions and errors" tabindex="0">
+
+| Sample input | Prediction $(\widehat y_0,\widehat y_1)$ | Error $(e_0,e_1)$ |
+| --- | --- | --- |
+| −1 | $(0,295/1024)$ | $(-1/2,-729/1024)$ |
+| −1/2 | $(0,295/2048)$ | $(-1/4,-729/2048)$ |
+| 1/2 | $(295/2048,0)$ | $(-729/2048,+1/4)$ |
+| 1 | $(295/1024,0)$ | $(-729/1024,+1/2)$ |
+| −3/4 | $(0,885/4096)$ | $(-3/8,-2187/4096)$ |
+| −1/4 | $(0,295/4096)$ | $(-1/8,-729/4096)$ |
+| 1/4 | $(295/4096,0)$ | $(-729/4096,+1/8)$ |
+| 3/4 | $(885/4096,0)$ | $(-2187/4096,+3/8)$ |
+
+</div>
+
+For the default prepared start, the four complete training gradient contractions are
+
+<div class="table-scroll" role="region" aria-label="Every prepared adaptation gradient product and running sum" tabindex="0">
+
+| Coordinate | Four products in train order | Four running sums | Gradient after /4 |
+| --- | --- | --- | --- |
+| 00 | $0,0,-729/4096,-729/1024$ | $0,0,-729/4096,-3645/4096$ | $-3645/16384$ |
+| 01 | $-1/2,-1/8,0,0$ | $-1/2,-5/8,-5/8,-5/8$ | $-5/32$ |
+| 10 | $0,0,+1/8,+1/2$ | $0,0,+1/8,+5/8$ | $+5/32$ |
+| 11 | $-729/1024,-729/4096,0,0$ | $-729/1024,-3645/4096,-3645/4096,-3645/4096$ | $-3645/16384$ |
+
+</div>
+
+For the fresh start substitute diagonal shortfall 1 for $729/1024$: the 00 products become $(0,0,-1/4,-1)$ and the 11 products $(-1,-1/4,0,0)$, with the PRE-0 running sums already shown. The 01 and 10 lists stay exactly as in this table. Thus fresh ADAPT's initial gradient is $(-5/16,-5/32,+5/32,-5/16)$, in row-major order.
+
+## One fine step: old weights first, simultaneous replacement
+
+An **optimizer** is the rule that turns a gradient and settings into replacement parameters. We use the SGD (stochastic gradient descent) update rule, but here each step uses the whole fixed four-sample batch, with no random sampling. Thus the example's parameter updates are deterministic.
+
+A **mask** is a four-entry list telling us which coordinates may change. Full adaptation uses $(1,1,1,1)$. Diagonal adaptation uses $(1,0,0,1)$. “Diagonal” means positions 00 and 11. The mask applies to **both** ADAPT paths; PRE always enables all four.
+
+For each coordinate let $m_{oi}$ be its 0-or-1 mask value. Distinguish the mathematical gradient $G$, the effective gradient $G^{\mathrm{eff}}$, the subtracted change $\Delta$, a proposed weight $W^{\mathrm{prop}}$ and the committed new weight $W^{\mathrm{new}}$:
+
+$$
+\begin{aligned}
+G^{\mathrm{eff}}_{oi}&=\begin{cases}G_{oi}&m_{oi}=1\\+0&m_{oi}=0,\end{cases}\\
+\Delta_{oi}&=\eta G^{\mathrm{eff}}_{oi},\qquad W^{\mathrm{prop}}_{oi}=W^{\mathrm{old}}_{oi}-\Delta_{oi},\\
+W^{\mathrm{new}}_{oi}&=\begin{cases}W^{\mathrm{prop}}_{oi}&m_{oi}=1\\W^{\mathrm{old}}_{oi}&m_{oi}=0.\end{cases}
+\end{aligned}
+$$
+
+All four gradients come from the **same old matrix**. Calculate all four proposals before publishing any new coordinate. Using an already updated row to calculate another derivative would implement a different algorithm. Even frozen coordinates retain their mathematical gradient and proposal arithmetic. Freezing means copying the old stored value, including its sign if it is zero; it does not mean replacing a nonzero value with zero.
+
+At default $\eta=1/2$, full prepared adaptation gives:
+
+<div class="table-scroll" role="region" aria-label="All default prepared fine-step operands and simultaneous commits" tabindex="0">
+
+| Coordinate | Old | Mathematical = effective gradient | $\Delta=(1/2)G$ | Proposal = committed new weight |
+| --- | --- | --- | --- | --- |
+| 00 | $295/1024$ | $-3645/16384$ | $-3645/32768$ | $(9440+3645)/32768=13085/32768$ |
+| 01 | 0 | $-5/32$ | $-5/64$ | $5/64$ |
+| 10 | 0 | $+5/32$ | $+5/64$ | $-5/64$ |
+| 11 | $295/1024$ | $-3645/16384$ | $-3645/32768$ | $13085/32768$ |
+
+</div>
+
+Fresh full adaptation subtracts $(-5/32,-5/64,+5/64,-5/32)$ from four zeros, yielding
+
+$$
+W^{\mathrm{prepared}}_1=\begin{bmatrix}13085/32768&5/64\\-5/64&13085/32768\end{bmatrix},\qquad
+W^{\mathrm{fresh}}_1=\begin{bmatrix}5/32&5/64\\-5/64&5/32\end{bmatrix}.
+$$
+
+For a concrete prepared fine1 forward at $x=-1$, products are $(0,5/64,0,13085/32768)$ and predictions $(5/64,13085/32768)$. Errors are $(-27/64,-19683/32768)$; squares $(729/4096,387420489/1073741824)$; halves $(729/8192,387420489/2147483648)$. Aligning the half denominators gives sample loss $578523465/2147483648$. At $x=+1$, prediction is $(13085/32768,-5/64)$; errors are $(-19683/32768,+27/64)$ and the half columns exchange. All remaining magnitudes use the eight-row arithmetic table.
+
+For fresh fine1 at $x=-1$, prediction is $(5/64,5/32)$; errors $(-27/64,-27/32)$; squares $(729/4096,729/1024)$; halves $(729/8192,729/2048)$; sample loss $3645/8192$. Scaling by $1/2$, $3/4$ or $1/4$ before squaring supplies its other samples.
+
+The final fine1 gradient is still computed. The same four product chains with prepared $d=19683/32768,c=27/64$ give row-major $(-98415/524288,-135/1024,+135/1024,-98415/524288)$. Fresh fine1 gives $(-135/512,-135/1024,+135/1024,-135/512)$. These are diagnostics, not instructions for an unrequested second fine step.
+
+<div class="table-scroll" role="region" aria-label="Default adaptation comparisons on the same target objective" tabindex="0">
+
+| ADAPT path and stage | Training mean | Validation mean |
+| --- | --- | --- |
+| Prepared initial, before fine-tuning | $3967925/16777216$ | $3967925/33554432$ |
+| Fresh initial, before fine-tuning | $25/64$ | $25/128$ |
+| Prepared full fine1 | $2892617325/17179869184$ | $2892617325/34359738368$ |
+| Fresh full fine1 | $18225/65536$ | $18225/131072$ |
+| Prepared diagonal-only fine1 | $3279279725/17179869184$ | $3279279725/34359738368$ |
+| Fresh diagonal-only fine1 | $4925/16384$ | $4925/32768$ |
+
+</div>
+
+For diagonal-only adaptation, both diagonals take the same steps as above. Cross-coordinate mathematical gradients are still $\mp5/32$ initially, but effective gradients and default deltas are positive zero; proposals are old minus zero, and commits copy the old zero words. Prepared fine1 then has $d=19683/32768,c=1/2$. Its $S$ is $(387420489+268435456)/1073741824=655855945/1073741824$. Fresh diagonal fine1 has $d=27/32,c=1/2$, so $S=(729+256)/1024=985/1024$. The sample table and its /4 reductions produce the two diagonal-only means above. The unchanged cross shortfall explains the remaining error; the loss did not become insensitive to those weights merely because we froze them.
+
+This particular earlier task prepares both diagonal coefficients in a direction useful for this particular later task. Both paths spend the same number of **fine** updates; only the prepared path spends the additional PRE updates. Lower final prepared loss is evidence about these target rules and this budget, not a universal benefit or a fair claim of lower total compute.
+
+## Zero counts and zero learning rates have different meanings
+
+The four raw inputs, in order, are `preUpdates`, `updates`, `scope`, `eta`. Their default values are `2`, `1`, `0`, `0.5`. The first two are integer update counts from 0 through 3; scope 0 means all four ADAPT coordinates and scope 1 means the two diagonals. Eta is a finite ADAPT learning rate from 0 through 2. PRE's learning rate remains $1/2$.
+
+With `preUpdates=0`, PRE stage 0 is evaluated but no pretraining happens. Prepared and fresh then start numerically alike; calling that case “benefit from pretraining” would be false. With `updates=0`, each ADAPT path evaluates its initial state and gradient but makes no fine transition. With `eta=0` and positive updates, all requested transitions, proposals, commits and subsequent evaluations still occur, though weight magnitudes do not move. Both `+0` and `-0` rates follow the actual multiplication/subtraction schedule; enabled zero signs can depend on those operations, while frozen entries copy their exact old words. Eta must be valid even when `updates=0`.
+
+A **subnormal** is a representable nonzero floating-point number very close to zero, below the normal exponent range. A positive subnormal eta can be valid yet produce changes that underflow to zero or round away when subtracted from an old weight. The same can happen to some changes at larger rates when the change is small relative to the old number. Read the saved deltas, proposals and losses rather than treating a positive rate or a nonzero update count as proof of progress. A numerically unchanged final matrix does not remove the intervening operations from the record.
+
+Invalid counts, invalid scope and out-of-range finite eta are invalid inputs, rather than requests to clamp to a nearby case. The object must supply exactly the four own data fields; accessors, extra fields and missing fields are rejected. Their descriptors are all captured before their values are consumed. All four values must then be actual finite numbers before any numerical-domain test: a later nonfinite eta takes precedence over an earlier finite out-of-range count. Booleans and numeric strings are not numbers at this boundary. A zero count does not excuse an invalid unused value. Only local inspection indices are bounded to available saved evidence; raw model inputs are never silently clamped.
+
+## Count work without calling it a speed measurement
+
+Let $P$ be `preUpdates` and $U$ be `updates`. The three paths evaluate $(P+1)+(U+1)+(U+1)=P+2U+3$ network states and perform $P+2U$ optimizer transitions. Each evaluated state computes all eight two-output forwards and four training gradient contractions. Each transition retains four coordinate proposals, even when two coordinates are frozen.
+
+At the default $P=2,U=1$, that means seven state evaluations, four optimizer transitions, 56 sample forwards, seven gradient batches and 16 coordinate proposals. The three final evaluations have diagnostic gradients but no outgoing update. The full-mask case commits 16 enabled-coordinate updates; diagonal scope commits 8 PRE coordinates plus 4 ADAPT coordinates, for 12. There are always four stored weights per path; “two trainable” does not mean two stored.
+
+Each state uses 32 forward multiplications and 16 row additions; 16 error subtractions, 16 squares, 16 divisions by 2 and eight sample-loss additions; eight loss-accumulator additions and two mean divisions; and 16 gradient products, 16 gradient-accumulator additions and four gradient divisions. Each transition uses four eta multiplications and four proposal subtractions before conditional commits. Feature preparation occurs once for eight samples, not once per stage. These are arithmetic counts, not elapsed time, memory bytes, energy, processor instructions or a performance benchmark. Displaying a final diagnostic does not authorize counting an additional training step.
+
+In the stored counters, `gradientRowContributions` counts the **four training rows per gradient batch**, so it is $4S$ for $S=P+2U+3$ saved network states. `gradientProducts` counts their reuse across four coordinates, so it is **$16S$**. At the default these are 28 training-row uses and 112 error-feature multiplications, respectively. Dictionary losses add eight loss evaluations and two means, but no gradient rows, gradient products or neural forwards.
+
+<details>
+<summary>How the complete saved record is organized</summary>
+
+The defined result has five fields in order: `status`, `outputs`, `steps`, `tensors`, `texts`. Each operation step contains `id`, `label`, `equation`, `explanation`, `inputs`, `outputs`; each tensor contains `id`, `shape`, `axes`, `dtype`, `values`, `provenance`, `precision`. An unavailable result instead has `status`, `code`, `reason`. There is no extra hidden evaluation field in the public result.
+
+The numerical evaluation helper's `TransferEvaluation` has **eight** fields: `weights`, `predictions`, `trainHalfMSE`, `validationHalfMSE`, `mathematicalGradient`, `effectiveGradient`, `mask`, `tensors`. Its ten evaluation tensors supply the detailed arithmetic; they are not ten extra scalar return fields. The wrapper adds stage boundaries, trajectories and the whole-experiment comparisons.
+
+There are 76 scalar summaries, beginning with the four visible cards, followed by one alias for every operation output, in operation order. An alias is the step ID, an underscore and its output name; for example `adapt_stage_0_gradient_0_mathematical` copies that saved gradient. Inputs do not receive these aliases. Copied initialization weights and masks, stage statistics and final metrics retain their actual source operands in the corresponding step inputs. The copies are evidence, not another training step.
+
+Let $K=P+2U$ and $S=K+3$. Counting the source's actual groups gives $112+29K$ operation frames, $52+12K$ tensors and $904+174K$ scalar outputs including all aliases. At default $K=4$, this is **228 frames, 100 tensors and 1,600 outputs**. At $P=U=3$, $K=9$, it is **373 frames, 160 tensors and 2,470 outputs**. Every defined case has 35 text entries. These are manual source inventories, not measured run results; the saved inspector exposes the computed record when the lab is used.
+
+</details>
+
+## A dictionary gets training perfect and transfers nothing here
+
+Now construct a different predictor. Store the four training inputs as exact keys and their two ADAPT targets as values. On an exact key match, copy its stored target pair. On a miss, copy the **same sample's saved final PRE prediction**, before adaptation. The fallback therefore remains unadapted even if the separate fine-tuning paths have taken more steps.
+
+For **each** of the eight inputs compare **all four keys**, in order, including after finding a match. Select the first matching index, or $-1$ if none matches. Our fixed keys are distinct; the first-match rule also makes the selection policy explicit. In the following table T/F means the result of each equality comparison, not a probability.
+
+<div class="table-scroll" role="region" aria-label="Every dictionary key comparison, selection and prediction source" tabindex="0">
+
+| Input | Compare −1 | Compare −1/2 | Compare 1/2 | Compare 1 | Match index | Selected prediction at default PRE 2 |
+| --- | --- | --- | --- | --- | --- | --- |
+| −1 | T | F | F | F | 0 | Stored target $(1/2,1)$ |
+| −1/2 | F | T | F | F | 1 | Stored target $(1/4,1/2)$ |
+| 1/2 | F | F | T | F | 2 | Stored target $(1/2,-1/4)$ |
+| 1 | F | F | F | T | 3 | Stored target $(1,-1/2)$ |
+| −3/4 | F | F | F | F | −1 | Saved PRE prediction $(0,885/4096)$ |
+| −1/4 | F | F | F | F | −1 | Saved PRE prediction $(0,295/4096)$ |
+| 1/4 | F | F | F | F | −1 | Saved PRE prediction $(295/4096,0)$ |
+| 3/4 | F | F | F | F | −1 | Saved PRE prediction $(885/4096,0)$ |
+
+</div>
+
+That is 32 key comparisons, eight pair selections, four matches and four misses. The dictionary adds four numeric keys and eight target scalars: **12 extra numeric slots**, alongside the four already retained prepared weights. This is not a byte count. There is no new neural forward, gradient or SGD step in this lookup procedure. Copying a saved prediction does not run the model again.
+
+The source indices refer to the arrays actually stored. A dictionary row is `[x,adaptTarget0,adaptTarget1]`, with three fields. For matching training-key index $j$, its two targets occupy flat indices **$3j+1$ and $3j+2$**; using $2j$ would address different fields. The saved PRE prediction array has two fields per sample, so a miss for sample $s$ copies **$2s$ and $2s+1$**. `sourceKind=0` selects the dictionary and `sourceKind=1` the same-sample saved PRE pair; `sourceSample` identifies $j$ or $s$, respectively. All eight computed fields—source kind, source sample, both indices, both source values and both prediction copies—are selection outputs. Matched-target input operands exist only on hits. A miss has no invented zero target pair. If coherent duplicate keys are supplied to the reusable helper, all four comparisons still occur and the first match wins.
+
+Compute losses from the selected predictions. On training inputs both errors are target minus the identical target: their squares, halves and sum are zero, so all four running loss sums and the final training mean are zero. For validation, the errors are exactly the four saved prepared-initial ADAPT errors shown earlier. With $C=793585/33554432$, their losses are $(9C,C,C,9C)$, running sums $(9C,10C,11C,20C)$, and mean $5C=3967925/33554432$.
+
+The dictionary therefore has **zero training loss** while retaining the unadapted prepared validation loss. The full fine-tuned prepared network has nonzero training loss and a lower validation loss. This counterexample disproves the inference “perfect training fit guarantees improvement on held-out inputs.” It does not prove every memorizer behaves alike, nor that our finite validation set detects every possible kind of memorization. The dictionary is explicitly constructed from training answers, not described as a network trained by SGD.
+
+## Why these held-out results are unusually easy to predict
+
+A **feature ray** here is one nonnegative feature direction with varying magnitude. All positive inputs lie on $(v,0)$; all negative inputs lie on $(0,v)$. The validation grid merely chooses different $v$ on those same two rays. It contains no new feature direction and tests no new nonlinear rule.
+
+On each training ray, the sum of squared magnitudes is $1+(1/2)^2=5/4$. On each validation ray it is $(3/4)^2+(1/4)^2=10/16=5/8$, exactly half as much. Since every fixed-weight prediction and both target rules scale linearly with $v$, every squared error scales with $v^2$. Both splits divide by four. Consequently, for **any fixed $W$** on either of these homogeneous target tasks,
+
+$$L_{\mathrm{validation}}=\frac12L_{\mathrm{train}}\quad\text{in exact real arithmetic}.$$
+
+This relation is a property of the authored geometry, not evidence that validation examples improved the weights. It need not hold for the dictionary: its key-dependent selection changes the prediction rule between training matches and validation misses. It also should not be imposed as a floating-point assignment; independently ordered rounded computations for arbitrary eta can differ slightly from an exact half relation.
+
+These four held-out inputs check behavior between selected magnitudes on known rays. They do not constitute a sampled test population, independent test set, uncertainty estimate, safety evaluation or evidence about production language-model cognition. Reusing them to choose settings would also make them part of model selection, as explained in <PrerequisiteLink id="III-04" /> and <PrerequisiteLink id="III-35" />. No universal transfer, generalization, alignment or safety claim follows.
+
+<details>
+<summary>Optional matrix explanation of the loss and update</summary>
+
+The **Gram matrix** $H=F^TF/4$ averages feature outer products. An outer product $\phi\phi^T$ is a two-by-two matrix with entry $\phi_i\phi_k$. Because one feature is zero in every sample, off-diagonal entries vanish. The two training diagonal entries are $(1+1/4)/4=5/16$, so $H_{\mathrm{train}}=(5/16)I$; validation gives $H_{\mathrm{validation}}=(5/32)I$.
+
+Let $A$ mean the target matrix, either $I$ for PRE or $T$ for ADAPT, and $E=W-A$ the residual matrix. The squared Frobenius norm $\|E\|_F^2$ means the sum of the squares of its four entries. Then
+
+$$
+L_{\mathrm{train}}=\frac5{32}\|W-A\|_F^2,\qquad
+G=(W-A)H_{\mathrm{train}}=\frac5{16}(W-A).
+$$
+
+This matrix shorthand checks the four explicit chains; it does not replace their actual ordered reductions. With learning rate $\eta$, each enabled coordinate's residual is multiplied in real arithmetic by $1-5\eta/16$. A frozen coordinate's residual stays unchanged. At the fixed PRE rate $1/2$, the factor is $q=27/32$, and after $s$ PRE steps the diagonal is $p_s=1-q^s$. Here $s$ counts completed PRE updates and $p_s$ names that diagonal value. It explains $p_1=5/32$, $p_2=295/1024$ and $p_3=13085/32768$.
+
+For ADAPT from a PRE diagonal $p$, the initial shortfalls are $d=1-p,c=1/2$. A full fine step at $1/2$ multiplies both by $q$; a diagonal-only step multiplies only $d$. This yields the loss comparisons above. These recurrences describe this particular quadratic objective; changing features, labels or loss changes the derivation.
+
+</details>
+
+<details>
+<summary>Optional numerical limits: rational equality and signed floating words</summary>
+
+A binary64 floating-point number has a 53-bit significant precision. A dyadic fraction has a power-of-two denominator; sufficiently small dyadic operations can be exact in binary64, but being dyadic alone is not enough. Ordered sums, representable endpoints and numerator widths matter. Rational zero also forgets a distinction binary64 retains: positive and negative zero have different stored words.
+
+For example, prepared ADAPT's negative output-0 errors multiplied by the inactive positive feature produce **negative zero** in the first two 00 gradient products. Accumulation starts at positive zero; later nonzero terms give the negative gradient already derived. In PRE, off-diagonal gradient sums end at positive zero under round-to-nearest-even, although some individual products can be negative zero. The hand tables display rational zeros and do not claim every displayed zero has the same word. Frozen weights and all saved copies must retain their actual words. Eta negative zero must also survive input capture; it is not permission to cancel requested transitions.
+
+A prior, narrowly scoped central-difference derivation uses $h=2^{-12}$, perturbing a weight while keeping features and targets fixed. The central difference is $[L(W+hE_{oi})-L(W-hE_{oi})]/(2h)$, where $E_{oi}$ is a matrix with 1 only at that coordinate. The derivative comparison covers only eta **positive $1/2$**, PRE stages 0 through $P$, and prepared/fresh ADAPT stages 0 through $\min(1,U)$, for enabled coordinates. PRE enables all four. This is a mathematical scope, not a report that any check ran.
+
+For PRE old stage $s$, the parameter grid exponent is $n=5s$. For the first prepared ADAPT transition it is $n=\max(5P,1)$; for the fresh transition it is **$n=1$, not 0**. Quarter-valued training targets require that extra bit. Fresh fine1 therefore needs a $2^{-6}$ grid, and the prepared next grid is $2^{-\max(5P+5,6)}$, at worst $2^{-20}$. The largest selected weight is $517135/1048576$, below $1/2$.
+
+On that scope the corrected prior proof bounds endpoint errors on the $2^{-22}$ grid with magnitude below 2, square numerators below $2^{46}$, ordered two-output/four-sample loss numerators below $2^{49}$ and endpoint-mean difference numerators below $2^{50}$. The endpoints are distinct, and the quadratic's exact central difference has zero truncation residual. Applying this argument to a source record still requires the complete central record, actual shared data, endpoint helper returns and ordered primitive identities, plus a separate signed-word argument. It is not a shortcut to verifying only final scalar losses.
+
+No exact finite-difference or zero-rounding claim is extended to arbitrary eta or ADAPT stages 2 and 3. Those cases need their full independent primitive-rounding evidence. No numerical check, Python execution, runtime comparison or browser validation is claimed by this manuscript.
+
+</details>
+
+## Read the complete saved tensor shapes
+
+The tables below name every tensor family in the actual calculation. A shape lists axis lengths in the same order as the axis names. Values are flat, with the last axis changing fastest. `E` means a saved evaluation prefix such as `adapt_stage_0`; `C` means `pre`, `adapt` or `fresh`; `Q` means an actual update prefix such as `adapt_update_1`. For a cohort, $N$ is its own number of evaluated stages: $P+1$ for PRE or $U+1$ for either ADAPT path.
+
+<div class="table-scroll" role="region" aria-label="IV55 complete wrapper tensor shapes, axes and meanings" tabindex="0">
+
+| Tensor ID or family | Shape | Named axes, in order | Stored meaning |
+| --- | --- | --- | --- |
+| `Data` | `[8,7]` | Sample, DataField | x, phiPlus, phiMinus, preTarget0, preTarget1, adaptTarget0, adaptTarget1; training first |
+| `AdaptMask` | `[2,2]` | Output, Feature | Actual scope-selected ADAPT mask |
+| `C_InitialWeights` | `[2,2]` | Output, Feature | Four exact copied starting weights |
+| `E_Stats` | `[4]` | StageField | trainHalfMSE, validationHalfMSE, diagnosticOnly, hasNextUpdate |
+| `C_StageMetrics` | `[N,2]` | Stage, Dataset | Every actual stage's training and validation mean |
+| `C_StageWeights` | `[N,4]` | Stage, Coordinate | Every actual stage's W00, W01, W10, W11 |
+| `Q_Update` | `[4,7]` | Coordinate, UpdateField | old, mathematical, effective, enabled, delta, proposed, committed; only where an update exists |
+
+</div>
+
+Each evaluation supplies these **ten tensors**, in the listed order. The shared loss families also appear in the memorizer, whose predictions come from selection rather than a forward calculation.
+
+<div class="table-scroll" role="region" aria-label="IV55 all ten evaluation tensors with complete shapes and axes" tabindex="0">
+
+| Evaluation tensor | Shape | Named axes, in order | Field or coordinate order |
+| --- | --- | --- | --- |
+| `E_Weights` | `[2,2]` | Output, Feature | W00, W01, W10, W11 |
+| `E_Predictions` | `[8,2]` | Sample, Output | Output 0, output 1 for each sample |
+| `E_Forward` | `[8,6]` | Sample, ForwardField | product00, product01, product10, product11, prediction0, prediction1 |
+| `E_Loss` | `[8,9]` | Sample, LossField | target0, target1, error0, error1, square0, square1, half0, half1, sampleLoss |
+| `E_Reductions` | `[2,4,3]` | Dataset, DatasetSample, ReductionField | Training then validation; loss, oldSum, sum for each row |
+| `E_Means` | `[2]` | Dataset | Training mean, validation mean |
+| `E_GradientRows` | `[4,4,5]` | Coordinate, TrainSample, GradientRowField | error, feature, contribution, oldSum, sum; coordinate-major, then training-row order |
+| `E_MathematicalGradient` | `[2,2]` | Output, Feature | All four mathematical derivatives in W order |
+| `E_EffectiveGradient` | `[2,2]` | Output, Feature | Mathematical value if enabled; positive zero otherwise |
+| `E_Mask` | `[2,2]` | Output, Feature | Four numeric zero-or-one selectors |
+
+</div>
+
+<div class="table-scroll" role="region" aria-label="IV55 all eight memorizer tensors with complete shapes and axes" tabindex="0">
+
+| Memorizer tensor | Shape | Named axes, in order | Field order |
+| --- | --- | --- | --- |
+| `memorizer_Dictionary` | `[4,3]` | TrainKey, DictionaryField | x, adaptTarget0, adaptTarget1 |
+| `memorizer_Comparisons` | `[8,4,5]` | Sample, TrainKey, ComparisonField | x, keyX, equal, oldMatch, match |
+| `memorizer_Selections` | `[8,9]` | Sample, SelectionField | match, sourceKind, sourceSample, sourceIndex0, sourceIndex1, source0, source1, prediction0, prediction1 |
+| `memorizer_Predictions` | `[8,2]` | Sample, Output | The two actually selected prediction copies |
+| `memorizer_Matches` | `[8]` | Sample | First matching key index or −1 |
+| `memorizer_Loss` | `[8,9]` | Sample, LossField | Same nine loss fields as the evaluation table, on ADAPT targets |
+| `memorizer_Reductions` | `[2,4,3]` | Dataset, DatasetSample, ReductionField | Training then validation; loss, oldSum, sum |
+| `memorizer_Means` | `[2]` | Dataset | Independently computed training and validation means |
+
+</div>
+
+`AdaptMask`, each evaluation's `Mask`, and memorizer `Matches` use `int32` with display precision 0. Every other tensor uses `float64` with display precision 8. Precision describes presentation; it does not round the stored values. Integer positions within mixed float tables still denote decisions or indices: Update column 3 (`enabled`), Stats positions 2–3, Comparisons columns 2–4, and Selections columns 0–4, all counted from zero. They are not measured floating quantities. Arithmetic values, source copies, products, accumulators and frozen weights retain their binary64 words, including negative zero. Raw P/U/scope are discrete integer values; eta is a floating word.
+
+Tensor order starts with Data and AdaptMask, then visits PRE, prepared ADAPT and fresh ADAPT. For each cohort it stores InitialWeights; at each stage it stores the ten evaluation tensors, Stats and an Update only if another stage follows; its two trajectory tensors come last. The eight memorizer tensors follow all three cohorts. The largest single tensor is Comparisons, with 160 cells; many separate tensors do not form one oversized tensor. The inspector's provenance states where every family came from.
+
+## Python from the same ordered operations
+
+The following panels display **both complete actual reference files**, helper first and wrapper second. They are imported as source text from the repository, including comments and explicit checks. The two adjacent files form the project-source closure; Python's standard library and NumPy are their dependencies. They import no earlier chapter mechanism or independent mathematical authority. No Python import, calculation, self-check, cross-language comparison or rendered-page validation was run for this source checkpoint.
+
+### First, storage and scalar mechanisms: transfer_reference.py
+
+Start at `raw_state`. It captures exactly four dictionary entries, rejects booleans and nonfinite values before testing any field's domain, then normalizes count/selectors to integers and eta to a float. A huge finite Python integer is tested against its domain before any float conversion can overflow. `DEFAULT_IV55` is a read-only mapping with P=2, U=1, scope=0, eta=0.5; callers request a detached default using `dict(DEFAULT_IV55)`.
+
+`fixed_data()` creates NumPy float64 storage for the eight inputs and eight-by-seven data. Its scalar loop computes negative x, the two max selections, PRE copies and the two scaled/additive ADAPT targets, retaining each construction operand. `_evaluate` stores W as two output rows and two feature columns. It explicitly multiplies all four weight-feature pairs before either output sum for each sample. NumPy supplies storage; no BLAS contraction, dot product, matrix multiplication operator or NumPy reduction silently changes the arithmetic schedule.
+
+Next, `_losses` forms both errors, both squares, both halves and their sample sum. `_mean` starts at floating positive zero and saves the old sum and new sum at each of four additions before dividing by 4. `_evaluate` then contracts each coordinate's four training error-feature products, retaining old sums, new sums and the final division. Only after all mathematical derivatives does it select each effective derivative. `evaluate_transfer` is the guarded reusable entry point; its richer internal evidence is later serialized into the public step/tensor record.
+
+`_sgd` first builds four proposals from the saved old weights, then publishes the conditional commits. `transfer_sgd` checks dense arrays, finite values, mask/eta domains and exact effective-gradient word consistency. A disabled entry requires effective positive zero and keeps its old word even if old is nonzero or negative zero. `_memorize` scans all four keys per input, retains the first match, uses the physical three-field dictionary indices or the two-field saved-prediction indices, and calls the same loss routine on the selected pairs. `memorize_transfer` guards that entry point. These helpers accept structurally valid finite ambient arrays; they do not certify that caller-supplied features, targets or gradients came from this experiment.
+
+Finally, `_cohort` evaluates stages 0 through the requested count and performs a transition only when another stage follows. `mechanics_experiment(value)` builds PRE at fixed 0.5, copies its actual final weights for prepared ADAPT, runs fresh ADAPT from positive zero with the same new task/settings, and supplies saved final-PRE predictions to the lookup. Its detached internal evidence is mutable Python data; changing a returned copy cannot change another saved copy. This evidence packet is not the public result.
+
+<section aria-label="IV55 complete Python helper source">
+<PythonSource source={transferSource} />
+</section>
+
+### Second, the full public record and command line: iv55.py
+
+`iv55.py` loads its sibling using the wrapper's own file path. Its literal prose and tensor metadata explain the retained arithmetic. `_loss_records`, `_evaluation_records`, `_update_records`, `_cohort_records` and `_memorizer_records` arrange the already computed evidence into ordered steps and tensors; they do not substitute hand fractions for a trajectory. Stage statistics copy the actual evaluated means, and the finish step retains the actual metric/work copies as inputs and outputs.
+
+The public entry point is **`derive_iv55(value)`**. It returns the ordered five-field defined result described above, or the three-field unavailable record for a known `NumericalFault`. It does not fill missing raw fields. Scalar summaries precede all once-only operation-output aliases, and texts include the truthful P=0 prepared label. A known shape, domain or numerical fault becomes data; unexpected program errors propagate. Ordinary derivation and import call no self-checks.
+
+`strict_json(source)` rejects duplicate object keys, nonstandard NaN/Infinity constants, malformed syntax and extra JSON content. Its integer parser preserves a literal JSON `-0` as negative floating zero. A syntactically valid exponent such as `1e999` instead reaches numeric validation and is unavailable as nonfinite. The zero-argument **`run()`** reads command-line arguments itself: no argument uses `dict(DEFAULT_IV55)`; one JSON argument completely replaces the raw state; `-` reads that replacement from standard input. Missing fields in `{}` are an error, not a request for defaults.
+
+The following are **unrun examples**, to use from the Book IV project root when executing the reference is appropriate. Keep both source files adjacent and provide NumPy in that Python environment.
+
+```sh
+# Default whole result: P=2, U=1, scope=0, eta=0.5.
+python3 code/python/p14/iv55.py
+
+# Full replacement, with no adaptation transitions.
+python3 code/python/p14/iv55.py '{"preUpdates":2,"updates":0,"scope":1,"eta":0.5}'
+
+# The same full-replacement interface through stdin; retain negative-zero eta.
+python3 code/python/p14/iv55.py - <<'JSON'
+{"preUpdates":0,"updates":1,"scope":0,"eta":-0}
+JSON
+
+# Explicit checks only; this command has NOT been run.
+python3 code/python/p14/iv55.py --self-check
+```
+
+Normal defined queries and known unavailable queries both print JSON and return exit status **0**. More than one argument prints usage to standard error and returns **2**. The single special argument `--self-check` deliberately calls `source_self_check()` outside the parse/query catches. The ordinary JSON-parsing catch surrounds only `strict_json` and catches only `ValueError`; it does not surround semantic evaluation, serialization or checks. Unexpected semantic failures, parser resource failures such as `OverflowError`/`RecursionError`, and assertion failures escape instead of being disguised as ordinary unavailable inputs.
+
+The explicit check aggregator requires assertions enabled and calls eight leaves in order: `check_raw_guards`, `check_hand_anchors`, `check_helper_guards_and_words`, `check_memorizer`, `check_controls_and_structure`, `check_public_record`, `check_query_check_isolation`, `check_cli_boundary`. The final two distinguish ordinary default/JSON/stdin queries from deliberate self-check execution. They are authored checks, all **UNRUN**. Their presence in the panel is source evidence, not a passing result.
+
+<section aria-label="IV55 complete Python public wrapper and CLI source">
+<PythonSource source={iv55Source} />
+</section>
+
+## Take away the right comparison
+
+- Pretraining changes actual readout weights from zero on PRE; adaptation changes a copied state on ADAPT. A fresh baseline uses the same ADAPT task and fine-update budget.
+- Each output has its own error-feature chains. Sum the two output half-losses, then average the four samples; compute all proposals from the same old weights.
+- Freezing removes a coordinate from permitted changes, not from mathematical sensitivity, stored state or diagnostic evidence.
+- Perfect lookup fit can coexist with unchanged held-out error. Our held-out grid itself probes only rescaled known feature rays.
+
+The next planned chapter, **IV-56 — Low-Rank Adaptation (LoRA)**, will ask how the structured addition $W+(\alpha/r)BA$ can replace full weight adaptation, with rank $r$, factor shapes and gradients made explicit. Matrix composition in <PrerequisiteLink id="II.10" /> prepares that question. In this two-by-two example a rank-1 pair of factors already has four trainable entries, and rank 2 has eight, compared with four for full adaptation; it does not automatically save parameters here. The next chapter must also explain its zero-initialized branch's update policy. No LoRA implementation or result is assumed in this lesson.

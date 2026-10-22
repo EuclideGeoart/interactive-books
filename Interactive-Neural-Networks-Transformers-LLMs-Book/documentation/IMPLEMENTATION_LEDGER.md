@@ -21,11 +21,12 @@ Branch: feature/book-iv-implementation. Baseline: 1e2f2ba48b86a12033e1c16e2cb8bb
 | p11 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Four complete inference chapters; all packet authors closed; owner integration |
 | p12 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Three complete cache chapters; both packets and all authors closed |
 | p13 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Four chapters/twenty corrective exercises; whole Part source integrated |
-| p14–p15 | Not started | DEFERRED | Sequential Parts |
+| p14 | IV55 source-reviewed; IV56–58 pending | DEFERRED | Actual numerical/teaching/authority/test source and final reviews adopted |
+| p15 | Not started | DEFERRED | After wholeXIV source commit |
 
-Substantive chapter sources authored and source-reviewed: **54/66** (IV-01–IV-54). Part source checkpoints complete: **13/15**. Planned registrations do not count as lessons.
+Substantive chapter sources authored and source-reviewed: **55/66** (IV-01–IV-55). Part source checkpoints complete: **13/15**. Planned registrations do not count as lessons.
 
-Current integrated source:54/66chapters,270correctiveexercises,13/15wholeParts. IV54 and wholeXIII source gate COMPLETE; local wholePart sourcecommit follows. PartXIV implementation starts only after that commit. All runtime acceptance remains deferred.
+Current integrated source:55/66chapters,275correctiveexercises,13/15wholeParts. IV55 source gate COMPLETE after wholeXIII3bd6bcd202d24bc6fe3d708eed469162b0d6c482. Local55 checkpoint next, IV56 architecture preparation follows it. PartXIV remains incomplete; all runtime acceptance deferred.
 
 Validation evidence: none. No tests, oracle programs, fixture generators, typechecks, builds, installations, browsers, scans, benchmarks or training executed. Static source reading is not runtime evidence.
 
@@ -204,3 +205,21 @@ p13d allproducerhandoffs COMPLETE+CLOSED: Darwin numericalFIRST, PlatoUI/fiveque
 
 
 p13d SOURCE GATE COMPLETE: substantive vector/shape/hand-arithmetic beginnerchapter, actualfixed-ReLU/observed-clean-validation experiment, editable4controls/4inspectors/exact5correctivequestions[1,2,0,1,2], canonical2-fileNumPy/scalarpublicreference, independent2-fileFractionRNword-exactfullroot/fault/V3copybinder, handfixtures, allunit/V3/V5/CLI/closure/profile/actualproducermutationhooks and12literalbrowser source integrated. Owneractualfullread/adoption plusMaxwell finalmath/publicaudit, Chandrasekhar G1–G4closedactualfixes, Boyle finalHclosedHuygens4-fileHOUSEdisplayexpectationdelta. All14contributors includingpaper CLOSED; no nested/heavy/runtime. SharedTextLessonLab−0presentationfix andaffectedoldBookIVtestexpectations integrated withoutoldmodel/math/BookI–III changes. Source54/66,270correctiveexercises,13/15wholeParts. WholeXIII sourcecommit BEFORE XIV; allruntimeacceptance DEFERRED, IV08/25source-protectedNOTruntime-frozen, no publicationapproval.
+
+
+Part XIII local source commit: **3bd6bcd202d24bc6fe3d708eed469162b0d6c482**,43files/5299insertions/50deletions. Stagedwhitespaceinspectionnodianostics; protectedI–III stageddiffempty; hooksdisabled andnoauthoredexecution. Worktreecleanimmediatelyaftercommit; thissubsequentSHAledgerrecordisunsavedinGituntilnextsourcecheckpoint. All14packetDcontributorsCLOSED. Source54/270/13, runtime0; PartXIV maynowbeginsequentially. No push/mainmerge/deploy/publication.
+
+
+p14a SIGNED afteractualwholeXIII3bd6bcd. Ownerfullread/adopted Ptolemy corrected201lineindependentFIRST (COMPLETE+CLOSED), exactmatrix/gradient/prepared-fresh/lookuphandanchors andpriorV3proof; fresh/P0targetquarter-grid correctionoldn1 closed beforeimplementation. LocalADRchoosesnewPart14-onlybias-free2x2fixedReLUreadout/4sampleSUM2halfloss/actualPRE+preparedADAPT+freshADAPT/frozenOLDwords+fixedmemorizationcounterexample/heldoutrescaled-rayslimit; generic54RNread-onlyreuse givesindependent3-fileclosure. Fourfreshdisjointworkers LagrangeExtraHighnumericalFIRST, EinsteinHighcanonicalmechanisms, BeauvoirExtraHighindependentFIRST, HelmholtzHighsubstantivebeginnerteaching active. Kant separate213lineunsigned56LoRApaperCOMPLETE+CLOSEDbeforenew4throle; ownerreviewpending/no56applicationbefore55sourcecheckpoint. Source54/270/13 unchanged, zero nested/heavy/runtime; no55sourcegateyet.
+
+
+p14a firstactualnumericalsourcesaved: transfer.ts purehelper/data/vectorloss/grad/OLDwordSGD/memorizer, canonicalmechanisms andindependent3-fileRNmechanisms. Ownerfullreadactualhelper andauthored raw/handanchor/oldword/gradient/memorizer/fault unitSOURCE. Earlytraceprovenancefinding: Dictionary[4,3]targetflatindicesstride3(+1,+2),preparedPredictions[8,2]fallbackstride2; computedselectors/indices/sourcecopiesbelonginoutputs. AfixrequestedbeforecompleteFIRSTinventory/adoption, B/Drelayed. Fullroot/inventoryadoption/UI/finalbindings/gatepending, source54/270/13unchanged, runtime0. Kantunsigned56paperownerFULLread/reconciled; extraexact-real-vs-roundedrankcounterexampleinB_OWNER_DERIVATION, no56applicationauthorizationyet.
+
+
+p14a ownerdirectrereadCLOSEDactualdictionarystride3target/stride2fallback/propercomputedoutputclassification and4Srow-vs16SgradientProducts fixes. PurehelperAPIspartiallyadoptedforparentactualcompletecentralData/W/mask/gendpointpacketSOURCE; fullrootinventoryadoptionstillpendingA_AUTHOR_NOTES. Parentraw/helper/root/handanchors/OLDword/memorizersourceindex/V3actualfullhelpers/V5signedzero sourceauthored, allUNRUN. EinsteinB/HelmholtzC/BeauvoirD boundedFIRSTdeliverablesCOMPLETE+CLOSED; LagrangeAfullnumericalFIRSTnoteactive, CopernicusEstaticnumericreviewactive. No55sourcegate/registrationandno56appsource; source54/270/13still.
+
+
+p14a FULLactualnumericalFIRST adopted afterLagrange/CopernicusCOMPLETE+CLOSED:76summaries/35texts,K=P+2U,frames112+29K(default228,max373),tensors52+12K(default100,max160),rootoutputs904+174K(default1600,max2470). Eindependentactualcount/gradient/scopedV3/copyreviewclosedallnumericalfindings; parentEIGHTfieldTransferEvaluationdocumentationtypo corrected, testauthorshipscopeattributionclarified. FreshOhmB2fullcanonical/FermatD2fullindependentpublicV3/McClintockA2UI/fivequestions active; actualfullinventorybeforeallbindingsrule satisfied. Parentorderedroot32case/actualcohort/CLI/V5/endpointmutations/actualproducerhook SOURCE extended; noexec. C2finalteaching+quiz/browser/profile/finalreview/gate/registrationremain; source54/270/13unchanged.
+
+
+IV55 source gate: all14 contributors CLOSED. Full actual PRE/prepared/fresh/lookup computations, beginner lesson/five questions, canonical2/independent3 source closures, actual whole-record/V3 binders, fixtures, exercise/closure/unknown-error/unit/parity and14 browser scenarios SOURCE adopted. Fresh F/G/I reviews and H test source complete. Findings closed: physical dictionary indices and work semantics; paired exact central/nullpacket precedence diagnostics; full-scope eta0.1 actual RN roots; coherent duplicate first-match case; one shared exercise instruction paragraph. Source55/66,275exercises,13wholeParts; all execution0. Details in parts/p14/A_OWNER_INTEGRATION.md. No56 application before55 local checkpoint; wholeXIV beforeXV.

@@ -1,0 +1,15 @@
+# IV56 owner unsigned reconciliation and rank semantics
+
+2026-10-22 mathematicalpreparationONLY afterwholeXIII3bd6bcd; IV55sourceimplementationactive, no56applicationbefore55sourcecheckpoint. OwnerFULLreadKant213lineindependentFIRSTafteritscomplete/CLOSEDhandoff. FullchainruleG_A=cB^TG_W,G_B=cG_WA^T, sameoldfactorupdate/firstzeroG_A/nonzeroG_B, allthreefirststatematrices/lossratios/analyticcounts andinitial-onlyexactV3proposal agree bymanualderivation. Thispaper doesNOTadopt56implementationorfinalsourcecounts, norconferanyruntimeapproval.
+
+Atbasew295/1024andG_W=[[-3645/16384,-5/32],[5/32,-3645/16384]], rank1alpha1A=[1,0],B0 learnsfirstcolumnatfirsteta.5step. Rank2alpha2A=I/B0 givesexactly55'sfullfirstfineupdate. Rank2alpha1hasc.5andfirsteffectiveWstepc²=1/4ofthec1step; itsupdateddiag41405/131072/offdiag±5/256 matchFIRST. Rankeditwithfixedalpha isnotpurecapacitycomparison. Withm=n2,r1trainable4equalsfull4,r2trainable8exceedsfull4; frozenbase4stillstored. General4096/4096/r8 mn16777216vsfactor65536 gives256trainablecountratio, notbytes/time/speed/qualityevidence.
+
+## Representation issue to settle before56signature
+
+Structuralrank(delta)=rank(cBA)<=r is an EXACT-REALfactorizationidentity atstoredfactorvalues. Separatelyroundedmaterializedmatrixentries neednotretainthat exactrank; naivefloatingdeterminantcanalsomaskthechange. No future56UI/oracle maycallthematerializedbinary64matrixexactrank1merelybecauseitsfactorcountisr1, orclaimanexactzero floatingdeterminantprovesrank.
+
+Independentownerhandcounterexample (no numericalexecution): takeepsilon=2^-27, A=[1,1+epsilon],B=[1,1+epsilon]^T,c1. ExactBA=[1,1+epsilon;1+epsilon,1+2epsilon+epsilon²], exactrank1. Binary64separateproductsroundbottomrightto1+2epsilon becauseepsilon²=2^-54 isbelowhalfULP2^-53at1. Otherentriesareexact. TheexactdeterminantofTHOSEstoredroundedentriesis−epsilon²=−2^-54, nonzero (rank2). Butnaivebinary64 a*d−b*c roundsoffdiagproducttoSAMEdandreturnsexact+0. ThisdoesnotsaythecurrentdefaultLoRAtrajectoryrealizestheseeditedfactors;itisaseparatelynamedarithmeticcounterexample/limit, notacurvepoint.
+
+Proposedownerlocalresolutionlater: name structuralrankboundofthefactorizedidealupdate; showactualRNmaterializedupdate/output/statewithoutpretendingexactalgebraicrank. Optionallyteachthissmallhandcounterexampleprogressively, andoracle/testsourceassertexactFractiondetofstoredwordsseparatelyfromthenativefloatdet, withactualsourcecallsONLYafterhumanvalidationclearance. No newSVD/library/approximate-rankframework/thresholdneeded. Revisitif56actualpubliccontractcomputes/displaysrank; requireexplicitnumeric-vs-algebraicmeaning. CompleteactualpublicrecordRNwitnessandscopedinitialV3proofstillrequired.
+
+Allnumericcalculationsabovearemanualderivations, notrunmeasurements. Allauthoredimports/tests/NumPy/oracles/TS/build/browser/heavyexecution0. BooksI–III/protectedreferencesunchanged, no publication/main/push/deploy/license. KantFIRSTcontinuesunsigneduntilowner55sourcecheckpointand56architectureadoption.
