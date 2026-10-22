@@ -1,0 +1,121 @@
+{
+  "chapter": "IV-60",
+  "status": "SOURCE_ONLY_UNRUN",
+  "provenance": "D60 literal manual derivation from signed owner contract and dossier BEFORE any IV60 producer/canonical read. Symbolic REAL worksheets and dyadic private-mechanism anchors only; no generated public baseline or fabricated decimal transcendental values.",
+  "publicBindings": "OWNER_ADOPTED_SOURCE_ONLY_UNRUN",
+  "defaultState": {
+    "mode": 2,
+    "query00": 1, "query01": 0, "query10": 0, "query11": 1,
+    "memory00": 1, "memory01": 0, "memory10": 0, "memory11": 1, "memory20": 1, "memory21": 1,
+    "q": 1, "k": 1, "v": 1, "key0": 1, "key1": 1, "key2": 1
+  },
+  "symbols": {
+    "s": "1/sqrt(2)", "r": "exp(-s)", "t": "exp(-2*s)",
+    "A": "((+0+1)+r)+1", "B": "((+0+r)+r)+1", "C": "((+0+r)+t)+1",
+    "warning": "REAL identities only. t=r*r, 2s=2/sqrt(2), ratios and simplifications MUST NOT replace native leaves, actual rounded subtractions, divisions or individual ordered output products/additions."
+  },
+  "defaultProjections": {
+    "queryQ": [[1, 0], [1, 1]], "memoryQ": [[1, 0], [1, 1], [2, 1]],
+    "queryK": [[1, 0], [0, 1]], "memoryK": [[1, 0], [0, 1], [1, 1]],
+    "queryV": [[1, 1], [0, 1]], "memoryV": [[1, 1], [0, 1], [1, 2]]
+  },
+  "realWorksheets": [
+    {
+      "mode": 0, "qOrigin": "memory", "kvOrigin": "memory", "Tq": 3, "Tk": 3,
+      "scores": [["s", "0", "s"], ["s", "s", "2s"], ["2s", "s", "3s"]],
+      "allowed": [[true, true, true], [true, true, true], [true, true, true]],
+      "maxima": ["s", "2s", "3s"],
+      "shifts": [["0", "-s", "0"], ["-s", "-s", "0"], ["-s", "-2s", "0"]],
+      "terms": [["1", "r", "1"], ["r", "r", "1"], ["r", "t", "1"]],
+      "denominators": ["A", "B", "C"],
+      "P": [["1/A", "r/A", "1/A"], ["r/B", "r/B", "1/B"], ["r/C", "t/C", "1/C"]],
+      "weightedProducts": [
+        [["1/A", "1/A"], ["0", "r/A"], ["1/A", "2/A"]],
+        [["r/B", "r/B"], ["0", "r/B"], ["1/B", "2/B"]],
+        [["r/C", "r/C"], ["0", "t/C"], ["1/C", "2/C"]]
+      ],
+      "orderedOutput": [
+        ["((+0+1/A)+0)+1/A", "((+0+1/A)+r/A)+2/A"],
+        ["((+0+r/B)+0)+1/B", "((+0+r/B)+r/B)+2/B"],
+        ["((+0+r/C)+0)+1/C", "((+0+r/C)+t/C)+2/C"]
+      ],
+      "output": [["2/A", "(3+r)/A"], ["(r+1)/B", "(2r+2)/B"], ["(r+1)/C", "(r+t+2)/C"]]
+    },
+    {
+      "mode": 1, "qOrigin": "query", "kvOrigin": "query", "Tq": 2, "Tk": 2,
+      "scores": [["s", "0"], ["s", "s"]], "allowed": [[true, false], [true, true]],
+      "maxima": ["s", "s"], "shifts": [{"0": "0"}, {"0": "0", "1": "0"}],
+      "terms": [["1", "masked literal +0"], ["1", "1"]], "denominators": ["(+0+1)+0", "(+0+1)+1"],
+      "P": [["1", "+0"], ["1/2", "1/2"]],
+      "weightedProducts": [[["1", "1"], ["0", "0"]], [["1/2", "1/2"], ["0", "1/2"]]],
+      "orderedOutput": [["(+0+1)+0", "(+0+1)+0"], ["(+0+1/2)+0", "(+0+1/2)+1/2"]],
+      "output": [["1", "1"], ["1/2", "1"]]
+    },
+    {
+      "mode": 2, "qOrigin": "query", "kvOrigin": "memory", "Tq": 2, "Tk": 3,
+      "scores": [["s", "0", "s"], ["s", "s", "2s"]], "allowed": [[true, true, true], [true, true, true]],
+      "maxima": ["s", "2s"], "shifts": [["0", "-s", "0"], ["-s", "-s", "0"]],
+      "terms": [["1", "r", "1"], ["r", "r", "1"]], "denominators": ["A", "B"],
+      "P": [["1/A", "r/A", "1/A"], ["r/B", "r/B", "1/B"]],
+      "weightedProducts": [
+        [["1/A", "1/A"], ["0", "r/A"], ["1/A", "2/A"]],
+        [["r/B", "r/B"], ["0", "r/B"], ["1/B", "2/B"]]
+      ],
+      "orderedOutput": [["((+0+1/A)+0)+1/A", "((+0+1/A)+r/A)+2/A"], ["((+0+r/B)+0)+1/B", "((+0+r/B)+r/B)+2/B"]],
+      "output": [["2/A", "(3+r)/A"], ["(r+1)/B", "(2r+2)/B"]]
+    }
+  ],
+  "realCounterexamples": [
+    {"name": "q zero alone", "edits": {"q": 0}, "encoderCrossOutputEach": ["2/3", "4/3"], "decoderOutput": [["1", "1"], ["1/2", "1"]]},
+    {"name": "k zero alone", "edits": {"k": 0}, "encoderCrossOutputEach": ["2/3", "4/3"], "decoderOutput": [["1", "1"], ["1/2", "1"]]},
+    {"name": "v zero alone", "edits": {"v": 0}, "unchanged": "Q,K,scores,allowed,shifts,terms,denominators,P", "output": "REAL zero; WORD signs still follow full graph"},
+    {"name": "memory M2 edit", "edits": {"memory20": 2}, "crossQ": "unchanged", "crossK2": [2, 1], "crossV2": [2, 3], "crossTerms": [["r", "t", "1"], ["t", "t", "1"]], "crossOutput": [["(r+2)/C", "(r+t+3)/C"], ["(t+2)/(1+2t)", "(2t+3)/(1+2t)"]], "decoder": "active numerical values unchanged; retained raw evidence changes"},
+    {"name": "query R1 edit", "edits": {"query10": 1}, "encoder": "active numerical values unchanged", "crossRow0": "unchanged", "crossRow1": ["(r+1)/C", "(r+t+2)/C"], "decoderRow0": ["1", "1"], "decoderRow1": ["1", "(r+2)/(1+r)"]},
+    {"name": "key1 padded, later rows", "edits": {"key1": 0}, "encoderRows1And2CrossRow1": ["1", "(r+2)/(1+r)"], "decoder": [["1", "1"], ["1", "1"]]},
+    {"name": "causal intersection versus cross", "edits": {"key0": 0}, "decoder": "FULLY_MASKED_ROW before numerical work", "crossRow0": ["1/(1+r)", "(r+2)/(1+r)"]}
+  ],
+  "wordAnchors": [
+    {"name": "two negative zero products direct sum", "source": ["-0", "-0"], "q": 1, "Q0WORD": "8000000000000000", "illegalInitializedSumWORD": "0000000000000000"},
+    {"name": "forbidden probability times negative V", "edits": {"memory11": -1, "key1": 0}, "weightedProductOffset": 3, "expectedWORD": "8000000000000000"},
+    {"name": "Math.max signed-zero tie", "operandsWORD": ["8000000000000000", "0000000000000000"], "expectedWORD": "0000000000000000"}
+  ],
+  "dyadicAnchors": [
+    {"name": "full default decoder", "edits": {"mode": 1}, "field": "output", "expected": [1.0, 1.0, 0.5, 1.0]},
+    {"name": "padded cross first row", "edits": {"key1": 0}, "field": "output", "slice": [0, 2], "expected": [1.0, 1.5]},
+    {"name": "padded encoder first row", "edits": {"mode": 0, "key1": 0}, "field": "output", "slice": [0, 2], "expected": [1.0, 1.5]},
+    {"name": "padded decoder", "edits": {"mode": 1, "key1": 0}, "field": "output", "expected": [1.0, 1.0, 1.0, 1.0]},
+    {"name": "only memory key2 cross", "edits": {"key0": 0, "key1": 0}, "field": "output", "expected": [1.0, 2.0, 1.0, 2.0]},
+    {"name": "only memory key2 encoder", "edits": {"mode": 0, "key0": 0, "key1": 0}, "field": "output", "expected": [1.0, 2.0, 1.0, 2.0, 1.0, 2.0]},
+    {"name": "future decoder row edit", "edits": {"mode": 1, "query10": 1}, "field": "output", "slice": [0, 2], "expected": [1.0, 1.0]},
+    {"name": "inactive decoder memory edit", "edits": {"mode": 1, "memory20": 2}, "field": "output", "expected": [1.0, 1.0, 0.5, 1.0]}
+  ],
+  "faultAnchors": [
+    {"name": "all keys empty encoder", "edits": {"mode": 0, "key0": 0, "key1": 0, "key2": 0}, "prefix": "variant", "code": "FULLY_MASKED_ROW", "reason": "This query has no allowed keys; no probability distribution exists."},
+    {"name": "only key2 cannot rescue decoder", "edits": {"mode": 1, "key0": 0, "key1": 0}, "prefix": "variant", "code": "FULLY_MASKED_ROW", "reason": "This query has no allowed keys; no probability distribution exists."},
+    {"name": "prefix precedes empty row", "edits": {"mode": 1, "key0": 0}, "prefix": "1bad", "code": "INVALID_INPUT"},
+    {"name": "inactive key2 domain precedes mask", "edits": {"mode": 1, "key0": 0, "key2": 2}, "prefix": "variant", "code": "INVALID_INPUT"}
+  ],
+  "mixedZeroAnchor": {
+    "provenance": "Independent E/owner manual WORD anchor, 2026-10-23; no generated record.",
+    "edits": {"query00": -0.0, "query01": -0.0, "memory11": -1},
+    "QRow0": ["8000000000000000", "8000000000000000"],
+    "scoresRow0": ["8000000000000000", "0000000000000000", "8000000000000000"],
+    "maximum": "0000000000000000",
+    "nativeIds": ["variant_exp_0_0", "variant_exp_0_1", "variant_exp_0_2"],
+    "nativeInputWORDs": ["8000000000000000", "0000000000000000", "8000000000000000"],
+    "nativeOutputWORDs": ["3ff0000000000000", "3ff0000000000000", "3ff0000000000000"],
+    "rootCopyPaths": ["tensors[15].values[0:2]", "tensors[21].values[0:3]", "tensors[23].values[0]", "tensors[30].values[2:8]", "outputs.variant_row_0_max", "outputs.variant_row_0_shifted0", "outputs.variant_row_0_shifted1", "outputs.variant_row_0_shifted2"],
+    "helperCopyPaths": ["result.natives[1:4]", "result.tensors[30].values[2:8]", "trace.outputs.variant_row_0_shifted0"],
+    "warning": "Every own native occurrence/input/output and copied WORD must bind before success. Matching probabilities alone does not bind signed exp arguments."
+  },
+  "adoptedPublicRoles": {
+    "source": "documentation/parts/p15/B_OWNER_ADOPTION.md and B_AUTHOR_NOTES.md; literal source metadata only",
+    "Raw": "tensors[0].values: offsets0,14,15,16 VALUE; offsets1..13 WORD",
+    "Allowed": "tensors[22]: bool dtype, precision0, Boolean VALUE",
+    "Output": "helper result.output equals complete result.tensors[29] by ordered content; actual object identity/freeze remains owner runtime evidence",
+    "NativeArguments": "tensors[30]: every input/output WORD, ordered by texts.nativeIds/nativeKinds",
+    "NativeKinds": "tensors[31]: VALUE sqrt0/exp1",
+    "summary": "first13 VALUE then every output coordinate WORD; all finish/frame/collector aliases inherit source roles",
+    "externalTraceOperands": "WORD at every numeric operand/copy, including integer-looking JSON spellings; generic scalar/native guards remain strict"
+  }
+}

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { unavailable, type StepRecord } from '../../platform/numerics';
+import { NumericalFault, unavailable, type StepRecord } from '../../platform/numerics';
 import { snapshot, traceFrom } from '../../platform/trace';
 import type { Exercise, NumericControl } from '../../ui/LessonLab';
 import type { DefinedTextResult, TextResult, TextState } from './model/text';
@@ -25,7 +25,10 @@ export default function TextLessonLab({ id, title, initial, controls, derive, ex
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const result = useMemo((): TextResult => {
     if (invalid) return { status: 'unavailable', code: 'INVALID_INPUT', reason: invalid };
-    try { return traceFrom(derive(state)) as TextResult; } catch (error) { return unavailable(error); }
+    try { return traceFrom(derive(state)) as TextResult; } catch (error) {
+      if (error instanceof NumericalFault) return unavailable(error);
+      throw error;
+    }
   }, [state, invalid, derive]);
   const defined = result.status === 'defined' ? result : undefined;
   const frame = defined?.steps[cursor];

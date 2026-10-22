@@ -1,0 +1,409 @@
+---
+chapterId: IV-60
+title: "Encoder, Decoder and Cross-Attention Variants"
+description: "Follow every projection, score, mask and weighted value in three small attention sublayers, including two query rows reading three separate memory rows."
+prerequisites: [IV-59, IV-25]
+---
+
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import PythonSource from '../../../ui/PythonSource.astro';
+import IV60Lab from '../IV60Lab';
+import decoderSupportSource from '../../../../code/python/p15/decoder_reference.py?raw';
+import variantsSource from '../../../../code/python/p15/variants_reference.py?raw';
+import iv60Source from '../../../../code/python/p15/iv60.py?raw';
+
+Imagine two rows describing a partial answer and three rows describing a source passage. Each answer row needs a mixture of information from the passage. Must the two streams have the same length? Must passage position 2 be hidden from answer position 0? We can answer both questions by following the numbers.
+
+**Learning objective:** Contrast bidirectional encoders, causal decoders and cross-attention.
+
+This lesson compares **one attention sublayer** in three settings. A sublayer is one stage inside a larger network. All features and weights here are hand-set and untrained. We do not construct a complete encoder or decoder: there is no normalization, feed-forward network, residual addition, output projection, loss, training, generation or cache in this calculation. The two streams below are already feature rows; there is no hidden tokenizer or encoder producing them.
+
+<IV60Lab client:load />
+
+## Try a route, then follow its saved calculation
+
+Start with the default **2 — cross: query Q, memory K/V**. Open the memory source group and change `memory20` from 1 to 2. The query projection stays fixed while the third key and value change. Compare output row 0 before and after the edit: that memory row is eligible even though its index is larger than the query's. Choose **Reset example** before comparing the default worksheets below. Reset restores all seventeen defaults, the first trace step and unanswered questions.
+
+There are seventeen controls. The mode menu offers **0 — encoder: memory Q/K/V, bidirectional**, **1 — decoder: query Q/K/V, causal**, and **2 — cross: query Q, memory K/V**. Four query-coordinate inputs, six memory-coordinate inputs and three gain inputs accept finite numbers within the bounds listed later. The final three menus offer **0 — key excluded** and **1 — key valid**. Open their disclosure groups to edit them. Query inputs remain editable and validated in encoder mode; memory inputs and `key2` remain editable and validated in decoder mode. Their saved values persist when you change mode. Key menus always describe the current K/V source.
+
+An empty, unfinished, nonfinite or out-of-range numeric draft retains the text you are editing and keeps the last valid numeric state internally. It withholds the graph, trace, inspector and all five questions, so an older output is not presented as the answer to the invalid draft. Correct every draft or reset. A complete numeric state can also be mathematically unavailable: decoder mode with `key0=0` has an empty first allowed row, regardless of `key1` or `key2`. The error explains why no probability distribution exists. Unknown programming or runtime errors propagate; they are not relabeled as a known input failure.
+
+Use **Previous step**, **Calculation step** and **Next step** to select an immutable saved frame. The selected equation, explanation and operands describe that frame; the eleven-stage graph and all projection, score, weighted-product and output tables still describe the **whole current calculation**. Expand **All saved tensors** for every cell, flat storage index, named axis, shape, dtype, declared display precision and source explanation. The ordered native-leaf ledger shows every saved square-root/exponential argument and result, including separate occurrences with equal arguments. Expand **Complete saved operation text fallback** for every frame, and the house inspector for all scalar aliases, all text metadata and a second full tensor representation. Numbers there retain stored precision and show −0 explicitly; display formatting does not feed the computation.
+
+The five questions are inside this single lab. The first four state fixed default worksheets: origins, unequal shapes, decoder products and a memory edit. Their premises remain fixed when you edit the lab. The fifth begins **Current WHOLE saved root** and includes all raw inputs, source names, dimensions, allowed rows, probabilities and outputs. Answer from that saved evidence: encoder uses memory throughout, decoder uses query throughout with causality, and cross uses query Q with memory K/V. Moving the trace cursor does not change its correct answer. Editing, resetting or seeking clears graded answers; opening a disclosure preserves them. Each selection gives corrective feedback.
+
+Use Tab to reach native menus, numeric inputs, trace buttons, reset, disclosures and radio answers; use each control's native keyboard actions. Focus a scrollable table region to inspect its wider columns with the keyboard. The selected frame also supplies a polite announcement of its exact equation and operands. These describe the authored interface; keyboard, screen-reader, rendering and offline behavior remain unvalidated under the current execution hold.
+
+Review <PrerequisiteLink id="IV-59" /> for a complete disclosed decoder-only toy and <PrerequisiteLink id="IV-25" /> for the score–mask–softmax–value sequence. Book II's <PrerequisiteLink id="II.9" />, <PrerequisiteLink id="II.10" /> and <PrerequisiteLink id="II.11" /> explain matrix products and transposes; <PrerequisiteLink id="VII.6" /> and <PrerequisiteLink id="VII.7" /> explain softmax and its stable evaluation. Book III's <PrerequisiteLink id="III-16" /> connects scores to probabilities, while <PrerequisiteLink id="III-41" /> explains composing feature transformations.
+
+## First choose where the rows come from
+
+Call the two-row query stream **R** and the three-row memory stream **M**. “Memory” means the supplied source features, not a cache or learned memory bank. Their default values are:
+
+```text
+R = [[1,0],       M = [[1,0],
+     [0,1]]           [0,1],
+                      [1,1]]
+```
+
+A **query Q** is a projected row used to request information. A **key K** is a projected row used for comparison with a query. A **value V** is the projected information that receives the resulting weight. These are numerical roles, not claims about understanding. **Self-attention** takes all three from one stream. **Cross-attention** takes queries from one stream and keys and values from another.
+
+<div class="table-scroll" role="region" aria-label="Source routes and allowed positions in three attention modes" tabindex="0">
+
+| Mode | Q source | K and V source | Query rows Tq | Key rows Tk | Eligible key j for query i |
+| --- | --- | --- | --- | --- | --- |
+| 0: encoder self-attention | M | M | 3 | 3 | Any valid key |
+| 1: decoder causal self-attention | R | R | 2 | 2 | A valid key with j no greater than i |
+| 2: cross-attention, the default | R | M | 2 | 3 | Any valid memory key |
+
+</div>
+
+**Bidirectional** means the encoder query may use keys on either side of its own position. **Causal** means the decoder query may use its own and earlier positions, preventing information from later decoder positions entering that output. This local rule assumes aligned positions and no cache offset. The cross-attention indices refer to different streams: memory key 2 is not a future answer query. Adding a rule that requires j no greater than i in cross mode would change the intended calculation.
+
+**Padding** marks keys that are ineligible. The three bits `key0`, `key1`, `key2` refer to positions in the **currently selected K/V stream**. They refer to M in encoder/cross mode and R in decoder mode. Decoder has only two keys, so its retained `key2` is inactive. Padding does not delete query rows. In particular, an encoder row excluded as a key still supplies a query that can read other keys. This is this lesson's explicit key-only convention; a larger architecture may separately specify what to do with padded query outputs.
+
+## Shapes tell us which products are legal
+
+A **tensor** is an array with named axes; its **shape** lists the axis lengths. B=1 means one sequence in a batch, H=1 means one attention head, and a head is one set of query/key comparisons and value mixtures. D=2 is the source feature width, Dk=2 the comparison width, and Dv=2 the value width. Their equal sizes do not make their meanings interchangeable.
+
+Index i selects a query, j a key, and d an output feature, starting at zero. Tq counts queries and Tk counts keys. A superscript transpose exchanges matrix axes: K transposed has one column per key, so a query can form one dot product with every key. A **dot product** multiplies corresponding features and adds the products. P will denote the attention probabilities and O the output; M remains the source memory, not a mask.
+
+<div class="table-scroll" role="region" aria-label="Named attention axes and unequal cross-attention shapes" tabindex="0">
+
+| Quantity | Full shape | Cross-mode shape |
+| --- | --- | --- |
+| Query source; K/V source | `[B,Tq,D]`; `[B,Tk,D]` | `[1,2,2]`; `[1,3,2]` |
+| Q | `[B,H,Tq,Dk]` | `[1,1,2,2]` |
+| K; V | `[B,H,Tk,Dk]`; `[B,H,Tk,Dv]` | `[1,1,3,2]` each |
+| Scores S; Boolean allowed mask; P | `[B,H,Tq,Tk]` | `[1,1,2,3]` each |
+| O | `[B,H,Tq,Dv]` | `[1,1,2,2]` |
+| Weighted products and running sums | `[Tq,Tk,Dv]`, singleton axes omitted | `[2,3,2]` |
+
+</div>
+
+The hand tables suppress B and H. Cross Q is then 2 by 2, K transposed is 2 by 3, and their product is 2 by 3. P of size 2 by 3 multiplies V of size 3 by 2, producing O of size 2 by 2. The output has one row per **query**, not per key. No third query is invented to make the attention square.
+
+Book II starts from column vectors. Here a feature row multiplies a **row-feature weight matrix**, which is the transpose of the corresponding column-form weight matrix. We make that change of convention explicitly; it is not a silent transpose of these displayed weights.
+
+## Project every source row, including the zero products
+
+The three gains q, k and v control these row-feature matrices:
+
+```text
+WQ = [[q,+0],     WK = [[k,+0],     WV = [[v,v],
+      [q, q]]           [+0,k]]           [+0,v]]
+```
+
+A **gain** is a scalar setting the indicated entries; there are no projection biases. Entries marked q, k or v copy that gain, including the sign of zero. A structural `+0` is a literal positive zero, not a gain multiplied by zero. Defaults q=k=v=1 give:
+
+```text
+WQ = [[1,0],      WK = [[1,0],      WV = [[1,1],
+      [1,1]]            [0,1]]            [0,1]]
+```
+
+For each output coordinate we compute the first product, the second product, then their direct sum. For example, M2=(1,1) gives Q=(1·1+1·1, 1·0+1·1)=(2,1). Its V is (1·1+1·0, 1·1+1·1)=(1,2). Queries and values need not be identical even for one source row.
+
+<div class="table-scroll" role="region" aria-label="Every default projection product for both source streams" tabindex="0">
+
+| Source row | Q feature 0 | Q feature 1 | K feature 0 | K feature 1 | V feature 0 | V feature 1 |
+| --- | --- | --- | --- | --- | --- | --- |
+| R0=(1,0) | 1·1+0·1=1 | 1·0+0·1=0 | 1·1+0·0=1 | 1·0+0·1=0 | 1·1+0·0=1 | 1·1+0·1=1 |
+| R1=(0,1) | 0·1+1·1=1 | 0·0+1·1=1 | 0·1+1·0=0 | 0·0+1·1=1 | 0·1+1·0=0 | 0·1+1·1=1 |
+| M0=(1,0) | 1·1+0·1=1 | 1·0+0·1=0 | 1·1+0·0=1 | 1·0+0·1=0 | 1·1+0·0=1 | 1·1+0·1=1 |
+| M1=(0,1) | 0·1+1·1=1 | 0·0+1·1=1 | 0·1+1·0=0 | 0·0+1·1=1 | 0·1+1·0=0 | 0·1+1·1=1 |
+| M2=(1,1) | 1·1+1·1=2 | 1·0+1·1=1 | 1·1+1·0=1 | 1·0+1·1=1 | 1·1+1·0=1 | 1·1+1·1=2 |
+
+</div>
+
+This table explains each possible route; a selected mode projects only its active sources. All active Q rows are projected first, then all K rows, then all V rows, in ascending row and feature order. The equal first two R/M rows are still separate source records. Changing M2 later will expose the difference.
+
+The nonsymmetric matrices matter: transposing WQ would send (1,0) to (1,1), rather than (1,0). Transposing WV would send it to (1,0), rather than (1,1). The identity WK would conceal this mistake, so checking keys alone is insufficient.
+
+## From comparisons to a mixture
+
+For every query/key pair the unscaled dot is Q feature 0 times K feature 0 plus Q feature 1 times K feature 1. Divide that direct sum by a single square root of Dk=2 to obtain score S. Scaling keeps dot-product magnitudes from growing unchecked with comparison width; it does not turn them into probabilities.
+
+**Softmax** turns the allowed scores in one row into nonnegative weights summing to one in real arithmetic. Let m be that row's largest **allowed** score. Subtract m before taking each allowed exponential. The exponential `exp(x)` means e raised to x, with e the base of natural logarithms. Since subtracting m multiplies every allowed exponential by the same positive factor, it leaves the real probabilities unchanged and keeps the arguments nonpositive.
+
+Forbidden slots contribute literal `+0` without an exponential or numerical shifted argument. Add all Tk terms from `+0` in ascending key order to get denominator Z, then divide **each** term by Z. Finally multiply every probability by the corresponding V coordinate, including masked slots, and add those products from `+0`, again in ascending key order. Scores are computed for **all** cells of a valid state, including forbidden cells; masking controls eligibility for normalization.
+
+The following worksheets are **symbolic real arithmetic**, not recorded floating-point results. Define s=1/√2, r=exp(−s) and t=exp(−2s). Thus t=r² over the reals. For readable denominators define:
+
+```text
+A = ((+0+1)+r)+1 = 2+r
+B = ((+0+r)+r)+1 = 1+2r
+C = ((+0+r)+t)+1 = 1+r+t
+```
+
+Here A, B and C name real sums, distinct from the batch-axis symbol B in the shape table. The right-hand simplifications help us understand the answer; they do not prescribe a reordered machine calculation. No rounded display number is fed back into these formulas.
+
+## Cross-attention: two queries read three memory rows
+
+With default mode 2 and all keys valid, Q comes from R, while K and V come from M:
+
+```text
+Q = [[1,0],      K = [[1,0],      V = [[1,1],
+     [1,1]]           [0,1],           [0,1],
+                      [1,1]]           [1,2]]
+```
+
+<div class="table-scroll" role="region" aria-label="All six default cross-attention score products" tabindex="0">
+
+| i,j | First product + second product = dot | Score after division by √2 |
+| --- | --- | --- |
+| 0,0 | 1·1+0·0=1 | s |
+| 0,1 | 1·0+0·1=0 | 0 |
+| 0,2 | 1·1+0·1=1 | s |
+| 1,0 | 1·1+1·0=1 | s |
+| 1,1 | 1·0+1·1=1 | s |
+| 1,2 | 1·1+1·1=2 | 2s |
+
+</div>
+
+Thus S has rows (s,0,s) and (s,s,2s). Every cell is allowed.
+
+<div class="table-scroll" role="region" aria-label="Both default cross-attention softmax rows" tabindex="0">
+
+| Query | Maximum m | Shifts in key order | Exponential terms | Ordered denominator | P in key order |
+| --- | --- | --- | --- | --- | --- |
+| R0 | s | (0,−s,0) | (1,r,1) | ((+0+1)+r)+1=A | (1/A,r/A,1/A) |
+| R1 | 2s | (−s,−s,0) | (r,r,1) | ((+0+r)+r)+1=B | (r/B,r/B,1/B) |
+
+</div>
+
+Row R0 gives equal weights to memory keys 0 and 2 because their scores tie. That does not give equal outputs from those keys: their values are (1,1) and (1,2). Carry the actual values into every product:
+
+<div class="table-scroll" role="region" aria-label="Every cross-attention weighted-value product and ordered output sum" tabindex="0">
+
+| Query | Key 0 products (d=0,d=1) | Key 1 products | Key 2 products | O feature 0 | O feature 1 |
+| --- | --- | --- | --- | --- | --- |
+| R0 | ((1/A)·1,(1/A)·1)=(1/A,1/A) | ((r/A)·0,(r/A)·1)=(0,r/A) | ((1/A)·1,(1/A)·2)=(1/A,2/A) | ((+0+1/A)+0)+1/A=2/A | ((+0+1/A)+r/A)+2/A=(3+r)/A |
+| R1 | ((r/B)·1,(r/B)·1)=(r/B,r/B) | ((r/B)·0,(r/B)·1)=(0,r/B) | ((1/B)·1,(1/B)·2)=(1/B,2/B) | ((+0+r/B)+0)+1/B=(1+r)/B | ((+0+r/B)+r/B)+2/B=(2+2r)/B |
+
+</div>
+
+The complete real output is:
+
+```text
+O_cross = [[2/(2+r),       (3+r)/(2+r)],
+           [(1+r)/(1+2r), (2+2r)/(1+2r)]]
+```
+
+There are two output rows. In particular P[0,2]=1/(2+r) is positive although key index 2 exceeds query index 0. Source position 2 is available context, not a future decoder position.
+
+## Encoder self-attention: three queries read the same three-row stream
+
+Mode 0 uses M for Q, K and V. K and V are exactly the memory matrices above; Q has an additional third row:
+
+```text
+Q = [[1,0],      K = [[1,0],      V = [[1,1],
+     [1,1],           [0,1],           [0,1],
+     [2,1]]           [1,1]]           [1,2]]
+```
+
+<div class="table-scroll" role="region" aria-label="All nine default encoder score products" tabindex="0">
+
+| i,j | First product + second product = dot | Score |
+| --- | --- | --- |
+| 0,0 | 1·1+0·0=1 | s |
+| 0,1 | 1·0+0·1=0 | 0 |
+| 0,2 | 1·1+0·1=1 | s |
+| 1,0 | 1·1+1·0=1 | s |
+| 1,1 | 1·0+1·1=1 | s |
+| 1,2 | 1·1+1·1=2 | 2s |
+| 2,0 | 2·1+1·0=2 | 2s |
+| 2,1 | 2·0+1·1=1 | s |
+| 2,2 | 2·1+1·1=3 | 3s |
+
+</div>
+
+S has rows (s,0,s), (s,s,2s) and (2s,s,3s). All nine cells are allowed. The third row particularly rewards key 2, but no hard selection discards the others.
+
+<div class="table-scroll" role="region" aria-label="All three default encoder softmax rows" tabindex="0">
+
+| Query | Maximum | Shifts | Exponential terms | Ordered denominator | P |
+| --- | --- | --- | --- | --- | --- |
+| M0 | s | (0,−s,0) | (1,r,1) | ((+0+1)+r)+1=A | (1/A,r/A,1/A) |
+| M1 | 2s | (−s,−s,0) | (r,r,1) | ((+0+r)+r)+1=B | (r/B,r/B,1/B) |
+| M2 | 3s | (−s,−2s,0) | (r,t,1) | ((+0+r)+t)+1=C | (r/C,t/C,1/C) |
+
+</div>
+
+<div class="table-scroll" role="region" aria-label="Every encoder weighted-value product and ordered output sum" tabindex="0">
+
+| Query | Key 0 products | Key 1 products | Key 2 products | O feature 0 | O feature 1 |
+| --- | --- | --- | --- | --- | --- |
+| M0 | ((1/A)·1,(1/A)·1)=(1/A,1/A) | ((r/A)·0,(r/A)·1)=(0,r/A) | ((1/A)·1,(1/A)·2)=(1/A,2/A) | ((+0+1/A)+0)+1/A=2/A | ((+0+1/A)+r/A)+2/A=(3+r)/A |
+| M1 | ((r/B)·1,(r/B)·1)=(r/B,r/B) | ((r/B)·0,(r/B)·1)=(0,r/B) | ((1/B)·1,(1/B)·2)=(1/B,2/B) | ((+0+r/B)+0)+1/B=(1+r)/B | ((+0+r/B)+r/B)+2/B=(2+2r)/B |
+| M2 | ((r/C)·1,(r/C)·1)=(r/C,r/C) | ((t/C)·0,(t/C)·1)=(0,t/C) | ((1/C)·1,(1/C)·2)=(1/C,2/C) | ((+0+r/C)+0)+1/C=(1+r)/C | ((+0+r/C)+t/C)+2/C=(2+r+t)/C |
+
+</div>
+
+The complete real output is:
+
+```text
+O_encoder = [[2/(2+r),         (3+r)/(2+r)],
+             [(1+r)/(1+2r),   (2+2r)/(1+2r)],
+             [(1+r)/(1+r+t),  (2+r+t)/(1+r+t)]]
+```
+
+The first two output rows happen to equal the cross-mode outputs at these defaults. Their query origins differ: M0/M1 here, R0/R1 there. Equal numbers in one example do not prove equivalent source routing.
+
+## Decoder self-attention: two queries, with a causal restriction
+
+Mode 1 uses R for all three projections:
+
+```text
+Q = [[1,0],      K = [[1,0],      V = [[1,1],
+     [1,1]]           [0,1]]           [0,1]]
+```
+
+<div class="table-scroll" role="region" aria-label="All four decoder scores including the forbidden future cell" tabindex="0">
+
+| i,j | First product + second product = dot | Score | Allowed with default key bits |
+| --- | --- | --- | --- |
+| 0,0 | 1·1+0·0=1 | s | Yes |
+| 0,1 | 1·0+0·1=0 | 0 | No: later decoder position |
+| 1,0 | 1·1+1·0=1 | s | Yes |
+| 1,1 | 1·0+1·1=1 | s | Yes |
+
+</div>
+
+<div class="table-scroll" role="region" aria-label="Both default causal decoder softmax rows" tabindex="0">
+
+| Query | Allowed maximum | Shifts | Terms | Ordered denominator | P |
+| --- | --- | --- | --- | --- | --- |
+| R0 | s | (0,not evaluated) | (1,masked +0) | (+0+1)+0=1 | (1,0) |
+| R1 | s | (0,0) | (1,1) | (+0+1)+1=2 | (1/2,1/2) |
+
+</div>
+
+The forbidden score S[0,1]=0 still exists as finite evidence. Its zero probability comes from the mask, not from a claim that exp(0) is zero. Only the allowed shift in row 0 is exponentiated.
+
+<div class="table-scroll" role="region" aria-label="Every decoder weighted-value product and ordered output sum" tabindex="0">
+
+| Query | Key 0 products | Key 1 products | O feature 0 | O feature 1 |
+| --- | --- | --- | --- | --- |
+| R0 | (1·1,1·1)=(1,1) | (0·0,0·1)=(0,0) | (+0+1)+0=1 | (+0+1)+0=1 |
+| R1 | ((1/2)·1,(1/2)·1)=(1/2,1/2) | ((1/2)·0,(1/2)·1)=(0,1/2) | (+0+1/2)+0=1/2 | (+0+1/2)+1/2=1 |
+
+</div>
+
+```text
+O_decoder = [[1,1],
+             [1/2,1]]
+```
+
+Row 1 is an average of **values**, not of queries or source rows. Row 0 uses only its own key/value. Changing only the later R1 cannot alter decoder output row 0, provided the complete input remains valid.
+
+## Padding and edits that distinguish the mechanisms
+
+With key bits (1,0,1), cross row 0 has terms (1,0,1), denominator 2 and P=(1/2,0,1/2). Its products are (1/2,1/2), (0,0), (1/2,1), giving O=(1,3/2). Cross row 1 instead has terms (r,0,1), denominator 1+r and O=(1,(r+2)/(1+r)). Encoder keeps all three queries; its third output has that same latter real expression. Decoder sees only its first two key bits (1,0): both query rows output (1,1). Its `key2` never creates another key.
+
+With only key 2 valid, every encoder/cross query reads V_M2=(1,2), so every output is (1,2). Decoder has no eligible first key and is unavailable. With bits (0,1,1), decoder query 0 is also empty, even though query 1 could read key 1. Cross query 0 remains defined: its terms are (0,r,1), P=(0,r/(1+r),1/(1+r)), and output is (1/(1+r),(r+2)/(1+r)).
+
+An empty allowed set has no probability distribution. The entire request reports `FULLY_MASKED_ROW`: **“This query has no allowed keys; no probability distribution exists.”** It does not manufacture uniform weights, return a valid zero output, remove the query or unmask a key. The complete allowed matrix is preflighted before projections, any trace additions or any square-root/exponential call. A pre-existing trusted collector remains unchanged on this failure.
+
+With all other defaults unchanged and all keys valid, setting q=0 **or**, separately, k=0 makes all real scores zero. Valid encoder/cross rows then have terms (1,1,1), denominator 3 and weights (1/3,1/3,1/3). The value mixture is ((1+0+1)/3,(1+1+2)/3)=(2/3,4/3). Causal decoder row 0 still has weights (1,0), and row 1 has (1/2,1/2). Tied scores give equal weight only among **allowed** keys. A zero gain cannot repair an empty allowed set.
+
+Setting v=0 leaves Q, K and the probabilities unchanged; it makes values and outputs zero over the reals. Changing what is mixed is different from changing the comparison. Machine zero signs still follow the actual products and additions.
+
+For a source-origin counterexample, change only M2 from (1,1) to (2,1). Cross Q stays fixed; K2 becomes (2,1) and V2 becomes (2,3). Cross row 0 scores become (s,0,2s), with shifts (−s,−2s,0), terms (r,t,1) and denominator C. Products are (r/C,r/C), (0,t/C), (2/C,3/C); their ordered sums give ((r+2)/C,(r+t+3)/C). Cross row 1 has scores (s,s,3s), terms (t,t,1) and denominator F=((+0+t)+t)+1=1+2t. Its products (t/F,t/F), (0,t/F), (2/F,3/F) give ((t+2)/F,(2t+3)/F). Decoder's active arithmetic stays unchanged because M is inactive. Encoder's third query changes to (3,1), because it uses M for Q as well.
+
+Conversely, changing only R1 to (1,1) leaves cross output row 0 unchanged and changes cross Q1 to (2,1). Its new row-1 scores are (2s,s,3s), so its new real output is ((1+r)/C,(2+r+t)/C). Encoder is unchanged because R is inactive. Decoder output row 0 remains (1,1), while row 1 now uses Q=(2,1), K rows (1,0),(1,1), and V rows (1,1),(1,2). Scores (2s,3s) give terms (r,1), denominator 1+r and output (1,(r+2)/(1+r)). These edits distinguish source identity, causality and equal default numbers.
+
+## Input limits include inactive fields
+
+The complete raw record has exactly these seventeen finite numeric fields, in this order. A source coordinate is one of the ten entries in R or M. Bounds include their endpoints.
+
+<div class="table-scroll" role="region" aria-label="Exact seventeen inputs, default values and domains" tabindex="0">
+
+| Position | Field | Default | Domain |
+| --- | --- | --- | --- |
+| 1 | mode | 2 | Integer 0, 1 or 2 |
+| 2 | query00 | 1 | [−4,4] |
+| 3 | query01 | 0 | [−4,4] |
+| 4 | query10 | 0 | [−4,4] |
+| 5 | query11 | 1 | [−4,4] |
+| 6 | memory00 | 1 | [−4,4] |
+| 7 | memory01 | 0 | [−4,4] |
+| 8 | memory10 | 0 | [−4,4] |
+| 9 | memory11 | 1 | [−4,4] |
+| 10 | memory20 | 1 | [−4,4] |
+| 11 | memory21 | 1 | [−4,4] |
+| 12 | q | 1 | [−1,1] |
+| 13 | k | 1 | [−1,1] |
+| 14 | v | 1 | [−1,1] |
+| 15 | key0 | 1 | Integer 0 or 1 |
+| 16 | key1 | 1 | Integer 0 or 1 |
+| 17 | key2 | 1 | Integer 0 or 1 |
+
+</div>
+
+Mode chooses a route; it does not erase other values. Encoder leaves all four query-source fields inactive. Decoder leaves all six memory fields and key2 inactive. All remain retained and validated. An inactive NaN, infinity or out-of-range value still invalidates the request. Changing an inactive but valid source can leave numerical outputs unchanged while changing the saved input evidence; that is not equality of the whole record.
+
+The pure model boundary first requires a plain or null-prototype object and checks all seventeen own data descriptors, with no missing, extra, symbol, inherited or getter-based substitutes. It then captures values once and checks **all seventeen for finite numbers before testing any domain**. Strings and booleans are not numeric inputs. Only after domains does the trace-name prefix undergo its ASCII rule: an initial letter followed by letters, digits or underscores. Only then comes the full allowed-matrix preflight. For example, an invalid inactive value takes precedence over an empty-mask failure; an invalid prefix also precedes that mask failure. There is no coercion, clamping or silent default merge at this boundary.
+
+The editable interface has a separate draft boundary: it converts numeric text and checks each control's finite value and domain in control order before submitting a complete numeric state. Its first draft error therefore need not match the pure model's all-finite-before-any-domain precedence. Both paths validate inactive fields. The Python reference accepts exact ordinary or house-frozen dictionaries, rejects booleans as numbers, and checks huge finite integers against domains before converting source/gain values to binary64.
+
+This corresponds to four discrete choices—mode and three key bits—and thirteen continuous numeric settings—ten source coordinates and three gains. Numerical −0 counts as zero for a mode or bit. In source coordinates and gains, its floating-point sign is retained.
+
+## Why symbolic equality is not machine-word equality
+
+**Binary64** is the floating-point number format used here. A **word** is its complete stored bit pattern, including a zero's sign. **Round to nearest, ties to even** chooses the nearest representable result of an elementary operation, using an even final bit at an exact tie. The <PrerequisiteLink id="VIII.1" /> and <PrerequisiteLink id="VIII.2" /> lessons develop these ideas.
+
+For a row (−0,−0) and q=1, the two products for Q feature 0 are both −0. Their direct sum is −0. Inserting an initialized accumulator would compute (+0+−0)+−0, which gives +0 instead. Therefore projection and score contractions use **two products and one direct addition**, with no initial zero or bias. Denominator and weighted-output reductions deliberately start at +0; they are different operations.
+
+The stable softmax maximum keeps the existing `Math.max` preference for +0 when signed-zero scores tie. Its forbidden terms are literal +0; every term is divided by the denominator. Masked products need not be +0: with M1=(0,−1), v=1 and key bits (1,0,1), V1 feature 1 is −1. Its forbidden probability +0 times −1 produces −0. That product is retained even when a later initialized sum erases its sign.
+
+Every valid evaluation follows this order: all Q projections, all K projections, all V projections; one sqrt(2); every score in query-then-key order; every softmax row; then weighted products and running sums in query-then-key-then-feature order. Each output feature has its own +0 accumulator. Flat source/output storage uses offset `2*i+d`; score storage uses `i*Tk+j`; weighted products and partial sums use `(i*Tk+j)*2+d`. Flattening changes storage, not these named axes or source identities.
+
+The real identities t=r², 2s=2/√2 and the simplified output fractions do not authorize squaring one machine exponential, multiplying by a rounded reciprocal, or dividing a combined numerator instead of forming each probability/value product. The actual second exponential uses its actual rounded score-minus-maximum argument. All finite intermediates remain required even if masking later excludes a cell.
+
+## What an independent comparison can establish
+
+A **native leaf** is an actual square-root or exponential result supplied by the runtime's math library. A successful default graph calls one square root and one exponential per allowed cell: ten native occurrences in encoder mode, four in causal decoder mode, seven in cross mode. These are counts derived from the specified graph, not measured executions. Equal arguments still belong to distinct occurrences. Zero gains do not bypass the graph.
+
+The independent policy admits each actual leaf only within four ordered positive binary64 word steps of an independently isolated reference, with positive finite output and exp(±0) exactly +1. The reference domains are sqrt input [1/4,4096] and exponential input [−256,0]. Source/gain bounds imply absolute Q feature bounds (8,4), K bounds (4,4), and dot magnitude at most 48. An admitted sqrt(2) is greater than 1, so scores stay in [−48,48] and allowed score-minus-maximum arguments in [−96,0]. This fits the existing reference domains; it does not establish any installed runtime's compliance.
+
+After native admission, independent replay must check every elementary rounded operation and every saved copy using that backend's **own** actual leaves. It cannot infer exact cross-backend words merely from an error budget. An exponential argument reconstructed from the same immutable score and maximum is a **functional witness** of the subtraction; it does not physically intercept a math-library call. The saved exponential output must be the actual normalization term, with no fresh exponential during serialization and no invented forbidden shift.
+
+These are forward calculations. There is no differentiated V3 claim. Hand derivation, source inspection, independent mathematical replay, Python/TypeScript parity and browser evidence are separate kinds of evidence. Every execution check for this packet remains **UNRUN**.
+
+## Read the complete Python calculation
+
+The following panels import three complete repository files, in dependency order. Keep all three in the same folder for later authorized execution: `decoder_reference.py` supplies shared support, `variants_reference.py` supplies this lesson's new scalar calculation and saved records, and `iv60.py` supplies the entry point. This is a three-project-file dependency closure; NumPy is an external dependency. The loaders resolve their neighboring files relative to their own file locations, rather than searching the current working directory. No import or execution is claimed here.
+
+### 1. Shared support: decoder_reference.py
+
+This complete file includes historical IV59 model definitions. IV60 uses only its generic numerical-fault identity, exact record capture, immutable copies, prefix validation, trace collector and indexed NumPy storage. It does not call those old decoder, block, attention, head or task-check functions. Showing the full support file makes the actual dependency visible; its old tasks are not new IV60 evidence. For this lesson NumPy only stores already-computed scalars through indexed writes; it performs no attention contraction or hidden matrix multiplication.
+
+<PythonSource source={decoderSupportSource} />
+
+### 2. New scalar mechanism and saved records: variants_reference.py
+
+Read `variant_state` and `_preflight` first: they capture all inputs, enforce their domains, validate the prefix and reject any empty allowed row before numerical work. In `_scalar_first`, `qsource` and `kvsource` select the origins, while `tq` and `tk` keep the two lengths separate. The projection loop records two products and their direct sum for each coordinate. `_ScalarGraph.binary` records each elementary operation, and `_ScalarGraph.native` captures the actual square-root or exponential occurrence. The score loop includes forbidden cells; the softmax loop omits only their shifts and exponentials. Separate feature accumulators then record every weighted product and updated sum in i,j,d order.
+
+Next, `evaluate_variant` passes that single private capture to `_bind_variant`. The binding copies saved words into the public frames, tensors, texts and native ledger; it does not recompute floating-point results. `derive_iv60` appends the final summary and scalar aliases. Its returned output coordinates match the saved `variant_Output` tensor. The labels and offsets in the lab come from those same declared record families.
+
+Public observer callbacks (`trace.add`) occur **after the complete private scalar and native capture**, then in the declared frame order. Consequently an observer, duplicate-ID or collector-cap failure can occur after numerical work that the TypeScript path would not yet have performed. The reference compares saved functional results; it does not attest identical physical callback timing. Raw, domain, prefix and whole-mask failures still precede both private numerical work and observer callbacks. Likewise, the TypeScript exponential-input witness repeats the identical saved score-minus-maximum subtraction rather than physically intercepting the native call. Neither serialization path evaluates a new exponential to manufacture evidence.
+
+<PythonSource source={variantsSource} />
+
+### 3. Default, replacement and explicit-check entry: iv60.py
+
+`run()` takes no arguments and derives the complete default cross record. `derive_iv60(value)` requires a complete replacement state; omitted fields are not filled from defaults. The command-line entry describes default, one complete JSON state, or standard input selected by `-`. Its parser rejects duplicate fields and nonfinite numbers, preserves integer `-0`, and limits integer tokens locally to 309 digits. Known parsing or numerical faults produce the unavailable record; unknown errors retain their identity. Checks are reached only by the explicit `--self-check` option, never by ordinary import or query. All these paths and all authored checks remain UNRUN.
+
+<PythonSource source={iv60Source} />
+
+The independent mathematical verifier has a separate four-project-file design: `iv60_exact.py`, `variants_authority.py`, readonly `decoder_authority.py` and readonly generic `generalization_authority.py`. Reuse there is limited to generic faults, word/RN arithmetic and independent native-reference mechanisms; old IV59 task adapters, verifiers and task checks cannot serve as IV60 proof. Completion and review of that independent binding belong to the owner. Each producer's **own actual native leaves** must first meet the four-word-step admission rule, followed by exact rounded-operation and every-copy replay. These file counts describe source dependencies, not successful imports, native compliance or parity. Graph operation counts also make no hardware timing, throughput, memory-traffic or trained-capability claim.
+
+## Carry these distinctions forward
+
+- Self-attention shares one source; cross-attention uses distinct query and K/V sources, with unequal lengths allowed.
+- Causality limits positions within the decoder stream. Key padding intersects eligibility and retains every query row in this lesson.
+- Softmax weights multiply values; equal default features do not establish equal provenance or general architectural equivalence.
+- Empty allowed rows are undefined distributions. Zero gains do not repair them.
+- The real-number worksheet explains the calculation; ordered floating-point products, native leaves and saved copies require their own evidence.
+
+The next topic, **Multi-Query and Grouped-Query Attention**, asks how several query heads can share fewer key/value heads. That changes head routing and storage; it does not remove the need to track query/key origins and axes precisely.
