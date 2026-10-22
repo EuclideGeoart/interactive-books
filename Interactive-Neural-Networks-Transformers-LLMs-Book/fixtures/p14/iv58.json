@@ -1,0 +1,182 @@
+{
+  "chapter": "IV-58",
+  "status": "hand-authored-exact-FIRST",
+  "provenance": "Lead's concrete fictional rubric; independent manual Fraction/WORD anchors. No producer-generated public baseline. All checks UNRUN.",
+  "rawFields": ["scoreA00", "scoreA01", "scoreA10", "scoreA11", "scoreB00", "scoreB01", "scoreB10", "scoreB11", "w", "tau"],
+  "defaultWords": ["4000000000000000", "0000000000000000", "3ff0000000000000", "4000000000000000", "0000000000000000", "4000000000000000", "4000000000000000", "3ff0000000000000", "3fe8000000000000", "3ff4000000000000"],
+  "faultCases": [
+    {"state": null, "record": {"status": "unavailable", "code": "INVALID_INPUT", "reason": "state must be a plain object."}},
+    {"state": {}, "record": {"status": "unavailable", "code": "INVALID_INPUT", "reason": "state must have exactly scoreA00, scoreA01, scoreA10, scoreA11, scoreB00, scoreB01, scoreB10, scoreB11, w, tau as own fields."}},
+    {"replace": {"scoreA00": 3, "tau": null}, "record": {"status": "unavailable", "code": "NONFINITE", "reason": "tau must be an actual finite number."}},
+    {"replace": {"scoreA00": true}, "record": {"status": "unavailable", "code": "NONFINITE", "reason": "scoreA00 must be an actual finite number."}},
+    {"replace": {"scoreA00": 3, "w": 0}, "record": {"status": "unavailable", "code": "INVALID_INPUT", "reason": "scoreA00 must be an integer between 0 and 2."}},
+    {"replace": {"scoreA01": 3, "w": 1}, "record": {"status": "unavailable", "code": "INVALID_INPUT", "reason": "scoreA01 must be an integer between 0 and 2."}},
+    {"replace": {"w": 2}, "record": {"status": "unavailable", "code": "INVALID_INPUT", "reason": "w must be between 0 and 1."}},
+    {"replace": {"tau": 3}, "record": {"status": "unavailable", "code": "INVALID_INPUT", "reason": "tau must be between 0 and 2."}}
+  ],
+  "handCases": [
+    {
+      "id": "default",
+      "replace": {},
+      "expected": {
+        "complement": "1/4",
+        "products": ["3/2", "0", "3/4", "1/2", "0", "1/2", "3/2", "1/4"],
+        "scores": ["3/2", "5/4", "1/2", "7/4"],
+        "means": ["11/8", "9/8"],
+        "criterionMeans": ["3/2", "1", "1", "3/2"],
+        "ranks": [1, -1, 1],
+        "passes": [1, 1, 0, 1, 1, 0],
+        "criterionDifference": ["1", "-2", "-2", "1"],
+        "criterionDisagreement": ["1", "2", "2", "1"],
+        "aggregateDifference": ["1/4", "-5/4"],
+        "aggregateDisagreement": ["1/4", "5/4"],
+        "weightGradient": ["2", "-1", "-2", "1", "1/2", "-1/2"],
+        "annotatorAgreementCategory": 1
+      }
+    },
+    {
+      "id": "weight-quarter-reversal",
+      "replace": {"w": "1/4"},
+      "expected": {
+        "complement": "3/4",
+        "products": ["1/2", "0", "1/4", "3/2", "0", "3/2", "1/2", "3/4"],
+        "scores": ["1/2", "7/4", "3/2", "5/4"],
+        "means": ["9/8", "11/8"],
+        "ranks": [-1, 1, -1],
+        "passes": [0, 1, 1, 1, 0, 1],
+        "aggregateDifference": ["-5/4", "1/4"],
+        "aggregateDisagreement": ["5/4", "1/4"],
+        "annotatorAgreementCategory": 1
+      }
+    },
+    {
+      "id": "weight-half-ties-inclusive-threshold",
+      "replace": {"w": "1/2"},
+      "expected": {
+        "complement": "1/2",
+        "products": ["1", "0", "1/2", "1", "0", "1", "1", "1/2"],
+        "scores": ["1", "3/2", "1", "3/2"],
+        "means": ["5/4", "5/4"],
+        "ranks": [0, 0, 0],
+        "passes": [0, 1, 0, 1, 1, 1],
+        "aggregateDifference": ["-1/2", "-1/2"],
+        "aggregateDisagreement": ["1/2", "1/2"],
+        "annotatorAgreementCategory": 0
+      }
+    },
+    {
+      "id": "weight-zero-still-computes-both-products",
+      "replace": {"w": "0"},
+      "expected": {
+        "complement": "1",
+        "products": ["0", "0", "0", "2", "0", "2", "0", "1"],
+        "scores": ["0", "2", "2", "1"],
+        "means": ["1", "3/2"],
+        "ranks": [-1, 1, -1],
+        "passes": [0, 1, 1, 0, 0, 1],
+        "aggregateDifference": ["-2", "1"],
+        "aggregateDisagreement": ["2", "1"],
+        "annotatorAgreementCategory": 1
+      }
+    },
+    {
+      "id": "weight-one-still-computes-both-products",
+      "replace": {"w": "1"},
+      "expected": {
+        "complement": "0",
+        "products": ["2", "0", "1", "0", "0", "0", "2", "0"],
+        "scores": ["2", "1", "0", "2"],
+        "means": ["3/2", "1"],
+        "ranks": [1, -1, 1],
+        "passes": [1, 0, 0, 1, 1, 0],
+        "aggregateDifference": ["1", "-2"],
+        "aggregateDisagreement": ["1", "2"],
+        "annotatorAgreementCategory": 1
+      }
+    },
+    {
+      "id": "default-threshold-zero",
+      "replace": {"tau": "0"},
+      "expected": {"means": ["11/8", "9/8"], "passes": [1, 1, 1, 1, 1, 1]}
+    },
+    {
+      "id": "default-threshold-two",
+      "replace": {"tau": "2"},
+      "expected": {"means": ["11/8", "9/8"], "passes": [0, 0, 0, 0, 0, 0]}
+    },
+    {
+      "id": "edited-mean-two-passes-at-two",
+      "replace": {"scoreA01": "2", "scoreA10": "2", "tau": "2"},
+      "expected": {"scores": ["2", "2", "1/2", "7/4"], "means": ["2", "9/8"], "passes": [1, 1, 0, 0, 1, 0]}
+    },
+    {
+      "id": "one-tie-one-strict-A",
+      "replace": {"scoreA00": "0", "scoreA10": "2", "scoreA11": "0", "scoreB01": "0", "scoreB10": "0", "scoreB11": "0"},
+      "expected": {"scores": ["0", "3/2", "0", "0"], "means": ["3/4", "0"], "ranks": [0, 1, 1], "annotatorAgreementCategory": 2}
+    },
+    {
+      "id": "same-strict-A",
+      "replace": {"scoreA01": "2", "scoreA10": "2", "scoreB01": "0", "scoreB10": "0", "scoreB11": "0"},
+      "expected": {"scores": ["2", "2", "0", "0"], "means": ["2", "0"], "ranks": [1, 1, 1], "annotatorAgreementCategory": 3}
+    }
+  ],
+  "roundedCases": [
+    {
+      "id": "saved-complement-one-word-counterexample",
+      "w": "4503599627370499/36028797018963968",
+      "wWord": "3fc0000000000003",
+      "complementWord": "3febffffffffffff",
+      "scoreA1Word": "3ffdffffffffffff",
+      "simplifiedWord": "3ffe000000000000"
+    },
+    {
+      "id": "near-half-actual-tie-counterexample",
+      "w": "9007199254740991/18014398509481984",
+      "wWord": "3fdfffffffffffff",
+      "scoreWords": ["3fefffffffffffff", "3ff8000000000000", "3ff0000000000000", "3ff8000000000000"],
+      "expected": {
+        "complement": "1/2",
+        "scores": ["9007199254740991/9007199254740992", "3/2", "1", "3/2"],
+        "means": ["5/4", "5/4"],
+        "ranks": [-1, 0, 0],
+        "passes": [0, 1, 0, 1, 1, 1],
+        "annotatorAgreementCategory": 2
+      }
+    }
+  ],
+  "priorDefaultWeight": {
+    "scope": "PRIOR exact ten default WORDS; w-only; six score targets together; no public verdict",
+    "h": "1/1024",
+    "plus": {
+      "w": "769/1024",
+      "expected": {
+        "complement": "255/1024",
+        "products": ["1538/1024", "0", "769/1024", "510/1024", "0", "510/1024", "1538/1024", "255/1024"],
+        "scores": ["1538/1024", "1279/1024", "510/1024", "1793/1024"],
+        "means": ["2817/2048", "2303/2048"],
+        "ranks": [1, -1, 1],
+        "passes": [1, 0, 0, 1, 1, 0],
+        "weightGradient": ["2", "-1", "-2", "1", "1/2", "-1/2"],
+        "annotatorAgreementCategory": 1
+      }
+    },
+    "minus": {
+      "w": "767/1024",
+      "expected": {
+        "complement": "257/1024",
+        "products": ["1534/1024", "0", "767/1024", "514/1024", "0", "514/1024", "1534/1024", "257/1024"],
+        "scores": ["1534/1024", "1281/1024", "514/1024", "1791/1024"],
+        "means": ["2815/2048", "2305/2048"],
+        "ranks": [1, -1, 1],
+        "passes": [1, 1, 0, 1, 1, 0],
+        "weightGradient": ["2", "-1", "-2", "1", "1/2", "-1/2"],
+        "annotatorAgreementCategory": 1
+      }
+    },
+    "difference": ["4/1024", "-2/1024", "-4/1024", "2/1024", "1/1024", "-1/1024"],
+    "denominator": "1/512",
+    "central": ["2", "-1", "-2", "1", "1/2", "-1/2"],
+    "gradient": ["2", "-1", "-2", "1", "1/2", "-1/2"],
+    "a1PassPlusMinusCenter": [0, 1, 1]
+  }
+}

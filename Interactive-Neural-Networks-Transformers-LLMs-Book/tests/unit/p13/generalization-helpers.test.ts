@@ -45,3 +45,25 @@ describe('IV54 actual data/evaluation/SGD helper contract — SOURCE ONLY, UNRUN
     const trace=generalizationTrace();generalizationData(0,trace,'same');fault(()=>generalizationData(0,trace,'same'),'INVALID_INPUT');expect(Object.isFrozen(trace)).toBe(true);
   });
 });
+
+it('captures the validated operand once on each side of the existing trace factory — SOURCE ONLY, UNRUN', () => {
+  for (const side of ['inputs', 'outputs']) {
+    let reads = 0; const changing = Object.defineProperty({}, 'value', { enumerable: true, get() { reads++; return reads === 1 ? -0 : NaN; } }) as Record<string, number>;
+    const trace = generalizationTrace();
+    trace.add('once', 'Title', 'x=x', 'Text', side === 'inputs' ? changing : { value: 1 }, side === 'outputs' ? changing : { value: 1 });
+    expect(reads).toBe(1); expect(trace.steps).toHaveLength(1);
+    expect(Object.is((side === 'inputs' ? trace.steps[0].inputs : trace.steps[0].outputs).value, -0)).toBe(true);
+    expect(Object.isFrozen(trace.steps[0].inputs)).toBe(true); expect(Object.isFrozen(trace.steps[0].outputs)).toBe(true);
+  }
+});
+
+it('keeps the existing ASCII prefix guard for all three public helpers — SOURCE ONLY, UNRUN', () => {
+  const rows = data();
+  for (const prefix of ['', '1bad', 'bad-prefix', 'ä', 'pair\n', 'pair\r', 'pair\r\n', 'pair\u2028', 'pair\u2029']) {
+    fault(() => generalizationData(0, generalizationTrace(), prefix), 'INVALID_INPUT');
+    fault(() => evaluateGeneralization([0, 0, 0], rows, 1, generalizationTrace(), prefix), 'INVALID_INPUT');
+    fault(() => generalizationSGD([0, 0, 0], [0, 0, 0], [0, 0, 0], 1, .25, generalizationTrace(), prefix), 'INVALID_INPUT');
+  }
+  fault(() => generalizationData(NaN, generalizationTrace(), ''), 'INVALID_INPUT');
+  const trace = generalizationTrace(); generalizationData(0, trace, 'A_09'); expect(trace.steps.every(s => s.id.startsWith('A_09_'))).toBe(true);
+});

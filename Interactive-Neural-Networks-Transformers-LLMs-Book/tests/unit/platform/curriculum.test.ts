@@ -16,6 +16,7 @@ describe('physical ownership for all fifteen Parts',()=>{
   it('separates own base from absolute external bases and rejects escapes',()=>{
     expect(chapterHref('chain-rule','/neural-networks/')).toBe('/neural-networks/chapters/chain-rule/');
     expect(externalHref('https://interactive-math-foundations.pages.dev/','chain-rule')).toBe('https://interactive-math-foundations.pages.dev/chapters/chain-rule/');
+    expect(externalHref('https://example.test/math/','chain-rule')).toBe('https://example.test/math/chapters/chain-rule/');
     for(const base of ['../','//evil.example/','/a/../b/'])expect(()=>normalizeBase(base)).toThrow();
     expect(()=>chapterHref('../escape')).toThrow();expect(()=>externalHref('javascript:alert(1)','x')).toThrow();
   });

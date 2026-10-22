@@ -76,3 +76,26 @@ describe('IV55 helper boundaries and floating old-word rules — SOURCE ONLY, UN
   fault(()=>memorizeTransfer(data(),Array(16).fill(Number.MAX_VALUE),transferTrace(),'overflow'),'NONFINITE');
  });
 });
+
+it('captures the validated operand once on each side of the existing trace factory — SOURCE ONLY, UNRUN', () => {
+  for (const side of ['inputs', 'outputs']) {
+    let reads = 0; const changing = Object.defineProperty({}, 'value', { enumerable: true, get() { reads++; return reads === 1 ? -0 : NaN; } }) as Record<string, number>;
+    const trace = transferTrace();
+    trace.add('once', 'Title', 'x=x', 'Text', side === 'inputs' ? changing : { value: 1 }, side === 'outputs' ? changing : { value: 1 });
+    expect(reads).toBe(1); expect(trace.steps).toHaveLength(1);
+    expect(Object.is((side === 'inputs' ? trace.steps[0].inputs : trace.steps[0].outputs).value, -0)).toBe(true);
+    expect(Object.isFrozen(trace.steps[0].inputs)).toBe(true); expect(Object.isFrozen(trace.steps[0].outputs)).toBe(true);
+  }
+});
+
+it('keeps the existing ASCII prefix guard for all four public helpers — SOURCE ONLY, UNRUN', () => {
+  const rows = data();
+  for (const prefix of ['', '1bad', 'bad-prefix', 'ä', 'pair\n', 'pair\r', 'pair\r\n', 'pair\u2028', 'pair\u2029']) {
+    fault(() => transferData(transferTrace(), prefix), 'INVALID_INPUT');
+    fault(() => evaluateTransfer([0, 0, 0, 0], rows, 0, all, transferTrace(), prefix), 'INVALID_INPUT');
+    fault(() => transferSGD([0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], all, .5, transferTrace(), prefix), 'INVALID_INPUT');
+    fault(() => memorizeTransfer(rows, Array(16).fill(0), transferTrace(), prefix), 'INVALID_INPUT');
+  }
+  fault(() => evaluateTransfer([NaN, 0, 0, 0], rows, 0, all, transferTrace(), ''), 'INVALID_INPUT');
+  const trace = transferTrace(); transferData(trace, 'A_09'); expect(trace.steps.every(s => s.id.startsWith('A_09_'))).toBe(true);
+});

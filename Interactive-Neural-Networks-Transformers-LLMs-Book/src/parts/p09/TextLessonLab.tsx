@@ -36,10 +36,10 @@ export default function TextLessonLab({ id, title, initial, controls, derive, ex
     const values: TextState = Object.fromEntries(textControls.map(control => [control.key, next[control.key]]));
     for (const control of controls) {
       const numericText = next[control.key]?.trim();
-      const reason = control.choices ? `${control.label}: choose an integer from ${control.min} to ${control.max}.` : `${control.label}: enter a finite number from ${control.min} to ${control.max}.`;
+      const reason = control.choices ? `${control.label}: choose an integer from ${control.min} to ${control.max}.` : control.step === 1 ? `${control.label}: enter a finite integer from ${control.min} to ${control.max}.` : `${control.label}: enter a finite number from ${control.min} to ${control.max}.`;
       if (!numericText || (control.choices && !/^(?:0|[1-9]\d*)$/.test(numericText))) { setInvalid(reason); return; }
       const value = Number(numericText);
-      if (!Number.isFinite(value) || value < control.min || value > control.max || (control.choices && (!Number.isInteger(value) || !control.choices.some(choice => choice.value === value)))) {
+      if (!Number.isFinite(value) || value < control.min || value > control.max || (control.step === 1 && !Number.isInteger(value)) || (control.choices && (!Number.isInteger(value) || !control.choices.some(choice => choice.value === value)))) {
         setInvalid(reason); return;
       }
       values[control.key] = value;

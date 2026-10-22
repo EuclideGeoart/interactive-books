@@ -60,9 +60,10 @@ export function transferTrace(): TransferTrace {
   const steps: StepRecord[] = [], ids = new Set<string>();
   return Object.freeze({ steps, add(id: string, label: string, equation: string, explanation: string, inputs: Record<string, number>, outputs: Record<string, number>) {
     if (typeof id !== 'string' || !id || ids.has(id)) invalid('Trace IDs must be nonempty and unique.');
-    for (const [key, value] of [...Object.entries(inputs), ...Object.entries(outputs)]) finite(value, key);
+    const capturedInputs = Object.fromEntries(Object.entries(inputs)), capturedOutputs = Object.fromEntries(Object.entries(outputs));
+    for (const [key, value] of [...Object.entries(capturedInputs), ...Object.entries(capturedOutputs)]) finite(value, key);
     if (steps.length >= 512) throw new NumericalFault('UNSUPPORTED_SIZE', 'At most 512 operations are supported.');
-    steps.push(snapshot({ id, label, equation, explanation, inputs, outputs })); ids.add(id);
+    steps.push(snapshot({ id, label, equation, explanation, inputs: capturedInputs, outputs: capturedOutputs })); ids.add(id);
   } });
 }
 

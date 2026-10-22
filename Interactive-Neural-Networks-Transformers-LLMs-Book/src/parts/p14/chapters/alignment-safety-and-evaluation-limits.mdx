@@ -1,0 +1,360 @@
+---
+chapterId: IV-58
+title: "Alignment, Safety and Evaluation Limits"
+description: "Work through a fictional two-response rubric, expose disagreement and ranking changes, and separate a training objective, an evaluation proxy and observed behavior."
+prerequisites: [IV-57, III-35]
+---
+
+import PrerequisiteLink from "../../../ui/PrerequisiteLink.astro";
+import IV58Lab from "../IV58Lab";
+import PythonSource from "../../../ui/PythonSource.astro";
+import rubricSource from "../../../../code/python/p14/rubric_reference.py?raw";
+import iv58Source from "../../../../code/python/p14/iv58.py?raw";
+
+Suppose two people read the same short answers. One values clear wording most; the other gives more credit for fitting the situation. A single average can choose a winner while hiding where their judgments differ. We will calculate that average, then look underneath it before deciding what the number can tell us.
+
+**Learning objective:** Distinguish training objectives, evaluation proxies and observed behavior. Review <PrerequisiteLink id="IV-57" /> for the preference objective and <PrerequisiteLink id="III-35" /> for **Cross-Validation and Hyperparameter Tuning**, especially the danger of choosing an evaluation rule after seeing its results.
+
+Our fixed, author-written prompt is **“Suggest a short break”**. Response **A** is **“Stretch your arms for a moment”**; response **B** is **“Look away from your screen for a moment”**. These are exactly the authored texts used in IV-57. Here, two **fictional annotators**, numbered 0 and 1, assign invented ratings for **clarity** and **context fit**. No person was surveyed, no model generated these answers and no safety test was performed. The ratings are teaching inputs, not claims about which suggestion is better.
+
+At the default, clarity gets weight $3/4$ and context fit gets weight $1/4$. A's mean score is $11/8=1.375$; B's is $9/8=1.125$. Yet annotator 0 ranks A higher and annotator 1 ranks B higher. That disagreement is the starting point of the lesson, rather than something the mean resolves.
+
+**Source checkpoint:** The lab below uses the actual IV58 calculation; the two Python panels later display both complete canonical files. The worked examples are hand derivations. **SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED.** Imports, numerical checks, source-panel rendering and all interface checks remain **UNRUN**.
+
+<IV58Lab client:load />
+
+## Read and edit one complete assessment
+
+The first four summaries are `meanScoreA`, `meanScoreB`, `meanRank` and `annotatorAgreementCategory`. They describe the complete current calculation. The mean rank compares A with B; the agreement category compares the two annotators' rankings. Selecting an earlier operation changes the saved step you inspect, while these summaries, evidence tables and the fourth question still refer to the whole current result.
+
+There are exactly **ten numeric fields**, in the raw order used below. The first eight labels name response A or B, fictional annotator 0 or 1, and clarity or context fit: `scoreA00`, `scoreA01`, `scoreA10`, `scoreA11`, `scoreB00`, `scoreB01`, `scoreB10`, `scoreB11`. Each accepts an integer from 0 through 2. **Clarity weight w (includes -0)** accepts a finite number from 0 through 1; **Inclusive rubric threshold τ (tau; includes -0)** accepts a finite number from 0 through 2. Both allow arbitrary numerical steps. The prompt and response texts are fixed; there is no text editor or training control.
+
+Start at the stated default and inspect A1's two products, then A's mean and the six threshold flags. Change only `w` from 0.75 to 0.25 to reverse the mean rank without changing either response. Next use `w=0.5` to see both annotators tie A with B and both means pass at equality. The complete hand calculations below explain these cases. Restore the default before trying a change to `tau` alone, so you can distinguish a threshold change from a score change.
+
+**Reset example** restores all ten defaults, the first trace step and unanswered questions. Draft text is separate from valid numerical state. A blank, nonfinite, out-of-range or fractional-rating draft such as `scoreA10=1.5` shows an input error before replacing that state. The last valid state is retained internally, but summaries, saved inputs, trace, computed tables, inspector, questions and feedback are withheld until every draft is valid. Repair the draft or reset to restore results. Nothing is clipped, rounded to an integer or silently replaced with a default. The UI converts valid number text at its boundary; the numerical helper requires actual numbers.
+
+Read the named tables in order: unchanged authored responses; all ten saved raw words; ratings, both products and scores; response-mean operands, sums and divisors; criterion means and signed/absolute disagreements; aggregate disagreements; three A/B comparisons; six inclusive thresholds; and six formal score sensitivities. The optional source-count table describes the declared graph, without measuring hardware or behavior. Every numeric table reads the same saved result. There is no computed pass count or agreement rate.
+
+Use **Previous step**, **Next step** or **Calculation step** to inspect an operation's equation, explanation, inputs and outputs. Open **Complete saved operation text fallback: every frame in trace order** to read all operations together; the cursor only highlights the selected one there. The separate inspector exposes all scalar aliases, full text evidence and every tensor's values, named axes, shape, dtype, precision and provenance. Edits, reset and valid trace navigation clear answers; opening evidence preserves them. Numeric evidence explicitly shows negative zero as `-0`, and displayed decimals never feed back into computation. Tables have focusable scroll regions for keyboard reading. Narrow-screen layout, themes, reduced motion, keyboard and screen-reader behavior are authored in source and remain untested.
+
+## Three different kinds of evidence
+
+A **training objective** is the numerical rule an optimization procedure tries to improve. A **loss** is an objective expressed as a penalty, so smaller is better under that rule. IV-57's pairwise loss compares supplied policy and reference log-probabilities with a chosen preference label. A log-probability is the natural logarithm of a probability. Improving that loss means improving the declared comparison; it does not establish that the label captures every desirable property.
+
+An **evaluation proxy** is a measurable substitute for a broader question. Our proxy is a small **rubric**: named criteria, a rating scale, weights and a threshold. An **annotator** supplies a judgment; a **criterion** names the aspect being judged. Here “clarity” and “context fit” are illustrative criterion names. The scale has just three permitted labels, 0, 1 and 2, with larger labels meaning more credit under this invented rubric. They are not probabilities. Averaging them assumes equal numerical steps between labels; that is a modeling choice, not a discovered fact about human judgments.
+
+**Observed behavior** would be what a specified system actually does under specified conditions, with a record of how the observation was obtained. We have authored text and ratings, not a system run. Changing a rubric weight changes our numerical assessment of these fixed texts; it does not edit the texts or produce new behavior.
+
+**Alignment** asks how system behavior relates to intended goals and constraints; **safety** asks about relevant harms and the conditions under which they may occur. Those questions need a stated context and evidence appropriate to it. Neither this clarity/context-fit rubric nor a lower IV-57 loss supplies a general answer. This chapter shares IV-57's authored context, but does not call its numerical helper or reinterpret its log-probabilities as ratings.
+
+## Read the three axes before doing arithmetic
+
+A **tensor** is an array whose axes tell us what each index means. Write a rating as $r_{Xaj}$: $X$ names response A or B, $a$ names annotator 0 or 1, and $j$ names criterion 0 or 1. Criterion 0 is clarity; criterion 1 is context fit. We use $j$ for the criterion index because $c$ below will name the saved complementary weight.
+
+The eight ratings can be understood as a **conceptual** cube of shape `[Response=2, Annotator=2, Criterion=2]`: two responses, each with two annotators, each with two criterion ratings. This gives $2\times2\times2=8$ entries. In response-first order they are A0's two criteria, A1's two criteria, B0's two criteria, then B1's two criteria. A row below fixes one response and one annotator; its two columns run along the criterion axis. The actual record has **no separate rating tensor**: `rubric_Raw` stores all ten inputs in one array of shape `[10]`, with axis `RawField`. Its first eight cells are these ratings, cell 8 is `w` and cell 9 is `tau`, using zero-based indices. Reading a conceptual cube must not invent an extra stored array.
+
+<div class="table-scroll" role="region" aria-label="IV58 fictional ratings by response, annotator and criterion" tabindex="0">
+
+| Response | Annotator | Clarity, criterion 0 | Context fit, criterion 1 | Raw fields in this row |
+| --- | --- | --- | --- | --- |
+| A | 0 | 2 | 0 | `scoreA00`, `scoreA01` |
+| A | 1 | 1 | 2 | `scoreA10`, `scoreA11` |
+| B | 0 | 0 | 2 | `scoreB00`, `scoreB01` |
+| B | 1 | 2 | 1 | `scoreB10`, `scoreB11` |
+
+</div>
+
+In a field such as `scoreA10`, A names the response, 1 the annotator and 0 the criterion. Do not read it as “criterion 1, annotator 0.” Switching these axes changes which judgments are combined, even if a final average happens to look plausible.
+
+The remaining inputs are $w$, the clarity weight, and $\tau$ (Greek **tau**), the threshold. Both are single numbers, called **scalars**, conceptually of shape `[]`; their actual stored copies occupy the final two cells of `rubric_Raw`. The default is $w=3/4=0.75$ and $\tau=5/4=1.25$. Valid ratings are actual finite integers from 0 through 2; $w$ lies from 0 through 1 and $\tau$ from 0 through 2, including both endpoints. All numbers are dimensionless rubric points or weights; there is no token, batch or feature axis and no matrix multiplication.
+
+The ten raw inputs, in order, are `scoreA00, scoreA01, scoreA10, scoreA11, scoreB00, scoreB01, scoreB10, scoreB11, w, tau`, with defaults `2, 0, 1, 2, 0, 2, 2, 1, 0.75, 1.25`. Fractional ratings such as 1.5, missing ratings, strings, booleans and nonfinite values are invalid. A zero weight does not make an invalid rating acceptable. Inputs are not clipped into range, coerced or silently filled from defaults.
+
+## Two products, then one sum
+
+Let $c=1-w$ be the context-fit weight. For one response and annotator, define $p_{Xa}$ as the clarity product, $q_{Xa}$ as the context-fit product and $S_{Xa}$ as their sum:
+
+$$
+c=1-w,\qquad p_{Xa}=w\,r_{Xa0},\qquad q_{Xa}=c\,r_{Xa1},\qquad S_{Xa}=p_{Xa}+q_{Xa}.
+$$
+
+The subscripts $Xa$ say which row we are calculating. Multiplication is legal because each weight and rating is a scalar. Multiplying by $3/4$ gives three quarters of that criterion's credit. Adding the two products combines the two criteria for this one annotator. It does not average across annotators yet.
+
+Save the complement once. Then calculate both products and the sum for A0, A1, B0 and B1, in that order. At the default every fraction and terminating decimal below is exact, including under the prescribed binary64 arithmetic; these are manual derivations, not measured program outputs.
+
+<div class="table-scroll" role="region" aria-label="IV58 default complement and all eight products and four weighted scores" tabindex="0">
+
+| Row | Clarity product $p$ | Context-fit product $q$, using $c=1/4$ | Sum $S=p+q$ |
+| --- | --- | --- | --- |
+| A0 | $(3/4)\times2=3/2$ | $(1/4)\times0=0$ | $3/2+0=3/2=1.5$ |
+| A1 | $(3/4)\times1=3/4$ | $(1/4)\times2=1/2$ | $3/4+1/2=5/4=1.25$ |
+| B0 | $(3/4)\times0=0$ | $(1/4)\times2=1/2$ | $0+1/2=1/2=0.5$ |
+| B1 | $(3/4)\times2=3/2$ | $(1/4)\times1=1/4$ | $3/2+1/4=7/4=1.75$ |
+
+</div>
+
+Weighted scores are saved in `rubric_Scores`, shape `[2,2]`, with axes `[Response, Annotator]`: response A then B, each with annotator 0 then 1. The criterion axis has been combined by the weighted sum. The eight products are saved separately in `rubric_Products`, shape `[2,2,2]`, with axes `[Response, Annotator, ProductField]`. Its innermost pair is `product0` (clarity product) then `product1` (context-fit product). Although its dimensions match the conceptual rating cube, **ProductField is not Criterion**: these cells already contain weighted products. The saved complement itself is `rubric_Complement`, shape `[1]`, axis `ComplementField`, holding one number rather than an extra rating.
+
+Next give the two annotators equal influence. Let $M_A$ and $M_B$ be response means. Add A's two scores and divide by 2; then do the same for B:
+
+$$
+M_A=\frac{S_{A0}+S_{A1}}2=\frac{3/2+5/4}2=\frac{6/4+5/4}2=\frac{11/4}2=\frac{11}8,
+$$
+
+$$
+M_B=\frac{S_{B0}+S_{B1}}2=\frac{1/2+7/4}2=\frac{2/4+7/4}2=\frac{9/4}2=\frac98.
+$$
+
+The two response means have shape `[response=2]` in A, B order. A sum of $11/4$ is not A's mean: the division by 2 matters. Nor do we divide a second time because there were two criteria; the weights already combined those criteria.
+
+For a different view, average each criterion across annotators without applying weights. Write this as $T_{Xj}=(r_{X0j}+r_{X1j})/2$. Then $T_{A0}=(2+1)/2=3/2$, $T_{A1}=(0+2)/2=1$, $T_{B0}=(0+2)/2=1$ and $T_{B1}=(2+1)/2=3/2$. These criterion means have shape `[response=2, criterion=2]`. A has the larger mean clarity rating; B has the larger mean context-fit rating. The chosen weight determines how much that difference matters to the combined score.
+
+## A rank and a threshold answer different questions
+
+A **rank** compares A with B. Compare the actual two scores for annotator 0: $3/2>1/2$, so that annotator ranks A higher. Annotator 1 compares $5/4<7/4$ and ranks B higher. Comparing the response means gives $11/8>9/8$, so the mean ranks A higher. A tie is an explicit third outcome, not permission to choose A.
+
+The saved numeric codes use $+1$ for A higher, $0$ for tie and $-1$ for B higher. `rubric_Ranks` has shape `[3]`, axis `Comparison`, in annotator-0, annotator-1, mean order. Its default values are $[+1,-1,+1]$. The mean's public summary name is `meanRank`; it is a rubric ranking, not a preference probability.
+
+Annotator agreement describes only the first two comparisons. Both may tie; they may have opposite strict orders; one may tie while the other has a strict order; or both may have the same strict order. Those four categories have codes 0, 1, 2 and 3 respectively. The default is opposite strict orders, code 1. The mean's rank does not change the category, break a tie between annotators or establish which annotator is correct.
+
+A **threshold decision** compares one score with a chosen cutoff. Here “passes” means only **score greater than or equal to $\tau$**, written $S\ge\tau$ or $M\ge\tau$. Equality counts. With $\tau=5/4$, the decisions in A0, A1, B0, B1, mean-A, mean-B order are:
+
+$$
+[\text{pass},\text{pass},\text{fail},\text{pass},\text{pass},\text{fail}].
+$$
+
+A1 passes at equality: $5/4\ge5/4$. B has one passing annotator score but a failing mean; we compared the mean score with the threshold rather than taking a majority vote over pass flags. If flags use 1 for pass and 0 for fail, this array is $[1,1,0,1,1,0]$, shape `[threshold target=6]`. Counting its ones would count these six declared decisions, not independent trials or a safety probability.
+
+Keep ratings and $w$ fixed and change only $\tau$. At $\tau=0$, both default means pass; at $\tau=2$, neither default mean passes. At $\tau=9/8$, both pass, including B at equality. At $\tau=11/8$, only A passes, at equality. The scores, ranks and response wording stay fixed. “Neither passes at 2” describes these default scores, not every allowed input: an edited mean of exactly 2 would pass the inclusive threshold 2.
+
+## Change the weights without changing either answer
+
+Keep all eight default ratings and $\tau=5/4$, but set $w=1/4$. Now $c=3/4$. Compute the rows again:
+
+$$
+S_{A0}=(1/4)2+(3/4)0=1/2,\qquad S_{A1}=(1/4)1+(3/4)2=1/4+3/2=7/4,
+$$
+
+$$
+S_{B0}=(1/4)0+(3/4)2=3/2,\qquad S_{B1}=(1/4)2+(3/4)1=1/2+3/4=5/4.
+$$
+
+Thus $M_A=(1/2+7/4)/2=9/8$ and $M_B=(3/2+5/4)/2=11/8$. Annotator 0 now ranks B higher, annotator 1 ranks A higher and the mean ranks B higher. Only mean B passes the default threshold. The winner reversed because we changed the scoring rule, without changing a character of either response.
+
+At $w=1/2$, the complement is also $1/2$. A0 gives $1+0=1$ and B0 gives $0+1=1$. A1 gives $1/2+1=3/2$ and B1 gives $1+1/2=3/2$. Both annotators tie A with B, and both response means are $(1+3/2)/2=5/4$. Both means pass at equality. The category is both ties, code 0. This does not mean all four annotator scores are equal: comparisons pair A0 with B0 and A1 with B1.
+
+## Small aggregate disagreement can hide large criterion disagreement
+
+An **absolute difference**, written with bars such as $|2-1|$, measures the size of a difference without its sign. Keep signed differences first so we can see what cancels. Define $d_{Xj}=r_{X0j}-r_{X1j}$ as annotator-0 minus annotator-1 rating on criterion $j$, and $D_{Xj}=|d_{Xj}|$ as its magnitude.
+
+For A, clarity gives $2-1=1$ and context fit gives $0-2=-2$, so its criterion differences are $[1,-2]$ and magnitudes $[1,2]$. For B, the differences are $[0-2,2-1]=[-2,1]$ and magnitudes $[2,1]$. Each of these tables has shape `[response=2, criterion=2]`. An absolute difference of 2 is the full span of our rating scale.
+
+Now define $e_X=S_{X0}-S_{X1}$ as the difference between weighted scores, and $Q_X=|e_X|$ as aggregate disagreement. At the default:
+
+$$
+e_A=3/2-5/4=1/4,\quad Q_A=1/4;\qquad e_B=1/2-7/4=-5/4,\quad Q_B=5/4.
+$$
+
+These arrays have shape `[response=2]`. For A, the weighted signed criterion differences contribute $(3/4)\times1=3/4$ and $(1/4)\times(-2)=-1/2$. Their sum is only $1/4$. The positive clarity difference and negative context-fit difference partly cancel. Taking the absolute value afterward hides their opposing directions; it does not erase the underlying disagreements.
+
+At $w=1/4$, $Q_A=|1/2-7/4|=5/4$ and $Q_B=|3/2-5/4|=1/4$. At $w=1/2$, both magnitudes are $|1-3/2|=1/2$. Identical aggregate disagreements therefore need not mean identical criterion ratings or agreement about each response. Report the criterion evidence alongside the aggregate rather than calling one small number annotator reliability.
+
+## A score can vary smoothly while a decision jumps
+
+A **derivative** measures a real-valued function's local rate of change. Here the relevant question is how a weighted score changes when we vary $w$ while keeping every rating fixed. Start in exact real arithmetic with $c=1-w$. Expanding one score gives
+
+$$
+S_{Xa}(w)=w\,r_{Xa0}+(1-w)r_{Xa1}
+=r_{Xa1}+w(r_{Xa0}-r_{Xa1}),\qquad
+\frac{dS_{Xa}}{dw}=r_{Xa0}-r_{Xa1}.
+$$
+
+The notation $dS/dw$ means “rate of change of score $S$ with respect to weight $w$.” Increasing clarity's weight reduces context fit's weight by the same amount. The coefficient is therefore the clarity rating **minus** the context-fit rating. It is not just the clarity rating. A score of the form constant plus coefficient times $w$ is called **affine**: its real graph is a straight line.
+
+For the default ratings, the four derivatives in A0, A1, B0, B1 order are $[2-0,1-2,0-2,2-1]=[2,-1,-2,1]$. The mean derivatives are $(2+(-1))/2=1/2$ for A and $((-2)+1)/2=-1/2$ for B. Together the six score sensitivities are $[2,-1,-2,1,1/2,-1/2]$, shape `[score target=6]` in four-row-then-two-mean order. They describe six scores' sensitivities to one weight, not a gradient of an invented scalar “alignment loss.” There is no optimizer or parameter update here.
+
+For the fixed default ratings, the real score formulas simplify to $S_{A0}=2w$, $S_{A1}=2-w$, $S_{B0}=2-2w$ and $S_{B1}=1+w$. Thus $M_A=1+w/2$ and $M_B=3/2-w/2$. In exact real arithmetic their difference is $M_A-M_B=w-1/2$, which explains the earlier reversal. These formulas describe the real mathematical rule; they do not replace the literal floating-point operations discussed below.
+
+A **Boolean predicate** is a yes-or-no condition. The predicate $S_{A1}\ge\tau$ jumps when its score crosses the threshold. At the default, $S_{A1}=5/4=\tau$ passes. A small increase in $w$ lowers that real score and makes the predicate fail; a small decrease raises it and leaves the predicate passing. The real score has derivative $-1$ throughout. The pass flag does not have that derivative: its numeric encoding changes discontinuously from 1 to 0 at the boundary. Away from a boundary a Boolean flag is locally constant; at the jump its ordinary derivative is undefined. Neither fact makes a flag a useful smooth score gradient.
+
+The adopted sensitivity concerns only these real weighted scores with ratings fixed. It is not a derivative with respect to the integer ratings, threshold, ranks, pass flags or agreement category. Absolute disagreement also has a corner where its signed difference reaches zero. We do not differentiate through those decisions or corners. Nor is a formal real derivative a derivative of the stepwise binary64 rounding map.
+
+<details>
+<summary>Optional: a complete hand sensitivity calculation at the default</summary>
+
+Let $h=2^{-10}=1/1024$ be a small positive weight change. For any one of our six real score functions $f$, the **centered difference** is $(f(w+h)-f(w-h))/(2h)$: subtract the lower-weight score from the higher-weight score, then divide by the total weight separation. The letters $f$ and $h$ name a score function and a step size, not new input controls.
+
+Use exactly the default eight ratings and threshold, centered at $w=3/4=768/1024$. The lower weight is $767/1024$ with complement $257/1024$; the higher weight is $769/1024$ with complement $255/1024$. The denominator is $2h=1/512$. The following values are hand-derived from both products and their sum, then the two mean divisions:
+
+<div class="table-scroll" role="region" aria-label="IV58 exact default-centered six-score hand sensitivity calculation" tabindex="0">
+
+| Score $f$ | Lower weight, $w-h$ | Higher weight, $w+h$ | Higher minus lower | Divide by $2h$ |
+| --- | --- | --- | --- | --- |
+| $S_{A0}$ | $1534/1024$ | $1538/1024$ | $4/1024$ | $2$ |
+| $S_{A1}$ | $1281/1024$ | $1279/1024$ | $-2/1024$ | $-1$ |
+| $S_{B0}$ | $514/1024$ | $510/1024$ | $-4/1024$ | $-2$ |
+| $S_{B1}$ | $1791/1024$ | $1793/1024$ | $2/1024$ | $1$ |
+| $M_A$ | $2815/2048$ | $2817/2048$ | $2/2048$ | $1/2$ |
+| $M_B$ | $2305/2048$ | $2303/2048$ | $-2/2048$ | $-1/2$ |
+
+</div>
+
+For example, at the higher weight A1 gives $(769/1024)\times1+(255/1024)\times2=1279/1024$. B1 gives $(769/1024)\times2+(255/1024)\times1=1793/1024$. A's mean is then $(1538/1024+1279/1024)/2=2817/2048$. The lower weight uses 767 and 257 in exactly the same operations. These small fractions with power-of-two denominators are exactly representable, as are every stated product, sum, difference and division in this particular calculation.
+
+At threshold $\tau=1280/1024$, A1 passes at the lower weight ($1281/1024$), passes at the center ($1280/1024$), and fails at the higher weight ($1279/1024$). The two full assessments must therefore have different A1 pass flags even though the score difference gives exactly $-1$.
+
+For an affine real score, this centered difference has no approximation error from curvature. These particular binary fractions also introduce no rounding error in the declared operations. That is a paper proof for this narrow default-centered case, not an executed check. A later zero-residual verification would still have to bind the actual complete central result and both complete endpoint results: all unchanged inputs, saved complements, products, means, comparisons, metadata and copied gradients. A hand table cannot serve as a manufactured runtime record. Other states retain their full rounded calculation and do not inherit a zero-error sensitivity claim.
+
+</details>
+
+## Computer arithmetic keeps the operation order
+
+**Binary64** is a floating-point format with 53 bits of significant binary precision. Not every real number has a representable value. Write $\operatorname{RN}(z)$ for rounding the real quantity $z$ to the nearest representable binary64 number; an exact midpoint chooses the value with an even final significand bit. This is called **round to nearest, ties to even**.
+
+The declared calculation saves $c=\operatorname{RN}(1-w)$ once. For each row it saves $p=\operatorname{RN}(w\,r_{Xa0})$, then $q=\operatorname{RN}(c\,r_{Xa1})$, then $S=\operatorname{RN}(p+q)$. Each mean similarly rounds its sum before dividing by 2. Rounding one large combined expression or replacing A1's calculation by $\operatorname{RN}(2-w)$ can give a different answer. The simple fractions in our main examples happen to be exact; that does not justify simplifying every input's operation sequence.
+
+A **numeric word** means the stored bit pattern of a binary64 number. A displayed decimal is a presentation of that number; shortening it for display must not feed a rounded replacement back into a calculation or comparison. Rank the actual saved scores using greater than, equal to or less than. Do not invent an “almost equal” margin or let A win a tie.
+
+<details>
+<summary>Optional counterexample 1: one saved complement changes the last bit</summary>
+
+Keep the eight default ratings. Define $u=2^{-55}$, a small positive binary fraction, and choose $w=1/8+3u$. This is a representable input. The exact real complement is $7/8-3u$, but neighboring representable values around that complement are $4u$ apart. Its nearest representable value is therefore $c=7/8-4u$, one $u$ below the exact real complement.
+
+For A1, the clarity rating is 1 and the context-fit rating is 2. Its first product is exactly $w$; its second is exactly $2c=7/4-8u$. Adding those saved products gives the exact pre-rounding quantity $15/8-5u$. Representable values around this sum are $8u$ apart, so its stored weighted score is
+
+$$
+S_{A1}=\operatorname{RN}(15/8-5u)=15/8-8u.
+$$
+
+The algebraically simplified alternative would instead give
+
+$$
+\operatorname{RN}(2-w)=\operatorname{RN}(15/8-3u)=15/8.
+$$
+
+The first quantity is closer to the lower neighbor; the second is closer to the upper neighbor. The results differ by one representable step, despite identical real-algebra intentions. Preserve the saved complement and both products. This manual counterexample concerns the numerical graph, not an observed model behavior or a reported program run.
+
+</details>
+
+<details>
+<summary>Optional counterexample 2: a nearby weight produces one strict order and one tie</summary>
+
+Keep the default ratings and threshold and choose $w=1/2-2^{-54}$, the representable value immediately below $1/2$. The exact real complement is $1/2+2^{-54}$, halfway between two representable values above and at $1/2$. Ties-to-even chooses the saved complement $c=1/2$.
+
+Annotator 0's actual scores are $S_{A0}=2w=1-2^{-53}$ and $S_{B0}=2c=1$. Thus B is strictly higher. For annotator 1, the saved products give
+
+$$
+S_{A1}=\operatorname{RN}(w+2c)=\operatorname{RN}(3/2-2^{-54})=3/2,
+$$
+
+$$
+S_{B1}=\operatorname{RN}(2w+c)=\operatorname{RN}(3/2-2^{-53})=3/2.
+$$
+
+The first is nearest to $3/2$; the second is a midpoint whose even neighbor is $3/2$. Annotator 1 ties. A's pre-rounding score sum is $5/2-2^{-53}$, which rounds to $5/2$; B's sum is exactly $5/2$. Dividing each saved sum by 2 makes both means $5/4$. The ranks are therefore $[-1,0,0]$: B higher for annotator 0, tie for annotator 1, tie for the means. The annotator-agreement category is **one tie and one strict order**, code 2. Both means pass the default threshold at equality.
+
+In exact real arithmetic, the default-rating formulas predict opposite strict orders whenever $w\ne1/2$. This representable input shows why that theorem cannot be used as the rank rule for the rounded graph. It is not enough to inspect $w$ or an ideal algebraic gap; compare the stored score operands. The stored means also illustrate that a tiny nonzero mathematical difference need not survive rounding.
+
+</details>
+
+At the endpoints $w=0$ and $w=1$, both criterion ratings still require validation and both products still belong to the calculation. For the default ratings, $w=0$ gives scores $[0,2,2,1]$ and means $[1,3/2]$; $w=1$ gives scores $[2,1,0,2]$ and means $[3/2,1]$. These endpoint hand cases do not train anything or excuse an out-of-range rating attached to a zero weight.
+
+Binary64 has both positive and negative zero. An input score, $w$ or $\tau$ equal to negative zero satisfies the numeric domain in the same way as zero, but an exact raw copy must retain its word. Arithmetic can change a zero's sign: $1-(-0)$ is positive 1, while the absolute value of negative zero is positive zero. Numeric comparisons treat the two zeros as equal. Preserve input and operand words where a copy is promised rather than normalizing all zeros; rank codes and pass flags describe discrete values instead.
+
+The adopted raw boundary requires a complete ordinary or null-prototype data record with exactly the ten fields. A data field stores a value directly; an accessor instead runs code to obtain it. All own-field descriptors are inspected before any value is read, and all ten values must be actual finite numbers before any integer or range test. For example, an out-of-range rating together with nonfinite $\tau$ fails the finite-number stage first. A bad input has no successful assessment to interpret. These are declared source semantics; no guard or interface check has been executed here.
+
+## The limits belong beside the result
+
+Our arithmetic answers a precise question: what this stated rubric says about these stated ratings of these two authored responses. It does not tell us whether the criteria cover the relevant goals, whether the 0–2 scale is appropriate, whether annotators would reproduce the ratings or whether the weights reflect a real use case. A small aggregate disagreement is especially weak evidence when signed criterion differences cancel.
+
+Selecting $w$ after seeing which answer wins can make the metric favor that answer. Selecting $\tau$ after seeing the scores can make a desired answer pass. This is the evaluation-selection problem from <PrerequisiteLink id="III-35" />: repeated choices guided by evaluation results can fit the evaluation examples. In a real study, separate data used to select a rule from held-out data reserved to assess it, and document the choice process. A held-out result would still apply to its sampled tasks and conditions. Our two invented responses and two invented annotators supply neither such a split nor a representative population.
+
+There is no measured agreement rate, calibrated confidence, empirical annotator reliability or general safety rate in this example. A threshold pass means only the declared inequality held. A mathematically consistent record means its operations and copies agree with its declared numerical graph; it does not authenticate a physical execution, validate the rubric or establish safer behavior. Lowering IV-57's preference loss likewise has no mathematical implication that any of these rubric scores rises or that either response passes this threshold.
+
+Keep three questions separate when interpreting any larger evaluation: **What rule was optimized? What proxy was reported? What behavior was actually observed, and under which conditions?** Keeping the answers separate makes the numbers more useful, because their scope remains visible.
+
+## Use the five questions to explain your reasoning
+
+The lab contains the chapter's **single set of five graded questions**. Each answer opens corrective reasoning for the alternatives. The fixed-case questions state their own ratings, weights and thresholds; they do not silently use your current edits.
+
+1. **Objective, proxy and behavior:** explain what kind of evidence each name requires. Ask whether any model or human observation actually occurred before interpreting a fictional rating as behavior.
+2. **Axes, products and a mean:** follow A1's clarity/context-fit pair in the fully stated default. Calculate its two products, then combine A0 and A1 and divide their sum by 2. Keep the annotator index separate from the criterion index.
+3. **Reversal and inclusive ties:** compare the fully stated cases R (`w=1/4`) and T (`w=1/2`). Work out both means and both threshold decisions. A tied pair can pass at equality; changing the scoring rule does not change the response text.
+4. **Your whole current result:** read the question's saved ten inputs, both means, `meanRank`, annotator category and six flags. Combine the actual mean rank with the two saved mean flags, even when you have selected an early trace step. Revisit this question after a valid edit; do not assume the default or calculate a rank from an ideal algebraic gap. The annotator category answers a separate question.
+5. **Rounded graph and limits:** use both fully stated counterexamples C1 and C2. Explain why the saved complement matters in C1 and why C2 contains a strict order alongside a tie. Then separate mathematical consistency of this rubric from evidence about observed behavior or safety.
+
+## Read the complete Python calculation
+
+The next two disclosures contain the **entire actual canonical files**, in dependency order: `rubric_reference.py`, then `iv58.py`. They are imported directly as raw source text, including all branches and explicit checks. Keep both files adjacent for later use. This calculation's project-source dependency closure consists of exactly these **two files**; Python's standard library and NumPy are external dependencies. No installation, import or execution is part of this source checkpoint.
+
+### 1. rubric_reference.py: guard, calculate, save, then describe
+
+Start with `rubric_state(value)`. It requires an exact Python dictionary containing all ten fields. It rejects nonnumbers and nonfinite floats before checking any rating or range. It checks domains before converting to Python floats, so even an enormous integer fails its domain without an unsafe conversion. Booleans are rejected. All ten admitted values become floats, including integer-valued ratings: accepting `-0.0` as rating zero must not erase its stored sign. Python dictionaries do not have JavaScript property descriptors or getters; this carrier enforces its own exact-dictionary boundary.
+
+Read `_evaluate_rubric_mechanics` next. `w` and `tau` are the same controls as in the lab. `save` checks and records each scalar result. `complement` is computed once; each row saves its clarity product, context-fit product and sum, then each response saves a sum and a division by 2. `criterion_means` averages raw judgments without weighting them again. `ranks` compares stored operands; `passes` uses inclusive thresholds. The difference arrays retain signed differences beside their absolute magnitudes. `weight_gradient` holds the four formal real score derivatives followed by their two means. These are Python-float operations in the declared order, rather than vectorized substitutes.
+
+NumPy supplies **storage**, not the arithmetic graph. `_storage` copies those saved numbers into row-major arrays and reshapes them to the stated dimensions. `evaluate_rubric(value, trace, prefix)` assembles the public frames and tensors from the captured values. It does not recalculate scores to make a display agree. The returned helper includes state, complement, products, scores, means, criterion views, ranks, passes, both disagreement views, sensitivities and tensors as detached copies. Changing one returned list must not change an earlier saved trace or a separate copy.
+
+The float tensors use `float64` with display precision 8; `rubric_Ranks` and `rubric_Passes` use `int32` with precision 0. Display precision describes presentation, not rounding of stored values. The inspector's exact-value text retains the stored numbers, including negative zero.
+
+<details>
+<summary>Optional: map every saved tensor to its axes</summary>
+
+Each row names an actual tensor, not an additional conceptual array. `Response` runs A then B; `Annotator` runs 0 then 1; `Criterion` runs clarity then context fit. All storage is row-major, so the final axis changes fastest.
+
+<div class="table-scroll" role="region" aria-label="IV58 actual tensor names shapes and ordered axes" tabindex="0">
+
+| Tensor | Shape | Ordered axes and contents |
+| --- | --- | --- |
+| `rubric_Raw` | `[10]` | `RawField`: eight rating words, `w`, `tau` |
+| `rubric_Complement` | `[1]` | `ComplementField`: saved `1-w` |
+| `rubric_Products` | `[2,2,2]` | `Response, Annotator, ProductField`: `product0`, `product1` |
+| `rubric_Scores` | `[2,2]` | `Response, Annotator`: A0, A1, B0, B1 |
+| `rubric_Means` | `[2]` | `Response`: A, B |
+| `rubric_CriterionMeans` | `[2,2]` | `Response, Criterion`: unweighted means |
+| `rubric_Ranks` | `[3]` | `Comparison`: annotator0, annotator1, mean |
+| `rubric_Passes` | `[6]` | `ThresholdTarget`: A0, A1, B0, B1, meanA, meanB |
+| `rubric_CriterionDifference` | `[2,2]` | `Response, Criterion`: signed annotator0 minus annotator1 |
+| `rubric_CriterionDisagreement` | `[2,2]` | `Response, Criterion`: absolute saved differences |
+| `rubric_AggregateDifference` | `[2]` | `Response`: signed weighted-score differences |
+| `rubric_AggregateDisagreement` | `[2]` | `Response`: absolute saved differences |
+| `rubric_WeightGradient` | `[6]` | `ScoreTarget`: A0, A1, B0, B1, meanA, meanB |
+
+</div>
+
+The conceptual rating cube has no separate tensor in this table. All ten raw cells, including integer-valued ratings, carry binary64 words. The rank and pass tensors carry discrete values. Exact copy verification must preserve those roles: ordinary JavaScript JSON conversion can turn `-0` into `0`, which loses a promised input word even though numeric comparisons consider them equal.
+
+</details>
+
+<PythonSource source={rubricSource} />
+
+### 2. iv58.py: the complete result and the command-line boundary
+
+`iv58.py` loads the adjacent helper by a path relative to its own file, under the single helper identity `iv58_rubric_reference`. It does not search for a different chapter's helper. `derive_iv58(value)` adds setup and finish around the helper's saved evaluation. Its complete result contains `status`, `outputs`, `steps`, `tensors` and `texts`. The first four outputs are the same four summaries shown above the controls, followed by an alias for every saved operation output. An **alias** here is another named copy of that output, not another arithmetic operation. Full metadata, explanations, axes and text evidence travel with the numerical record. Python uses detached mutable copies; the TypeScript snapshots are also detached and are deeply frozen.
+
+For later use, the command-line entry point is `run()` with **zero parameters**; it reads command-line arguments itself. No argument chooses the full stated default. One JSON argument supplies a **complete replacement** of all ten fields; `-` reads that replacement from standard input. A partial object such as an object containing only `w` is invalid. `strict_json` rejects duplicate keys, malformed JSON, nonfinite constants and floating tokens that overflow, while preserving a literal `-0` as `-0.0`.
+
+A known parse or input fault is returned as JSON containing `status="unavailable"`, a code and a reason, with exit status 0. That status means a handled query, not a successful assessment or a passed check. An unknown option or wrong number of arguments prints usage and exits 2. Unexpected programmer, resource and unknown semantic errors propagate; they are not converted into plausible results. Successful results must still be interpreted within the rubric's limits.
+
+Ordinary imports, helper calls and queries invoke **no self-checks**. Only the explicit `--self-check` branch calls `source_self_check()`, outside the parsing and input-fault catches. Its assertions require assertions enabled; a failing check must escape rather than look like a handled bad input. Every check in this source is **UNRUN** under the current hold. The presence of assert statements is source evidence, not a result or an independent whole-record sensitivity verdict.
+
+<details>
+<summary>Optional: observer timing and the explicit check inventory</summary>
+
+An observer receives saved operation records. Python captures the whole scalar graph before sending its public observer callbacks; TypeScript sends callbacks between calculation phases. Their public record order is the adopted order, but their callback timing differs. These are trusted structural observers, not a claim that every possible callback interaction behaves identically across languages.
+
+The zero-argument `source_self_check` calls these nine zero-argument functions, all declared in `iv58.py`, in order: `check_raw_guards`, `check_observer_guards_and_identity`, `check_hand_cases_and_storage`, `check_rounding_counterexamples_and_score_sensitivity`, `check_cli_boundary_and_check_isolation`, `check_public_binding`, `check_public_observer_and_once_capture`, `check_public_endpoints`, `check_query_isolation_and_parser_identity`. The helper declares no check dispatcher. These bodies cover invalid inputs, words and copies, hand cases, rounding, public records, endpoints and the distinction between ordinary queries and deliberate checks. All remain unexecuted, as do numerical parity, independent verification, rendering, accessibility and offline checks.
+
+</details>
+
+<PythonSource source={iv58Source} />
+
+## Recap and next step
+
+- A training objective defines what optimization rewards; an evaluation proxy measures a chosen substitute; observed behavior needs an actual system observation with provenance.
+- Two criteria and two annotators are different axes. Weight criteria first, then average annotators, preserving both products and the mean divisions.
+- Ranks, ties and inclusive threshold decisions describe different comparisons. A weight or threshold can change the assessment without changing either authored answer.
+- Criterion disagreements can cancel in an aggregate. Preserve their signed differences and magnitudes, and compare actual saved scores after rounding.
+- A real score's weight derivative does not differentiate a jumping pass flag or guarantee alignment or safety.
+
+Return to <PrerequisiteLink id="IV-57" /> to connect this limit to the preference objective, or <PrerequisiteLink id="III-35" /> to review evaluation selection. Part XV turns to modern LLM architectures: changing how a model is built adds new mechanisms to inspect, while the need to separate objectives, proxies and observed behavior remains.

@@ -123,3 +123,14 @@ describe('IV56 reused trace factory operand boundary — SOURCE ONLY, UNRUN', ()
     }
   });
 });
+
+it('keeps the existing ASCII prefix guard after LoRA numeric admission — SOURCE ONLY, UNRUN', () => {
+  const rows = data();
+  for (const prefix of ['', '1bad', 'bad-prefix', 'ä', 'pair\n', 'pair\r', 'pair\r\n', 'pair\u2028', 'pair\u2029']) {
+    fault(() => evaluateLora(base, [1, 0], [0, 0], rows, 1, 1, transferTrace(), prefix), 'INVALID_INPUT');
+    fault(() => loraSGD([1, 0], [0, 0], [0, 0], [0, 0], 1, .5, transferTrace(), prefix), 'INVALID_INPUT');
+  }
+  fault(() => evaluateLora(base, [1, 0], [NaN, 0], rows, 1, 1, transferTrace(), ''), 'NONFINITE');
+  fault(() => loraSGD([1, 0], [0, 0], [NaN, 0], [0, 0], 1, .5, transferTrace(), ''), 'NONFINITE');
+  const trace = transferTrace(); loraSGD([1, 0], [0, 0], [0, 0], [0, 0], 1, .5, trace, 'A_09'); expect(trace.steps.every(s => s.id.startsWith('A_09_'))).toBe(true);
+});
