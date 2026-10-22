@@ -1,0 +1,474 @@
+---
+chapterId: IV-53
+title: "Checkpoints and Reproducible Resumption"
+description: "Understand complete training state, lossless binary64 checkpoints and the conditions under which stopping and restoring reproduces a three-update computation."
+prerequisites: [IV-52, III-39]
+---
+
+import PrerequisiteLink from "../../../ui/PrerequisiteLink.astro";
+import IV53Lab from "../IV53Lab";
+import PythonSource from "../../../ui/PythonSource.astro";
+import wrapperSource from "../../../../code/python/p13/iv53.py?raw";
+import checkpointSource from "../../../../code/python/p13/checkpoint_reference.py?raw";
+import trainingSource from "../../../../code/python/p13/training_reference.py?raw";
+import packingSource from "../../../../code/python/p13/packing_reference.py?raw";
+import iv39Source from "../../../../code/python/p09/iv39.py?raw";
+import bpeSource from "../../../../code/python/p09/bpe_reference.py?raw";
+import tokenSource from "../../../../code/python/p09/token_reference.py?raw";
+import tinySource from "../../../../code/python/p10/tiny_reference.py?raw";
+import componentSource from "../../../../code/python/p07/component_reference.py?raw";
+import ffnSource from "../../../../code/python/p07/ffn_reference.py?raw";
+import headSource from "../../../../code/python/p06/head_reference.py?raw";
+import choiceSource from "../../../../code/python/p11/choice_reference.py?raw";
+
+Imagine stopping a calculation halfway through a recipe. Keeping the ingredients is not enough: you also need to know which instruction comes next. Training has a similar problem. Its current weights matter, but so do the optimizer's memory and the position in the data.
+
+**Learning objective:** Explain exact trainable and RNG state needed to resume.
+
+<IV53Lab client:load />
+
+Begin with <PrerequisiteLink id="IV-52" /> for a real gradient and optimizer update, and <PrerequisiteLink id="III-39" /> for reproducibility and numerical reliability. Here we separate three claims: preserving stored numbers exactly, reproducing a computation under a specified backend, and knowing where a checkpoint came from. The first can support the second; neither establishes the third.
+
+## Use the saved-state lab
+
+Begin with the default full restore. The comparison panel separates **Prefix → decoded: all state**, **Baseline → resumed: final full state**, **Every corresponding update**, and **Final weights only**. Equal means flag 1; different means flag 0. Round-trip equality concerns the original checkpoint before any recovery change. The other flags concern what happened after recovery and continuation. The six-row table shows each actual selected sample, its pre-update NLL, and both sides of its iterator transition.
+
+There are exactly five editable experiment controls:
+
+| Label | Meaning |
+| --- | --- |
+| Initial seed (unsigned 32-bit integer) | `IV-53-seed`; integer 0…4294967295, default 0 |
+| Save after this many updates | `IV-53-split`; choose 1 or 2, default 1 |
+| Recovery after decoding the saved checkpoint | `IV-53-mode`; complete restore, reset only m/v, reset only future RNG, or reset only cursor; default mode 0 |
+| Learning rate η (eta) | `IV-53-eta`; finite number in `[0,1]`, default .1 |
+| Optimizer throughout both runs | `IV-53-optimizer`; SGD or Adam with saved moments, default Adam |
+
+An edit creates a fresh complete experiment from initial weights and zero memories. It does not append training to the preceding result. Seed and learning rate are native number inputs; split, mode and optimizer are native selectors. A fractional seed reaches the numerical guard and is invalid even though it lies within the numeric input's endpoints. Invalid drafts retain their visible reason and remove the unavailable result and graded questions. **Reset example** restores the five defaults, trace position and unanswered questions. The fixed documents have no text editor, and the actual checkpoint JSON is read only.
+
+The five additional native selectors inspect saved evidence. **Actual update row (inspection only)** (`IV-53-row`) starts at `baseline_1_select` and chooses one of the six actual rows. **Saved state boundary (inspection only)** (`IV-53-state`) starts at `Prefix` and exposes every saved boundary. **Parameter coordinate (inspection only)** (`IV-53-parameter`) starts at `u00` and chooses all fifteen coordinates. **Encoded float word (inspection only)** (`IV-53-word`) starts at eta and chooses all 49 words. **Model class slot (inspection only)** (`IV-53-class`) starts at EOS slot 2 and includes inactive slots 3 and 4. Those inactive choices show no computed logit, exponential, P or indicator and retain the structural zero derivative.
+
+Inspection changes neither raw controls nor the trace cursor nor graded answers. A mounted selector can retain its selection across an edit/reset; a state name absent from the new result falls back to `Prefix`. **Previous step**, **Next step** and **Calculation step** (`IV-53-trace`) navigate the saved operations independently of inspection. Trace navigation clears answers. A matching operation in an open disclosure is marked current; its equation and operands are saved values, not a new calculation.
+
+For one concrete reading route, keep the initial `baseline_1` row, select parameter `b2`, and retain active class slot 2. The fixed-feature table shows X, LN1, R1, LN2, the three hidden values, F and Y from the selected document's initial forward. The distribution table shows the current z, shifted z, exponential, denominator, logS and P. Follow the target table through gap, NLL, mask multiplication, loss sum and division by N=1. The gradient row gives P−1 for EOS; the `b2` contraction accumulates that one derivative from zero. Open the contraction/optimizer disclosure to follow its actual moments, corrections, root, denominator, delta and new weight. The separate fifteen-coordinate table retains the entire simultaneous update.
+
+Next inspect `Prefix`, `Decoded` and `Recovered` to distinguish lossless decoding from an intervention. **Important actual continuation boundaries** retains every counter, unsigned RNG value, prefetched order, cursor and epoch. Open **Actual saved checkpoint JSON (read only)**, then compare the selected word's genuine encode/decode operands with the complete 49-row signed-half table. Finally read all 45 coordinate flags, seven discrete-field flags and three corresponding-update comparisons. The complete inspector retains every scalar alias, text and tensor, including axes, shape, dtype, precision and provenance. Here **dtype** names storage such as float64, int32 or boolean; **precision** is display metadata; **provenance** describes which actual calculation supplied a value. The word/half evidence distinguishes signed zero even where an ordinary numeric display prints both signs as 0.
+
+### How the existing five questions use this record
+
+The lab above contains the chapter's only five graded questions. This is a reading key for that same set, not another quiz. Every selected answer immediately shows **Correct.** or **Try again.** followed by the same explanatory reasoning; changing an answer permits correction.
+
+| Actual question ID | Correct choice in the lab and its reasoning |
+| --- | --- |
+| `iv53-continuation-state` | Third option: Adam needs moments and its counter, and continuation needs current order/cursor plus future RNG under the same fixed context. A past loss or equal displayed weights cannot replace those dependencies, authenticate origin or certify a different backend. |
+| `iv53-word-inventory` | Second option: `3×15+4=49` float words, two signed halves each, stored as `[49,2]` with 98 cells. The integer optimizer/counters/iterator occupy their separate numeric slots. Neither dropping config words nor inventing float words for integer fields describes this format. |
+| `iv53-current-prefix-cursor` | Second option, filled from the actual current `Prefix_Order[Prefix_Position[0]]`. At split 1 its saved cursor is 1; at split 2 it is 0. The displayed document can be A or B depending on the actual prefetched order. Decode preserves that pending choice; a fresh RNG draw is not needed on every selection. The case is always original Prefix, before mode 2 or 3, independent of inspection selections. |
+| `iv53-current-comparison` | First option: roundtripEqual compares prefix/decode, while stateEqual and trajectoryEqual compare baseline/resumed evidence. thetaEqual alone is insufficient. The prompt includes the actual seed, split, mode, eta, optimizer and saved flags; its feedback follows the branches explained below. |
+| `iv53-fixed-rng-transfer` | Third option for its explicitly fixed split-1/mode-2/eta-.1/Adam cases: seed 0 can keep samples A,B,A and weight arithmetic while RNG differs; seed 3 changes the third sample from B to A. Neither conclusion forces every numerical value to differ or proves another backend or authentic origin. |
+
+The comparison feedback covers every recovery mode: mode 0 alters nothing after decode and uses conditional same-backend induction; mode 1 changes only m/v to positive zero and preserves old counters/data; mode 2 changes only future RNG while retaining the current prefetched choice; mode 3 changes only cursor and deliberately leaves epoch/completedUpdates untouched. For SGD it explains that already-zero moments make mode 1 a possible no-op. For Adam it explains that resetting moments retains the old correction step and changes optimizer memory, without claiming every weight must differ. At split 2 it explains cursor 0→0; at split 1 it explains cursor 1→0 with the old order/counters retained. With eta=0 it separates fixed weights from advancing data/counters and Adam memories; with positive eta it rejects guaranteed divergence or guaranteed loss decrease. The feedback compares all 45 floating coordinates and seven discrete coordinates, then the sample/loss/gradient/post-state evidence in the trajectory. Coincident interventions are legitimate results.
+
+## What a checkpoint must remember
+
+A **checkpoint** is a saved description of a computation's continuation state: the values needed to perform its next operation. A **parameter** is a model number that training can replace. An **optimizer** uses derivatives of a loss, called a **gradient**, to choose parameter changes. Its memory is also state. An **iterator** determines which example comes next; its cursor is a position in an already selected order.
+
+A **random-number generator**, abbreviated RNG, is a deterministic rule with saved internal state. A pseudorandom generator produces a repeatable sequence from that state. Its initial **seed** starts the sequence. Saving the initial seed alone does not say how far the generator has advanced.
+
+This lesson uses two fixed authored documents: A=`a` and B=`b`. Their tokenizer converts text into public token IDs, with corpus `abab` and zero byte-pair merges. Content tokenization has its automatic end marker switched off; one explicit end-of-sequence token, **EOS**, is appended to each document. Thus the sequences are `[97,512]` and `[98,512]`. Each update observes one input token and predicts the known EOS target, ID 512. It does not generate its own training answer.
+
+The fixed tiny decoder first computes both documents' feature arrays with two genuine isolated forwards. A **forward** calculates outputs from inputs and current model settings. The saved feature array Y has shape `[1,1,2]`: one batch item, one input position, two features. Removing its two singleton axes gives a feature row y of shape `[2]`. We reuse those actual features for readout-only training. The embedding, attention, normalization and feed-forward layers remain fixed; this is not full Transformer backpropagation.
+
+The **readout** turns features into class scores. Its weight array U has shape `[2,5]`, with feature rows and model-vocabulary columns; its bias b has shape `[5]`. Only three compact classes are active: a, b and EOS. A compact class index c is an array offset 0, 1 or 2, not the public token ID 97, 98 or 512. The other two stored columns remain present, with structural zero derivatives and no invented probabilities.
+
+Collect the ten U entries followed by the five biases into theta, written θ, a vector of shape `[15]`. Its order is `U00…U04, U10…U14, b0…b4`. Initially U00=U11=1 and every other entry is positive zero. The Adam memory vectors m and v each have shape `[15]`, initially zero. A **shape** lists axis lengths; a **tensor** is an array with those axes given mathematical roles. Book II's <PrerequisiteLink id="II.9" /> explains matrix/vector orientation. Here y is a feature row, while U has feature rows and class columns; the equivalent column-vector calculation uses the transpose of U.
+
+| State field | Shape or domain | What the next transition needs it for |
+| --- | --- | --- |
+| theta | `[15]`, finite binary64 | Current readout weights and biases |
+| m | `[15]`, finite binary64 | Adam's decaying gradient memory |
+| v | `[15]`, finite, nonnegative binary64 | Adam's decaying squared-gradient memory |
+| tAdam | Nonnegative integer | Adam's bias correction step |
+| completedUpdates | Nonnegative integer | Number of completed optimizer transitions |
+| rng | Integer 0…4294967295 | Source state for the next newly generated order |
+| order | `[2]`, either `[0,1]` or `[1,0]` | Current prefetched document order; 0=A, 1=B |
+| cursor | Integer 0 or 1 | Next position within that saved order |
+| epoch | Nonnegative integer | Number of completed two-example traversals |
+
+These are nine named fields, not nine numbers. The three floating vectors contain 45 values. Some information is redundant on an ordinary run; the representation keeps it explicit so that recovery interventions remain understandable. Past gradients, past losses and a full trace are useful evidence, but do not replace these continuation fields. Fixed model, tokenizer, data, arithmetic and optimizer settings must also agree. They are the context in which the state has meaning.
+
+## The three-update comparison and the meaning of a loss
+
+The uninterrupted branch starts from a detached initial state and performs three updates. The interrupted branch starts from an identical detached state, performs k updates, saves and decodes a checkpoint, then performs the remaining `3−k` updates. The split k is 1 or 2. There are exactly `3+k+(3−k)=6` genuine optimizer transitions across the comparison; the checkpoint is not a seventh training step.
+
+The five raw settings, in order, are seed=0, split=1, mode=0, eta=.1 and optimizer=1. The seed is an unsigned 32-bit integer; split is 1 or 2; mode is an integer 0…3; eta, written η, is the learning rate in `[0,1]`; optimizer is numeric 0 for plain stochastic gradient descent (SGD), or 1 for Adam. Adam's two decay factors are fixed at β1=β2=1/2. Its positive stabilizer ε is the binary64 value represented by `1e-8`.
+
+For one selected feature row, the class-c logit, or score before normalization, is calculated in this order:
+
+```
+product0 = y0 * U0c
+product1 = y1 * U1c
+sum = product0 + product1
+zc = sum + bc
+```
+
+Softmax turns the three active scores into probabilities. Let M be their maximum, `ec=exp(zc−M)`, and S the sum of these exponentials in compact-class order. Then `Pc=ec/S`. Here exp is the exponential function and log below is the natural logarithm. The target loss is the **negative log-likelihood**, NLL:
+
+```
+gap = M − zEOS
+NLL = gap + log(S)
+```
+
+Lower NLL means greater probability assigned to the known EOS answer. Its units are nats. This stable formula avoids taking the logarithm of a probability that might have underflowed to zero. The one actual row has loss mask 1, meaning included, and included-target count N=1. The active logit derivative is `(Pc−Ic)*1/N`, where indicator Ic is 1 for EOS and 0 otherwise. Multiplying that derivative by yd gives the derivative for Udc; it is already the derivative for bc. The gradient g has shape `[15]`, in exactly theta's order, with explicit zeros for inactive columns.
+
+Every recorded NLL belongs to the parameters **before its associated update**. The third row is not an evaluation of the final parameters after update three. Different rows may use different documents, so their values are not repeated measurements of one fixed evaluation objective. Neither a monotonic learning curve nor a final objective evaluation follows from these six records. Training may increase a selected loss; reproducibility concerns repeating what happened, not making it improve.
+
+## Why Adam's moments and step cannot be discarded
+
+SGD subtracts `η*gk` from each old parameter θk. Adam also uses its old memories. Here k indexes a parameter coordinate, while t is the old Adam step. A prime marks a new value and a hat marks bias correction. With both β factors equal to 1/2, the exact-real equations for one coordinate are
+
+```
+t′ = t + 1
+m′ = (1/2)*m + (1/2)*g
+v′ = (1/2)*v + (1/2)*(g*g)
+mHat = m′ / (1 − (1/2)^t′)
+vHat = v′ / (1 − (1/2)^t′)
+root = sqrt(vHat)
+denominator = root + ε
+normalized = mHat / denominator
+delta = η * normalized
+θ′ = θ − delta
+```
+
+The first moment m remembers signed gradients; the second moment v remembers squared gradients. “Moment” here means a decaying summary, not a new model weight. Epsilon is added **after** the square root. Every new coordinate is computed from the same old state and current gradient; later coordinates do not consume earlier new weights. Completed updates increments for both optimizers; tAdam increments only for Adam. SGD keeps tAdam=0 and zero m/v.
+
+The actual scalar helper separately computes each decay product, gradient square, addition, correction, root and division. The equations do not authorize reassociation or fusion of floating-point operations. At steps 1, 2 and 3 the mathematical powers of 1/2 are exactly 1/2, 1/4 and 1/8; their corrections are 1/2, 3/4 and 7/8. These dyadic fractions are exactly representable in binary64. Matching the helper's actual power results to those values is a required backend premise to verify later, not a claim about arbitrary power-function accuracy.
+
+Here is a hand example of why memory matters, separate from the actual a/b gradients. Take one legal Adam coordinate with old t=1, next g=1 and η=1. If old m=v=1, the new uncorrected memories are each `1/2+1/2=1`; dividing by correction `1−1/4=3/4` gives mHat=vHat=4/3. If recovery instead zeroes both memories while retaining t=1, each new memory is 1/2 and each corrected memory is 2/3. Thus the two proposed parameter subtractions are
+
+```
+(4/3)/(sqrt(4/3)+ε)
+(2/3)/(sqrt(2/3)+ε)
+```
+
+They differ in exact-real arithmetic. Keeping weights and the counter while losing moments changes the next calculation. Conversely, keeping zero memories and g=1 but changing old t from 1 to 2 changes the correction from 3/4 to 7/8 and the corrected memories from 2/3 to 4/7. The step count matters too. These rational examples explain dependence; they are not fabricated outputs from the chapter's training experiment.
+
+Even rounding a memory for display can lose required state. The binary64 numbers `1` and `1+2^-52` are distinct adjacent values near one. With g=0 and β=1/2, the next memories are exactly `1/2` and `1/2+2^-53`, also distinct and representable. A short decimal display might show both old values as 1. That display is inadequate for restoration even if a later subtraction happens to round both weights to the same value. The same example applies to a nonnegative v. Save every bit of every coordinate, including inactive ones.
+
+## The iterator has already made a choice
+
+An **epoch** here is one traversal of the two documents. **Prefetching** means generating the next order before its first example is consumed. The saved current order and cursor determine the next sample immediately. The RNG affects the next *fresh* order; resetting it does not retroactively change a prefetched choice.
+
+The deliberately small teaching generator is a 32-bit linear congruential generator, or LCG. For current state s, define
+
+```
+product = 1664525 * s
+sum = product + 1013904223
+next = sum mod 4294967296
+bit = floor(next / 2147483648)
+```
+
+The operation mod takes the nonnegative remainder; floor discards the fractional part. Since next lies between 0 and `2^32−1`, bit is 0 or 1, the highest binary digit. Bit 0 selects `[0,1]`; bit 1 selects `[1,0]`. This is not a cryptographic generator, an industrial shuffle or a claim of independent random choices. The multiplier and addend specify this exact repeatable teaching sequence.
+
+At initialization, advance the raw seed once, save next as rng, save its order, and set cursor=epoch=completedUpdates=0. To update, select `order[cursor]`, perform the real readout/loss/gradient/optimizer transition, then advance cursor. When it reaches 2, reset cursor to 0, increment epoch and immediately advance the RNG to prefetch another order. This includes an epoch boundary reached by the final update. Failed arithmetic must not partly consume an example or advance the saved RNG.
+
+For seed 0, the first multiplication is 0, the sum is 1013904223 and the remainder is 1013904223. This is below 2147483648, so bit=0 and order=`[0,1]`. For the second draw, all the integer arithmetic is
+
+```
+1664525 * 1013904223 = 1687668926789075
+1687668926789075 + 1013904223 = 1687669940693298
+1687669940693298 = 392941 * 4294967296 + 1196435762
+```
+
+The second remainder is also below 2147483648. Consequently the first three selected samples are A, B, A. The normal states around them are:
+
+| Completed updates | rng | order | cursor | epoch | Next sample |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 1013904223 | `[0,1]` | 0 | 0 | A |
+| 1 | 1013904223 | `[0,1]` | 1 | 0 | B |
+| 2 | 1196435762 | `[0,1]` | 0 | 1 | A |
+| 3 | 1196435762 | `[0,1]` | 1 | 1 | B |
+
+These are manually derived iterator states, not measured losses. Every product and sum is exact as an integer in binary64: for any unsigned 32-bit s, `1664525*s+1013904223 < (1664525+1)*2^32 < 2^53`. Binary64 represents all integers in this range exactly.
+
+Seed 3 gives a useful different case without changing the default. First,
+
+```
+1664525 * 3 = 4993575
+4993575 + 1013904223 = 1018897798
+```
+
+The first order is A,B. For the next draw,
+
+```
+1664525 * 1018897798 = 1695980857215950
+1695980857215950 + 1013904223 = 1695981871120173
+1695981871120173 = 394876 * 4294967296 + 2365144877
+```
+
+Now the remainder exceeds 2147483648, so the second order is B,A and the normal first three samples are A,B,B. Resetting only future RNG to raw seed 3 after update 1 preserves the pending B, then regenerates the first order, making the three samples A,B,A. This establishes a sample difference. It does not prove that all resulting parameters or losses differ.
+
+## Decode first, then distinguish recovery experiments
+
+Mode 0 restores every field of the actual prefix checkpoint. The other modes first perform the same complete valid decode and then apply exactly one declared intervention:
+
+| Mode | Recovery change | Fields deliberately retained |
+| --- | --- | --- |
+| 1 | Set all m and v entries to positive zero | theta, tAdam, completedUpdates, RNG and entire iterator |
+| 2 | Set rng to the raw initial seed | theta, moments, counters, current order, cursor and epoch |
+| 3 | Set cursor to 0 | theta, moments, counters, rng, order and epoch |
+
+A mode describes a controlled recovery mistake, not a different decoder standard. Preserve the original saved checkpoint and decoded state separately from the altered continuation. Detached arrays prevent a recovery edit from rewriting earlier evidence.
+
+For a normal run, `completedUpdates=2*epoch+cursor`, and order equals the order selected by the saved RNG's high bit. These are facts established by the initialization and normal transitions. They are **not structural decoder guards**. Mode 3 can break the first relation; mode 2 can break the second. The altered fields still specify legal future operations. Accepting their structure does not authenticate them as a reconstruction of the original history.
+
+Not every mistake causes visible numerical divergence. With SGD the moments are already zero, so mode 1 can change nothing. At split 2 the cursor is already 0, so mode 3 can change nothing. At split 2 the third sample is prefetched, so a future-RNG reset cannot change that sample. With default seed 0 and split 1, mode 2 can preserve samples A,B,A and all weight arithmetic while leaving a different RNG state. At η=0 the parameters can remain fixed while Adam memories, counters and iterator still change. Compare all fields and actual per-coordinate words; matching weights or one loss alone is insufficient evidence of complete restoration.
+
+## Store bits rather than rounded decimal appearances
+
+Binary64 is the IEEE floating-point format with one sign bit, eleven exponent bits and 52 explicitly stored fraction bits. A finite value has one exact stored 64-bit pattern. **Big-endian** order places its most significant byte first. One hexadecimal digit represents four bits, so a full word is exactly sixteen lowercase hexadecimal digits, including leading zeros.
+
+| Finite value | Canonical big-endian word | Signed 32-bit high half | Signed 32-bit low half |
+| --- | --- | --- | --- |
+| +0 | `0000000000000000` | 0 | 0 |
+| −0 | `8000000000000000` | −2147483648 | 0 |
+| 1/2 | `3fe0000000000000` | 1071644672 | 0 |
+| 1 | `3ff0000000000000` | 1072693248 | 0 |
+| −1 | `bff0000000000000` | −1074790400 | 0 |
+| `1+2^-52` | `3ff0000000000001` | 1072693248 | 1 |
+
+The two halves are signed int32 **bit representations**, not two floating-point contributions to add. If a signed half h is negative, its unsigned bit-pattern value is `h+2^32`; otherwise it is h. For −0 the high pattern is hexadecimal `80000000`, whose unsigned value is 2147483648 but whose signed int32 value is −2147483648. Decode reconstructs the eight bytes and reads them as binary64; numerically casting an integer half to a float is a different operation.
+
+JavaScript DataView and Python struct provide explicit big-endian byte operations. Writing a finite binary64 number into eight bytes, retaining all eight, then reading those same bytes gives the identical pattern. The fixed-length hex mapping is reversible digit by digit, so `decodeFloat(encodeFloat(x))` preserves every finite x's bits. Nonfinite patterns, including infinities and NaNs, are rejected.
+
+Signed zero deserves care: ordinary numerical equality treats +0 and −0 as equal, and a JavaScript numeric JSON roundtrip can turn −0 into +0. Checkpoint word equality distinguishes them. A JSON string containing `"8000000000000000"` preserves the sign bit; a bare numeric zero does not provide that guarantee. Even where a zero-moment validity check accepts either sign, lossless serialization retains the actual sign. Display rounding never enters this mapping. Book II's [Rounding and representation error](https://interactive-math-foundations.pages.dev/chapters/rounding-representation-error/) gives the numerical background.
+
+## The ten-slot checkpoint and configuration identity
+
+The checkpoint is standard JSON containing arrays, strings and permitted numeric integer fields. JSON is a text format for structured data. Its root is an array of exactly ten ordered slots; arrays inside it also have fixed lengths. Objects are not accepted anywhere.
+
+| Root slot | Contents |
+| --- | --- |
+| 0 | Format version 1 |
+| 1 | Fixed-model identity string |
+| 2 | Data and tokenizer identity string |
+| 3 | Operation and binary64 arithmetic identity string |
+| 4 | `[optimizer, etaWord, beta1Word, beta2Word, epsilonWord]` |
+| 5 | Fifteen theta words |
+| 6 | Fifteen m words |
+| 7 | Fifteen v words |
+| 8 | `[tAdam, completedUpdates]` |
+| 9 | `[rng, order0, order1, cursor, epoch]` |
+
+There are **49 floating words**: 45 state words and four configuration words. Encoding and decoding the configuration are real conversions too. The optimizer choice is a numeric integer, not a fiftieth float word. The signed high/low evidence fits a `[49,2]` tensor, with Word and Half axes; flattening all 98 halves into one axis would exceed the lesson platform's per-axis bound of 64. State words alone account for 90 halves, also too many for one axis. Neither unsigned RNG values nor high unsigned bit halves should silently overflow signed int32 storage.
+
+Configuration must be normalized by meaning and stored bits, not by how a user happened to spell a number. Eta is an actual finite numeric value in its domain; its word stores that represented value. Beta and epsilon words must match the fixed represented settings. Integer JSON spellings such as `1`, `1.0` and `1e0` have the same integer value and can describe version 1. A boolean is not an integer setting. Python must explicitly reject booleans and range-check arbitrarily large integers before converting them to float.
+
+The identities name the expected compiled experiment. Model identity binds the fixed encoder and vocabulary; data identity binds the actual documents, tokenizer rules, explicit EOS policy, classes and targets; operation identity binds arithmetic order, dtype and prefetch/RNG rules. They are revision labels, not cryptographic hashes, signatures or certificates of origin. Unknown contexts or different configuration cannot silently become a matching checkpoint. Original seed is provenance and the input to mode 2; saving current RNG/order/cursor suffices for normal future draws without reconstructing them from that seed.
+
+A decoder first bounds the actual text length before parsing with the standard JSON parser, then checks every fixed slot, type, identity and configuration value. It accepts only canonical lowercase sixteen-digit float words, decodes them, requires finite theta/m/v and nonnegative v, and checks counter and iterator domains with room for the requested suffix. For fixed Adam, tAdam equals completedUpdates; for SGD tAdam=0 and m/v are zero. At tAdam=0, m/v must also be zero. Finite restored or derived weights are not forced back into initial editor bounds.
+
+For direct raw controls and numerical-state helpers, own data fields and dense ordinary arrays must be validated before captured values are used. Missing fields, extras, symbols, getters and exotic structures are invalid. All five raw numbers are checked for actual finite numeric type in declared order before their domains, including inactive settings. Malformed structure gives `INVALID_INPUT`; nonnumeric/nonfinite raw values give `NONFINITE`; finite out-of-domain values give `INVALID_INPUT`. There is no string coercion or default filling.
+
+The checkpoint decoder itself has a text-only surface. Rejecting all parsed objects also rejects duplicate-key objects categorically, so accepting the checkpoint needs no custom general JSON parser or history registry. Parse syntax failures are handled narrowly around parsing; unexpected implementation exceptions propagate. A pure decoder performs no training, forward, RNG draw or provenance lookup. A structurally coherent fabricated state can pass these checks. That establishes usable structure, not authentic execution origin or guaranteed finiteness of all future arithmetic.
+
+## Follow the complete saved record
+
+A defined result has exactly five root fields in order: `status`, `outputs`, `steps`, `tensors`, `texts`. A known unavailable result instead has `status`, `code`, `reason`, with no partial successful record. The actual source inventory contains **496 frames, 389 tensors, 67 initial scalar summaries and 49 text entries**, including all three genuine RNG draws. These counts describe saved source loops; they are not measurements from a validation run. Each step has exactly `id`, `label`, `equation`, `explanation`, `inputs`, `outputs`.
+
+Begin at `setup`, then follow the complete `docA_` tokenizer, explicit EOS append, `docB_` tokenizer and append. Each old tokenizer has 17 frames and 18 tensors. Both initial `forwardA_` and `forwardB_` witnesses retain all 57 frames and all 57 tensors; initial readout evidence remains present even though repeated training uses only saved Y. `initial_rng` and `initial_state` establish the common prefetched state. The baseline visits `baseline_1`, `baseline_2`, `baseline_3`; the interrupted path visits `prefix_1` through its split, then encoding, decoding, `recovery` and the remaining `resume_` updates numbered by completed update index.
+
+For an update prefix P such as `baseline_1`, read these actual saved groups in order:
+
+| Saved step or group | Arithmetic to inspect |
+| --- | --- |
+| `P_select` | Current `order[cursor]`, observed input and known EOS target |
+| `P_readout_0…2` | Two actual feature products, sum and bias for each active class |
+| `P_class_max`, `P_class_exp_0…2`, `P_class_normalize`, `P_class_probability_0…2`, `P_class_argmax` | Saved maximum, shifts, exponentials, ascending sums, logS, probabilities and computed-logit choice |
+| `P_loss` | Actual pre-update gap, NLL, masked NLL, accumulation and mean |
+| `P_gradient_count`, `P_gradient_row_0`, `P_gradient_parameter_0…14` | N=1, active derivatives and every actual contraction, including inactive zero contributions |
+| `P_optimizer_setup`, `P_optimizer_parameter_0…14` | Old-state SGD or Adam operations; for Adam the actual powers, corrections, moments and epsilon outside sqrt |
+| `P_rng` only on wrap, then `P_advance` | Actual eager prefetch if cursor reaches 2, followed by complete committed state and reported normal-history relations |
+
+Each update has 48 frames excluding its optional draw. One shared initial draw and one wrap on each branch give three draws. The baseline wrap is `baseline_2_rng`. The interrupted wrap is `prefix_2_rng` at split 2; at split 1 it is `resume_2_rng` for modes 0–2, or `resume_3_rng` for mode 3. A non-wrap update has no invented RNG frame.
+
+`encode_config` and `decode_config` retain all four genuine config conversions. `encode_parameter_0…14` and `decode_parameter_0…14` each group the theta/m/v conversions for their coordinate. `compare_parameter_0…14` compares original prefix versus decode separately from baseline versus resumed final floats. `compare_fields` retains tAdam, completedUpdates, rng, order0, order1, cursor and epoch; `compare_update_1…3` retains samples, losses, every gradient and all post-update state coordinates. `finish` reduces the actual flags without evaluating a final objective.
+
+Each state boundary has seven tensors: `_Theta[15]`, `_M[15]`, `_V[15]`, `_Counters[2]`, `_RNG[1]`, `_Order[2]`, `_Position[2]`. Counters are tAdam then completedUpdates; position is cursor then epoch. The unsigned RNG is **float64 with precision 0** so every uint32 value remains exact; it is not narrowed into signed int32. Counters/order/position use int32 with precision 0. Theta/m/v use float64 with precision 8. All eighteen boundary groups remain, including both sides of every actual update and the separate Initial, Prefix, Decoded, Recovered, BaselineFinal and ResumedFinal states. Each tensor has exactly `id`, `shape`, `axes`, `dtype`, `values`, `provenance`, `precision`.
+
+The scalar summaries come first: 45 new summaries, then eleven genuine tokenizer summaries for A and eleven for B. After them, each actual step output has one alias formed from its step ID, underscore and output key: for example `baseline_1_loss_meanNLL` and `decode_parameter_0_theta`. These are saved-output names, not additional numerical operations. The 49 text entries comprise 24 context/policy/inventory entries, both tokenizers' eleven entries, then `checkpointJSON`, `checkpointWords` and `checkpointConfigWords`. State words are theta15, m15, v15; config words are eta, beta1, beta2, epsilon. `bitWordOrder` puts config first for the `[49,2]` bit tensors.
+
+The checkpoint's actual compiled labels are:
+
+```text
+model: iv53:tiny-b1-d2-h1-ffn3-default-encoder-v1
+data: iv53:a,b:abab-bpe-lex-v1:merges0:eos-off+512:position0:classes97,98,512:target512:mask1:b1-v1
+operation: iv53:binary64-separate-rn:class-ascending:gradient-feature-order:adam-half-eps1e-8:lcg32-highbit-eager-prefetch-v1
+```
+
+These labels specify the intended compiled context; copying them into a fabricated checkpoint does not prove its origin or certify a numerical backend. Before parsing, the actual cap is **8192 UTF-16 code units**, JavaScript string.length. Python uses the existing explicit UTF-16 counter. A supplementary character such as 🦊 occupies two such units, so 4097 copies exceed the cap even though Python counts 4097 characters. Oversize text gives `UNSUPPORTED_SIZE` with reason `checkpoint text exceeds 8192 UTF-16 code units.` before syntax/schema work. This is neither a UTF-8 byte cap nor a normalization rule.
+
+The chapter bounds tAdam, completedUpdates and epoch to integers 0…3, and remaining to 0…3. Require `completedUpdates+remaining<=3` and `epoch+floor((cursor+remaining)/2)<=3`, reserving room for actual future wraps. These are size/headroom checks. They do not reconstruct or authenticate history. Four config word syntaxes and all 45 state word syntaxes are checked before any decoding; config floats are decoded and matched by bits before state floats. The restored v must be nonnegative, including admissible −0. A configuration eta of −0 has a different word from +0 and must match exactly even though both have numerical value zero.
+
+The Python checkpoint parser catches ValueError only around its actual json.loads call. Unknown RuntimeError or RecursionError exceptions propagate; they are not silently classified as an ordinary malformed checkpoint. This narrow boundary differs from validating the decoded state or running a training transition.
+
+## Why exact continuation follows under stated conditions
+
+Write C for the fixed context: model/data/tokenizer identities, identical actual features, configuration and backend operation rules. Write S for all nine continuation fields. One successful transition is a function `T_C(S)` producing the next state, together with a record `R_C(S)` containing the selected example, its pre-update loss and actual gradient/update arithmetic. Here “function” means equal operands under the same deterministic rules give equal results.
+
+At split k, let Sk be the state reached by the interrupted prefix. Identical initialization and normal transitions make it equal to the uninterrupted state at the same point. A complete lossless roundtrip gives `decode(encode(Sk))=Sk`: all floating words match bit for bit, and all discrete values match exactly. Mode 0 alters nothing.
+
+For the next transition, equal order and cursor select the same document. Equal actual features and theta produce the same ordered products, logits, distribution, NLL and gradient. Equal m/v/tAdam and configuration produce the same optimizer arithmetic and new parameters. Equal counters and iterator/RNG fields produce the same increment and, when required, the same LCG draw and prefetched order. Thus both next states and their corresponding numerical records agree.
+
+This is the induction step: equality before one transition implies equality after it. Apply it repeatedly for `3−k` transitions to obtain the same suffix and final state. Trace prefixes label different branches, so compare corresponding update numbers and numerical fields rather than requiring branch names to be identical. Full evidence includes the actual operations, operands, texts, tensor axes and provenance; a private comparison of three summaries is not a verdict on the complete public record. If an actual transition faults, report its fault rather than inventing a successful suffix.
+
+This argument assumes deterministic operations on the same backend, meaning the combination of numerical implementation, libraries and execution environment. It also assumes any regenerated fixed features match. A serializer alone cannot establish those premises. Different exp/log/sqrt implementations, fused versus separate arithmetic, parallel reduction order, hardware, compiler options or nondeterministic accelerator kernels can change numerical results. Exact TypeScript/Python or CPU/GPU identity requires separate evidence; a word-preserving file format does not supply it. Reproducibility metadata helps specify the conditions, while an authenticated origin would require a separate trust mechanism.
+
+## Read the actual Python reference
+
+The twelve panels below display the actual source files. Keep their `code/python/pNN/` directories and relative locations together. NumPy supplies real float64 arrays for features and parameter/moment storage, and int32 or boolean arrays for appropriate discrete data. Individual builtin-float products, additions and divisions preserve the declared scalar order; writing an array does not authorize a reordered matrix multiplication. All reference execution and validation remain deferred.
+
+The file graph is `p13/iv53.py → p13/checkpoint_reference.py → p13/training_reference.py`. Training loads `p13/packing_reference.py`, `p10/tiny_reference.py` and `p11/choice_reference.py`. Packing loads `p09/iv39.py → p09/bpe_reference.py → p09/token_reference.py`. Tiny loads the same BPE source plus `p07/component_reference.py`, `p07/ffn_reference.py` and `p06/head_reference.py`. That is twelve distinct source paths; multiple file-relative loads can create more than twelve module instances. The previous chapter's `iv52.py` wrapper is not in this closure. Its one-step reset would discard the very optimizer history this lesson must preserve.
+
+Follow the actual helper in this order:
+
+1. `raw_state` checks the exact five fields, every actual finite-number type before any finite domain, then compares Python integers against their domains before conversion. `optimizer_config` fixes the two betas and epsilon. Neither a numeric string nor a boolean is a control value.
+2. `fixed_context` calls the existing two-document tokenizer and two complete observed-ID forwards. It copies actual Y values from the saved tensors. `training_reference.old_forward_prose` locally binds the old numerical steps to their adopted labels, equations and explanations; it does not replace their arithmetic or edit the old kernel.
+3. `initial_state` makes one actual prefetched order and a fifteen-entry theta plus two zero moment vectors. `transition` validates a detached state, selects its current document, calls `finite_readout`, scores EOS with mask 1 and N=1, calls `readout_gradients`, then calls `optimizer_update` with the old moments and counters. The iterator advances only after successful arithmetic.
+4. `encode_checkpoint` performs four configuration and 45 state conversions. `decode_checkpoint` bounds text, parses, validates fixed slots and every word, matches configuration bits and returns detached state. The helper publishes one configuration frame and fifteen grouped parameter frames in each direction. Grouping three conversions per parameter frame retains every actual value and signed half.
+5. `recover_state` changes only the chosen field after complete valid decode. Continuing uses that resulting state; it never reconstructs moments from theta, resets the Adam step, retokenizes a prediction, or passes derived weights through an initial editor clamp. `compare_states` compares float bytes and discrete values separately.
+
+This commented reading guide composes those existing helpers. It is executable Python source for later owner-authorized use, not an execution report or a replacement canonical panel. `book` must be the absolute directory containing this book's `code` folder; the helper's own imports resolve from its file location.
+
+```python
+from copy import deepcopy
+import importlib.util
+from pathlib import Path
+
+book = Path("/media/mario-geometry/WD_SN7100_NVMe/coding-projects/interactive-books-worktrees/book-iv-development/Interactive-Neural-Networks-Transformers-LLMs-Book")
+path = book / "code/python/p13/checkpoint_reference.py"
+spec = importlib.util.spec_from_file_location("checkpoint_reading_guide", path)
+if spec is None or spec.loader is None:
+    raise ImportError(f"Cannot load canonical source: {path}")
+checkpoint = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(checkpoint)
+
+# Actual canonical controls and fixed context, not decimal feature fixtures.
+raw = checkpoint.raw_state(dict(checkpoint.DEFAULT_IV53))
+config = checkpoint.optimizer_config(raw)
+trace = checkpoint._training.TrainingTrace()
+context = checkpoint.fixed_context(trace)  # two tokenizers, two complete forwards
+initial = checkpoint.initial_state(raw, trace)
+
+# Each loop carries ALL nine fields forward; no one-step wrapper reset.
+def continue_updates(start, count, branch):
+    current = deepcopy(start)
+    rows = []
+    for _ in range(count):
+        number = current["completedUpdates"] + 1
+        row = checkpoint.transition(current, context, config, trace,
+                                    f"{branch}_{number}")
+        rows.append(row)  # actual pre-update loss, gradient and after-state
+        current = deepcopy(row["after"])
+    return current, rows
+
+baseline, baseline_rows = continue_updates(initial, 3, "baseline")
+prefix, prefix_rows = continue_updates(initial, raw["split"], "prefix")
+saved = checkpoint.encode_checkpoint(prefix, config, trace)
+decoded = checkpoint.decode_checkpoint(saved["text"], config, trace,
+                                      remaining=3 - raw["split"])
+recovered = checkpoint.recover_state(decoded["state"], raw, trace)
+resumed, resumed_rows = continue_updates(recovered, 3 - raw["split"], "resume")
+
+# These are actual comparison values, not hard-coded expected answers.
+roundtrip = checkpoint.compare_states(prefix, decoded["state"])
+final_comparison = checkpoint.compare_states(baseline, resumed)
+# Retain saved["text"], stateWords, configWords and bits for full inspection.
+# This helper composition is not the wrapper's full five-field public record.
+```
+
+The NumPy dimensions in this path are small enough to read without flattening away their meaning. Each fixed forward has Y `[1,1,2]`; its saved two-value feature row feeds readout logits and probabilities `[3]`. The gradient helper stores row derivatives `[1,5]`, U derivatives `[2,5]`, bias derivatives `[5]` and their concatenation `[15]`. New theta/m/v arrays are each `[15]`. A flat public `dU` list still describes the named `[2,5]` array. Bit evidence has shape `[49,2]`, configuration first, then theta, m and v, high half before low half. **Rank** counts axes: Y has rank three, U rank two, and theta rank one; rank does not mean the size or quality of the model.
+
+**Chapter composition — `p13/iv53.py`:** the actual six-update experiment and public binding source.
+
+<PythonSource source={wrapperSource} />
+
+**Checkpoint and continuation mechanics — `p13/checkpoint_reference.py`:** structural state, strict word/slot codec, actual fixed context, LCG, transition, recovery and per-field comparison.
+
+<PythonSource source={checkpointSource} />
+
+**Stateful training — `p13/training_reference.py`:** actual scalar-ordered finite readout, all fifteen contractions, simultaneous optimizer and local old-forward prose binding.
+
+<PythonSource source={trainingSource} />
+
+**Existing document helper — `p13/packing_reference.py`:** two actual EOS-off tokenizers with one explicit EOS append each. Its separate packing grid is not executed by tokenization.
+
+<PythonSource source={packingSource} />
+
+**Tokenizer wrapper — `p09/iv39.py`:** complete corpus/target records and actual inverse reconstructions.
+
+<PythonSource source={iv39Source} />
+
+**Byte-pair operations — `p09/bpe_reference.py`:** pair counting, numeric ties, ranked replacement and expansion; zero merges here retains actual byte IDs.
+
+<PythonSource source={bpeSource} />
+
+**Unicode and integer storage — `p09/token_reference.py`:** explicit UTF-8 mechanics, UTF-16 length accounting and actual integer records.
+
+<PythonSource source={tokenSource} />
+
+**Fixed decoder — `p10/tiny_reference.py`:** both complete old forwards with all 57 tensors each. Only their actual saved Y feeds repeated readout training.
+
+<PythonSource source={tinySource} />
+
+**Normalization and residuals — `p07/component_reference.py`:** feature statistics, same-shape addition and finite named tensor storage.
+
+<PythonSource source={componentSource} />
+
+**Feed-forward network — `p07/ffn_reference.py`:** real two-to-three-to-two arrays. Tiny supplies explicit fixed overrides; standalone FFN defaults describe a different example.
+
+<PythonSource source={ffnSource} />
+
+**Attention heads — `p06/head_reference.py`:** projections, explicit reshape/permutation, causal key softmax, weighted values and output projection. Tiny supplies its one-head identity settings and position-zero rotary pairs.
+
+<PythonSource source={headSource} />
+
+**Distribution — `p11/choice_reference.py`:** stable active-class probabilities, saved logS and strict computed-logit selection. Its prediction never replaces the EOS training target.
+
+<PythonSource source={choiceSource} />
+
+The tiny loader temporarily supplies its own canonical component module for the unchanged FFN bare import, then restores the prior module binding. These file-relative relationships do not search the caller's current directory for substitute numerical answers. No oracle supplies a production answer.
+
+### Entry points and explicit checks for later execution
+
+The public Python entry is `derive_iv53(state)`. It returns the complete five-field record and catches the explicit known numerical-fault family; unknown implementation failures propagate. `mechanics_experiment(state)` is an internal evidence holder used by that binder and by the reading guide's analogous helper composition. Its extra fields are not the public JSON schema. The actual dispatcher is zero-argument `run()`; it supplies `derive_iv53`, defaults and the explicit local callback to the existing strict packing CLI.
+
+These are command examples for a later authorized session, **not commands executed for this chapter**. They use an absolute source path, so their entry location does not depend on the caller's current directory:
+
+```bash
+python -E /media/mario-geometry/WD_SN7100_NVMe/coding-projects/interactive-books-worktrees/book-iv-development/Interactive-Neural-Networks-Transformers-LLMs-Book/code/python/p13/iv53.py
+python -E /media/mario-geometry/WD_SN7100_NVMe/coding-projects/interactive-books-worktrees/book-iv-development/Interactive-Neural-Networks-Transformers-LLMs-Book/code/python/p13/iv53.py '{"seed":3,"split":1,"mode":2,"eta":0.1,"optimizer":1}'
+python -E /media/mario-geometry/WD_SN7100_NVMe/coding-projects/interactive-books-worktrees/book-iv-development/Interactive-Neural-Networks-Transformers-LLMs-Book/code/python/p13/iv53.py -
+```
+
+No argument uses all five defaults. One JSON argument is a complete replacement raw state, not a patch; `-` reads that complete JSON from stdin. Missing/extra fields and duplicate object keys are rejected; nonstandard NaN/Infinity constants are rejected at parsing. A parsed raw boolean is rejected as a number. Query parsing handles its known text/I/O failures before deriving; an unknown ValueError from the derivation is outside that parse catch. Standard output contains the computed public record, which is not an independent correctness certificate.
+
+The separate explicit `--self-check` flag selects only `iv53.source_self_check`, outside query error handling; it cannot be combined with a state query. Import, defaults, full JSON and stdin queries invoke **zero check leaves**. The twelve-file closure declares eight `source_self_check` functions: iv53, checkpoint_reference, training_reference, packing_reference, iv39, bpe_reference, tiny_reference and choice_reference. Seven are terminal checks; the unchanged explicitly invoked iv39 check also calls BPE's check. The new iv53 and checkpoint checks call neither one another nor inherited check leaves. Token/component/FFN/head declare no such leaf. These authored checks, independent mathematical authority, cross-language parity and browser/accessibility verification all remain **UNRUN**.
+
+## Optional: derive one fixed feature row without inventing a fixture
+
+The actual source remains the numerical authority. For understanding its exact-real counterpart, start with A's embedding `(1,0)`. Its mean is 1/2 and its population variance is 1/4. With normalization epsilon 1, the normalized row is `(α,−α)`, where `α=(1/2)/sqrt(5/4)=1/sqrt(5)`. A single allowed attention key has weight one, so identity projections and position-zero rotation return that row. The first residual is `(1+α,−α)`.
+
+Its mean is again 1/2. Put `d=1/2+α`; centering gives `(d,−d)`, variance d², and the second normalized row is `(r,−r)` with `r=d/sqrt(1+d²)`. The fixed three-coordinate hidden affine produces `(r,−r,0)`. ReLU, which keeps positive entries and replaces nonpositive ones with zero, gives `(r,0,0)`. The fixed output projection returns `(r,0)`. Adding the residual gives `Y_A=(A,−α)`, where `A=1+α+r`. Swapping the input embedding coordinates gives `Y_B=(−α,A)`.
+
+At the initial readout, A's active scores are `(A,−α,0)`. Define `Z=exp(A)+exp(−α)+1`, `p=exp(A)/Z`, `q=exp(−α)/Z` and `s=1/Z`. Its exact-real EOS loss is `log(Z)`. The gradient consists of the feature-0 row `A*(p,q,s−1,0,0)`, feature-1 row `−α*(p,q,s−1,0,0)`, then bias row `(p,q,s−1,0,0)`. B swaps the two feature roles and the first two probabilities. Equal initial losses therefore do not imply equal selected documents or equal gradients.
+
+These symbols explain the source; they are not rounded feature constants to paste into a checkpoint. The actual trace saves each normalization, product, sum and represented feature. Binary64 associations, zero signs and elementary-function behavior must be considered separately when comparing implementations. In particular, a mixed-sign zero maximum can follow JavaScript's `Math.max` policy or Python's first-tie policy; any independent numerical witness must use one consistent admitted policy throughout its graph, rather than choose convenient signs at individual steps. That premise is separate from same-backend determinism and word preservation.
+
+## Recap and bridge
+
+- A full continuation state includes weights, optimizer memory and step, plus current prefetched order, cursor, epoch and future RNG state.
+- All 49 state/configuration floating words preserve bits, including signed zero; a short display is not a checkpoint.
+- Structural validation does not certify training origin. Normal-history relations remain consequences of normal transitions.
+- Same-state continuation follows by induction under the same deterministic context and backend; recovery mistakes can sometimes coincide.
+- Each saved NLL precedes its associated update. Three selected-example losses do not establish generalization or a scaling law.
+
+The next chapter, **Scaling Limits and Generalization**, separates capacity, compute, data quality and evaluation uncertainty. Reproducing three updates is a useful reliability property; evaluating what a trained model has learned requires further evidence.

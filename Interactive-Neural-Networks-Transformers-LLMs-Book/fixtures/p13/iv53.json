@@ -1,0 +1,105 @@
+{
+  "chapter": "IV-53",
+  "status": "SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED",
+  "scope": "Complete independent ordered public binder after official owner source adoption. Actual five-question UI mathematics review remains pending fresh A2 publication. All execution UNRUN.",
+  "provenance": "Hand-authored integer identities, IEEE hex words and exact expressions. No program/import/oracle/check/fixture generator executed. Complete 185-line Descartes C_FIRST_PREPARATION and owner 49-word addendum preserved read-only; C_MATH_REVIEW FIRST and zero-sign supplement saved before new A/B reads.",
+  "defaultInputs": {"seed": 0, "split": 1, "mode": 0, "etaWord": "3fb999999999999a", "optimizer": 1},
+  "caps": {"completedUpdates": 3, "epoch": 3, "checkpointUTF16Units": 8192, "tensorAxis": 64, "tensorCells": 4096, "steps": 512},
+  "lcg": [
+    {"seed": 0, "quotient": 0, "next": 1013904223, "bit": 0},
+    {"seed": 1013904223, "quotient": 392941, "next": 1196435762, "bit": 0},
+    {"seed": 3, "quotient": 0, "next": 1018897798, "bit": 0},
+    {"seed": 1018897798, "quotient": 394876, "next": 2365144877, "bit": 1},
+    {"seed": 4294967295, "quotient": 1664525, "next": 1012239698, "bit": 0}
+  ],
+  "words": [
+    {"word": "0000000000000000", "halves": [0, 0], "value": "+0"},
+    {"word": "8000000000000000", "halves": [-2147483648, 0], "value": "-0"},
+    {"word": "3ff0000000000000", "halves": [1072693248, 0], "value": "1"},
+    {"word": "bff0000000000000", "halves": [-1074790400, 0], "value": "-1"},
+    {"word": "3fe0000000000000", "halves": [1071644672, 0], "value": "1/2"},
+    {"word": "3fd0000000000000", "halves": [1070596096, 0], "value": "1/4"},
+    {"word": "3fc0000000000000", "halves": [1069547520, 0], "value": "1/8"},
+    {"word": "0000000000000001", "halves": [0, 1], "value": "2^-1074"},
+    {"word": "8000000000000001", "halves": [-2147483648, 1], "value": "-2^-1074"},
+    {"word": "7fefffffffffffff", "halves": [2146435071, -1], "value": "(2^53-1)*2^971"}
+  ],
+  "rnZeroSigns": [
+    {"id":"negative-plus-negative-zero","op":"+","left":"8000000000000000","right":"8000000000000000","result":"8000000000000000"},
+    {"id":"negative-plus-positive-zero","op":"+","left":"8000000000000000","right":"0000000000000000","result":"0000000000000000"},
+    {"id":"opposite-nonzero-cancel","op":"+","left":"3ff0000000000000","right":"bff0000000000000","result":"0000000000000000"},
+    {"id":"negative-equal-subtract","op":"-","left":"bff0000000000000","right":"bff0000000000000","result":"0000000000000000"},
+    {"id":"negative-minus-positive-zero","op":"-","left":"8000000000000000","right":"0000000000000000","result":"8000000000000000"},
+    {"id":"positive-minus-negative-zero","op":"-","left":"0000000000000000","right":"8000000000000000","result":"0000000000000000"},
+    {"id":"negative-zero-times-positive","op":"*","left":"8000000000000000","right":"3ff0000000000000","result":"8000000000000000"},
+    {"id":"negative-zero-times-negative","op":"*","left":"8000000000000000","right":"bff0000000000000","result":"0000000000000000"},
+    {"id":"positive-zero-times-negative","op":"*","left":"0000000000000000","right":"bff0000000000000","result":"8000000000000000"},
+    {"id":"negative-zero-divide-negative","op":"/","left":"8000000000000000","right":"bff0000000000000","result":"0000000000000000"},
+    {"id":"positive-zero-divide-negative","op":"/","left":"0000000000000000","right":"bff0000000000000","result":"8000000000000000"},
+    {"id":"negative-subnormal-tie-underflow","op":"*","left":"8000000000000001","right":"3fe0000000000000","result":"8000000000000000"},
+    {"id":"positive-subnormal-tie-underflow","op":"*","left":"0000000000000001","right":"3fe0000000000000","result":"0000000000000000"},
+    {"id":"subnormal-opposite-cancel","op":"+","left":"8000000000000001","right":"0000000000000001","result":"0000000000000000"},
+    {"id":"negative-subnormal-divide-two","op":"/","left":"8000000000000001","right":"4000000000000000","result":"8000000000000000"}
+  ],
+  "repeatedAdam": {
+    "inputGradientEachCoordinate": "1", "eta": "positive zero", "beta1": "1/2", "beta2": "1/2", "epsilon": "represented binary64 1e-8",
+    "steps": [
+      {"t": 1, "m": "1/2", "v": "1/2", "power": "1/2", "correction": "1/2", "mHat": "1", "vHat": "1", "root": "1"},
+      {"t": 2, "m": "3/4", "v": "3/4", "power": "1/4", "correction": "3/4", "mHat": "1", "vHat": "1", "root": "1"},
+      {"t": 3, "m": "7/8", "v": "7/8", "power": "1/8", "correction": "7/8", "mHat": "1", "vHat": "1", "root": "1"}
+    ],
+    "qualification": "Hand dyadic recurrence check of persistent m/v/t, not a substitute for the actual EOS gradients or generated training fixture. Each new helper power must equal the exact dyadic; root/exp/log proof remains conditional."
+  },
+  "normalHistory": {
+    "relations": ["epoch=floor(n/2)", "cursor=n mod 2", "rng=F^(epoch+1)(seed)", "order=H(rng)"],
+    "decoderGuards": false,
+    "structuralCounterexample": {"tAdam": 1, "completedUpdates": 1, "rng": 4294967295, "order": [0,1], "cursor": 0, "epoch": 0, "moments": "all zero"},
+    "headroom": "n+r<=3 and epoch+floor((cursor+r)/2)<=3, with all integer VALUES finite and in declared domains"
+  },
+  "recoveries": [
+    {"seed": 0, "split": 1, "mode": 2, "baselineSamples": [0,1,0], "resumedSamples": [0,1,0], "claim": "sample arithmetic may agree; future RNG differs"},
+    {"seed": 3, "split": 1, "mode": 2, "baselineSamples": [0,1,1], "resumedSamples": [0,1,0], "claim": "third sample identity changes; no universal loss/theta-divergence assertion"},
+    {"seed": 0, "split": 2, "mode": 3, "claim": "cursor reset is 0-to-0, so complete state can coincide"},
+    {"optimizer": 0, "mode": 1, "claim": "SGD moments already zero; intervention can coincide"}
+  ],
+  "codecFaults": [
+    {"word":"7ff0000000000000","code":"NONFINITE"},
+    {"word":"fff0000000000000","code":"NONFINITE"},
+    {"word":"7ff8000000000000","code":"NONFINITE"},
+    {"word":"800000000000000G","code":"INVALID_INPUT"},
+    {"word":"000000000000000","code":"INVALID_INPUT"}
+  ],
+  "invalidQueryJSON": ["{\"state\":{},\"state\":{},\"record\":{}}", "{\"state\":NaN,\"record\":{}}", "{\"state\":{},\"record\":{},}", "{\"state\":1e999,\"record\":{}}"],
+  "rawFaults": [
+    {"change":{"seed":-1},"code":"INVALID_INPUT","reason":"seed must be a uint32 integer."},
+    {"change":{"split":3},"code":"INVALID_INPUT","reason":"split must be numeric 1 or 2."},
+    {"change":{"mode":4},"code":"INVALID_INPUT","reason":"mode must be an integer from 0 to 3."},
+    {"change":{"eta":2},"code":"INVALID_INPUT","reason":"eta must be between 0 and 1."},
+    {"change":{"optimizer":2},"code":"INVALID_INPUT","reason":"optimizer must be numeric 0 or 1."},
+    {"change":{"seed":-1,"optimizer":null},"code":"NONFINITE","reason":"optimizer must be an actual finite number."},
+    {"change":{"split":3,"eta":"1"},"code":"NONFINITE","reason":"eta must be an actual finite number."}
+  ],
+  "maximumPolicy": {
+    "scope":"ONE known policy across every actual new graph maximum; separate from elementary accuracy and backend determinism",
+    "policies":["js:+0 wins mixed maximal zero ties","python:first maximal operand sign"],
+    "cases":[
+      {"operands":["8000000000000000","0000000000000000"],"js":"0000000000000000","python":"8000000000000000"},
+      {"operands":["0000000000000000","8000000000000000"],"js":"0000000000000000","python":"0000000000000000"},
+      {"operands":["8000000000000000","8000000000000000"],"js":"8000000000000000","python":"8000000000000000"},
+      {"operands":["8000000000000000","0000000000000000","3ff0000000000000"],"js":"3ff0000000000000","python":"3ff0000000000000"}
+    ],
+    "repeatedOrderedOperands":"same actual maximum word; intersect feasible global policies rather than choosing independently per step"
+  },
+  "adoptedInventory":{"steps":496,"tensors":389,"summaries":67,"texts":49,"floatWords":49,"draws":3},
+  "publicBindingObligations": [
+    "Exactly all five ordered roots status,outputs,steps,tensors,texts; unavailable faults require complete actual adopted code/reason records.",
+    "Both complete old tokenizers, both 57-tensor/six-field full forwards, scoped provenance and actual old prose.",
+    "Every same-evaluation readout/loss/gradient and old-memory/timestep optimizer operand across exactly six real updates.",
+    "Every new step/tensor, scalar output and ordered alias, word text, root text, all 49 float words and signed halves.",
+    "Full interrupted/decoded/restored/final state, detached equality and per-field comparisons, all actual RNG/prefetch events.",
+    "Exact word equality for new floating copies; no numeric-zero sign certificate from Fraction equality; parent V5 transports -0.0.",
+    "Review all five actual graded questions only after owner-adopted numerical FIRST and later UI exist.",
+    "No success from a private projection or a metadata-only shape check; full binding is source-complete after official owner adoption. Runtime evidence remains absent."
+  ],
+  "runtime": "All checks, imports, execution, training, parity, browser and acceptance UNRUN. No generated numerical fixtures. Source52/260/12 unchanged. Zero nested delegation and Git mutations."
+}
