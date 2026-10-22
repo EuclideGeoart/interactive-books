@@ -1,0 +1,46 @@
+{
+  "chapter": "IV-49",
+  "status": "SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED",
+  "provenance": "Handwritten states and logical/work facts; independent default math is in D1 FIRST and IV48 symbolicDefault. D2 complete public binding authored; runtime0, no generated evidence.",
+  "defaultState": {
+    "text": "ab", "merges": 0,
+    "e00": 1, "e01": 0, "e10": 0, "e11": 1, "e20": 0, "e21": 0, "e30": 0.5, "e31": 0.5, "e40": 1, "e41": 1,
+    "u00": 1, "u01": 0, "u02": 0, "u03": 0, "u04": 0, "u10": 0, "u11": 1, "u12": 0, "u13": 0, "u14": 0,
+    "b0": 0, "b1": 0, "b2": 0, "b3": 0, "b4": 0, "nextID": 97
+  },
+  "cases": [
+    {"id":"default-ab-plus-a", "patch":{}, "promptIDs":[97,98], "resultIDs":[97,98,97], "decoded":"aba", "V":3, "stoppedEOS":0, "work":[6,1,3,3,9,3], "adoptedFrameCount":375, "adoptedTensorCount":236},
+    {"id":"EOS-logical-only", "patch":{"nextID":512}, "promptIDs":[97,98], "resultIDs":[97,98,512], "decoded":"ab", "V":3, "stoppedEOS":1, "work":[2,0,0,0,0,2], "adoptedFrameCount":141, "adoptedTensorCount":82},
+    {"id":"one-a-plus-b", "patch":{"text":"a","nextID":98}, "promptIDs":[97], "resultIDs":[97,98], "decoded":"ab", "V":3, "stoppedEOS":0, "work":[4,1,2,2,4,2]},
+    {"id":"all-a-position-counterexample", "patch":{"text":"aa"}, "promptIDs":[97,97], "resultIDs":[97,97,97], "decoded":"aaa", "V":3, "stoppedEOS":0, "work":[6,1,3,3,9,3]},
+    {"id":"v4-actual-learned-decode", "patch":{"merges":1,"nextID":256}, "promptIDs":[256], "resultIDs":[256,256], "decoded":"abab", "V":4, "stoppedEOS":0, "work":[4,1,2,2,4,2]},
+    {"id":"fixed-observed-IDs-not-retokenized", "patch":{"merges":2,"nextID":256}, "promptIDs":[256], "resultIDs":[256,256], "decoded":"abab", "V":5, "stoppedEOS":0, "retokenizedIDs":[257], "work":[4,1,2,2,4,2]},
+    {"id":"v5-four-byte-append", "patch":{"text":"abab","merges":2,"nextID":257}, "promptIDs":[257], "resultIDs":[257,257], "decoded":"abababab", "V":5, "stoppedEOS":0, "work":[4,1,2,2,4,2]},
+    {"id":"ten-result-bytes", "patch":{"text":"ababab","merges":2,"nextID":257}, "promptIDs":[257,256], "resultIDs":[257,256,257], "decoded":"ababababab", "V":5, "stoppedEOS":0, "work":[6,1,3,3,9,3], "adoptedFrameCount":442, "adoptedTensorCount":255},
+    {"id":"attainable-EOS-source-maximum", "patch":{"text":"ababab","merges":2,"nextID":512}, "promptIDs":[257,256], "resultIDs":[257,256,512], "decoded":"ababab", "V":5, "stoppedEOS":1, "work":[2,0,0,0,0,2], "adoptedFrameCount":181, "adoptedTensorCount":101},
+    {"id":"editable-parameters", "patch":{"text":"ba","merges":2,"nextID":97,"e00":0.25,"e01":-0.5,"e10":-0.75,"e11":0.125,"u00":0.5,"u01":-1.25,"u10":-0.25,"u11":0.75,"b0":0.25,"b1":-0.5}, "promptIDs":[98,97], "resultIDs":[98,97,97], "decoded":"baa", "V":5, "stoppedEOS":0, "work":[6,1,3,3,9,3]}
+  ],
+  "workOrder": ["harnessRows","cachedNewRows","fullAppendRows","cachedScoreCells","fullAppendScoreCells","cacheEntries"],
+  "badPatches": [
+    {"id":"empty", "patch":{"text":""}, "code":"UNAVAILABLE"},
+    {"id":"three-unmerged-prompt-tokens", "patch":{"text":"aba"}, "code":"UNSUPPORTED_SIZE"},
+    {"id":"v4-three-pieces-over-prompt-cap", "patch":{"text":"ababab","merges":1}, "code":"UNSUPPORTED_SIZE"},
+    {"id":"surrogate", "patch":{"text":"\ud800"}, "code":"INVALID_INPUT"},
+    {"id":"unpaired-low-surrogate", "patch":{"text":"\udc00"}, "code":"INVALID_INPUT", "reason":"Unpaired low surrogate at UTF-16 offset 0."},
+    {"id":"surrogate-after-ascii", "patch":{"text":"a\ud800"}, "code":"INVALID_INPUT", "reason":"Unpaired high surrogate at UTF-16 offset 1."},
+    {"id":"utf16-first", "patch":{"text":"aaaaaa\ud800"}, "code":"UNSUPPORTED_SIZE"},
+    {"id":"byte-cap-first", "patch":{"text":"🦊🦊"}, "code":"UNSUPPORTED_SIZE"},
+    {"id":"no-normalization", "patch":{"text":"ééé"}, "code":"UNAVAILABLE"},
+    {"id":"invalid-inactive-E-before-EOS", "patch":{"nextID":512,"e40":3}, "code":"INVALID_INPUT"},
+    {"id":"invalid-inactive-bias-before-EOS", "patch":{"nextID":512,"b4":null}, "code":"NONFINITE"},
+    {"id":"next-bool-before-surrogate", "patch":{"text":"\ud800","nextID":true}, "code":"NONFINITE"},
+    {"id":"inactive-next-before-empty", "patch":{"text":"","nextID":256}, "code":"INVALID_INPUT"},
+    {"id":"old-numeric-before-next", "patch":{"e00":3,"nextID":null}, "code":"INVALID_INPUT"},
+    {"id":"text-type-first", "patch":{"text":null,"merges":null}, "code":"INVALID_INPUT"},
+    {"id":"next-not-integer", "patch":{"nextID":97.5}, "code":"INVALID_INPUT"},
+    {"id":"next-string", "patch":{"nextID":"97"}, "code":"NONFINITE"}
+  ],
+  "EOSAbsenceObligations": ["no appendCached neural row", "no full-append forward", "no new cache entry", "no phantom comparison delta/copy/tensor", "no empty TensorRecord", "logical EOS retained in ResultIDs and stripped by real decoder"],
+  "comparisonPolicy": "Validate both saved paths independently, compute actual RN cached-full deltas/absolute/running maxima, and report actual greedy IDs equal or different. Never impose Python float equality on TypeScript.",
+  "finalBinding": "complete-ordered-numeric-record; authored UNRUN"
+}

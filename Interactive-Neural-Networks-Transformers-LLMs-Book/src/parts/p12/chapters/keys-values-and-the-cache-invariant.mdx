@@ -1,0 +1,191 @@
+---
+chapterId: IV-48
+title: "Keys, Values and the Cache Invariant"
+description: "Build a real key/value cache from observed tokens, derive its absolute-position invariant, and distinguish reusable past features from new queries and unverified external payloads."
+prerequisites: [IV-44, IV-25]
+---
+
+import IV48Lab from '../IV48Lab';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import PythonSource from '../../../ui/PythonSource.astro';
+import wrapperSource from '../../../../code/python/p12/iv48.py?raw';
+import cacheSource from '../../../../code/python/p12/cache_reference.py?raw';
+import inferenceSource from '../../../../code/python/p11/inference_reference.py?raw';
+import choiceSource from '../../../../code/python/p11/choice_reference.py?raw';
+import tinySource from '../../../../code/python/p10/tiny_reference.py?raw';
+import iv39Source from '../../../../code/python/p09/iv39.py?raw';
+import bpeSource from '../../../../code/python/p09/bpe_reference.py?raw';
+import tokenSource from '../../../../code/python/p09/token_reference.py?raw';
+import componentSource from '../../../../code/python/p07/component_reference.py?raw';
+import ffnSource from '../../../../code/python/p07/ffn_reference.py?raw';
+import headSource from '../../../../code/python/p06/head_reference.py?raw';
+
+Suppose a decoder has processed `ab`, and another a arrives. Earlier attention keys and values already exist. Can we retain those numbers and calculate only the new row? We can, provided we preserve exactly which prefix, positions and model produced them.
+
+**Learning objective:** Identify which per-layer past tensors a decoder can reuse.
+
+<IV48Lab client:load />
+
+Start with text `aba`, zero merges and the reset parameters. Follow the cache as observed IDs97,98,97 enter at positions0,1,2. Each stage adds one key and one value; its query is new. Compare saved rows with the separate full-prefix calculation. Editing the text, merge count or model parameters starts a fresh calculation, rather than carrying an old cache into a changed model.
+
+Use **Saved growth prefix** to select the third append, at absolute position2. The **Cached** path shows its one new query at local row0. Switch **Saved neural path** to **Full**: the query selector now selects the corresponding absolute row2 of the single final-prefix reference. You can then explicitly select an earlier full row to inspect its causal mask. The full call still contains all final-prefix keys; its earlier queries assign future keys probability0. Switching paths again restores the row corresponding to the selected growth prefix.
+
+**Attention key** chooses the saved dot-product operands, and **Active compact class** chooses the saved readout and probability operands. Open the operation tables to follow each product and running sum; the complete-path details retain every operation, and the tensor inspector supplies all values and named axes. These selectors read the saved record and preserve the trace cursor and graded answers. Editing a native text or numeric control, pressing **Reset example**, or seeking with **Previous step**, **Next step** or **Calculation step** clears answers. Invalid input displays its reason and removes the unavailable calculation and its questions; it does not reuse a previous answer.
+
+Review <PrerequisiteLink id="IV-44" /> for prefill and <PrerequisiteLink id="IV-25" /> for causal attention. Book II's <PrerequisiteLink id="II.9" /> explains products; Book III's <PrerequisiteLink id="III-16" /> explains class probabilities. These are the same disclosed, hand-set, untrained weights. Reusing intermediate values neither trains the model nor improves its learned capabilities.
+
+## What exactly do we retain?
+
+A **token** is a piece named by an integer ID. An **embedding** looks that ID up in a table E; it does not treat97 as a numerical feature. A **query** Q compares the current token with candidate **keys** K. Their normalized comparison weights mix **values** V into an attention output. One **head** performs one such mixture; this model has one head and two features per row.
+
+A **KV cache** stores past keys and values for later queries. Its **invariant** is the statement that must remain true after every append. Let N be the number of cached IDs, j a past position and E[id_j] the embedding gathered through the compact ID map. Write LN1 for the first feature layer normalization and R_j for rotation at absolute position j. Here the query, key and value projection matrices are all identity matrices, so
+
+$$
+z_j=\mathrm{LN1}(E[id_j]),\qquad k_j=R_jz_j,\qquad v_j=z_j,
+\qquad 0\leq j<N.
+$$
+
+The cache contains these **already rotated keys** and **unrotated values**, in exactly that ID order. It also records the model parameters, kernel revision and positions0 through N−1. It contains no old queries, attention outputs, logits or class probabilities. Those can remain in the learning trace without becoming cache contents.
+
+Why omit old queries? At the next position we ask a new comparison question. We need its new Q against all available K, then the corresponding V mixture. Recalculating an earlier query's answer is unnecessary for that new row. A larger decoder repeats this arrangement separately at each layer; one layer's cache cannot stand in for another's.
+
+## Read the dimensions before the numbers
+
+A **tensor** is an array with named dimensions; its **shape** gives their lengths. B is batch count, H head count, D feature width, Dk query/key width and Dv value width. Here B=H=1 and D=Dk=Dv=2. At append let Tk=N+1 be the available key count. V in a shape for class probabilities means vocabulary count, rather than the value tensor.
+
+<div class="table-scroll" role="region" aria-label="Cache append shapes with explicit query and key axes" tabindex="0">
+
+| Quantity | Shape; named axes | Meaning |
+| --- | --- | --- |
+| New embedding, LN1, residuals, LN2, final Y | `[1,1,2]`; B, local T, D | One new feature row, at absolute position N |
+| New rotated Q | `[1,1,1,2]`; B, H, Query, Dk | One comparison vector |
+| Cached rotated K | `[1,1,Tk,2]`; B, H, CachePosition, Dk | Every available key |
+| Cached unrotated values | `[1,1,Tk,2]`; B, H, CachePosition, Dv | Every available value |
+| Scores, allowed mask, attention weights | `[1,1,1,Tk]`; B, H, Query, Key | One query against Tk keys |
+| FFN hidden row | `[1,1,3]`; B, local T, HiddenFeature | Three computed hidden coordinates |
+| New logits | `[1,V]`; Position, Class | One new active readout row |
+| New class probability vector | `[V]`; Class | Distribution over V possible next tokens |
+
+</div>
+
+A **logit** is a class score before normalization. The stored E is `[5,2]`, readout U is `[2,5]`, and bias is `[5]`. Their compact row map is `[97,98,512,256,257]`: a, b, EOS, ab, abab. With m merges only V=3+m classes are active. At reset V=3, including EOS512; five stored rows do not imply five prediction classes. IDs and position evidence are int32, permissions are boolean, and neural arithmetic is binary64. Display precision does not alter saved operands.
+
+The comparison stacks the N actual probability vectors into matching `[N,V]` cached/full operands with axes Position,Class. This stacking does not compute extra queries.
+
+The raw state has27 fields: text plus merges, ten E entries, ten U entries and five biases. For example, `e30` is embedding row3/feature0, `u12` is feature1/class2, and `b2` is EOS bias. E/U entries lie in [−2,2], biases in [−4,4], and merges is integer0..2.
+
+The empty cache has N=0 and empty metadata arrays. It has no artificial zero-length TensorRecord. After each append there are N keys and N values, with two scalar coordinates apiece.
+
+## Work through a, then b, then a
+
+The following expressions are exact real mathematics, separate from machine evaluation. **Layer normalization** centers a row's features and divides by the square root of population variance plus epsilon1. Its scale gamma is1 and offset beta is0. For reset a=(1,0), mean=1/2, centered features=(1/2,−1/2), variance=(1/4+1/4)/2=1/4. Thus its denominator is √5/2. Define α=1/√5 and u=(α,−α). Then LN1(a)=u and LN1(b)=−u.
+
+**RoPE**, rotary positional encoding, rotates Q and K through t radians at absolute position t:
+
+$$
+R_t(x,y)=(x\cos t-y\sin t,\ x\sin t+y\cos t).
+$$
+
+Values never undergo that rotation. At position0, R₀ is identity. The first key and value are u; the first query is u. Its dot product is α²+(−α)²=2/5; dividing by √Dk=√2 gives g=√2/5. Only that key exists, so softmax gives weight1 and attention output u.
+
+At position1, observed b supplies −u. Append key −R₁u and value −u; retain the first pair unchanged. The new query −R₁u gives scores `(−g cos1,g)` in key order. Softmax subtracts maximum g and exponentiates. Put e=exp(−g(1+cos1)); the denominator is `(0+e)+1`, and weights are `(e/(e+1),1/(e+1))`. The first mixed coordinate is `0+p0·α+p1·(−α)`, the second `0+p0·(−α)+p1·α`. Thus attention is `(2p0−1)u`, with a negative coefficient because p0<1/2.
+
+At position2, a supplies u again. Append R₂u and u. The cache is now
+
+$$
+K=[u,-R_1u,R_2u],\qquad V_{\mathrm{values}}=[u,-u,u].
+$$
+
+Query R₂u has scores `(g cos2,−g cos1,g)`. The self dot product is2α²; the earlier products simplify to2α²cos2 and −2α²cos1 before division by√2. Define
+
+$$
+e_0=\exp(g(\cos2-1)),\quad e_1=\exp(-g(1+\cos1)),\quad
+Z=((0+e_0)+e_1)+1.
+$$
+
+The attention weights are `(e0/Z,e1/Z,1/Z)`. Let h=(e0−e1+1)/Z=1−2e1/Z; then the mixed value is `(αh,−αh)`. Here 0<h<1. Earlier queries were not recomputed to obtain it.
+
+The remaining operations are row-local. A **residual** adds the original embedding: R1=(1+αh,−αh). Its mean is1/2; put d=1/2+αh and r=d/√(1+d²). The second normalization gives `(r,−r)`. The fixed **feed-forward network**, or FFN, projects to `(r,−r,0)`, applies **ReLU** (negative values become0), then projects `(r,0,0)` back to `(r,0)`. The second residual gives Y=(1+αh+r,−αh).
+
+Reset readout maps Y to active logits `(Y0,Y1,0)`. With maximum M=Y0, the class denominator is `((0+1)+exp(Y1−M))+exp(−M)`. Dividing those three terms by that denominator gives all class probabilities. The largest logit chooses a/97. That is a prediction **after** observed `aba`, separate from the a we supplied as input.
+
+## Why reuse works, and when it stops working
+
+**Causal** attention allows key j only when j≤the query's absolute position. A future token cannot alter an earlier row through attention. Normalization and the FFN act within each row, so they cannot carry a future token backward either. Earlier K/V stay valid for the same model, IDs and positions. The separate full-prefix reference can therefore compare each incremental result with its corresponding full row.
+
+The append row's local array index is0; its absolute position is N. At `ab` plus a, all three available keys satisfy j≤2. Using local0 would wrongly hide keys1 and2. Rotating at0 would also change scores. Rotating retained keys again or rotating values violates the invariant.
+
+Equal values can conceal a bug: for `aaa`, every value is u, so any normalized weight row mixes to u in exact arithmetic. Wrong position-dependent scores might leave the final answer unchanged. Inspect K and scores as well as predictions. Agreement on one chosen ID is weaker evidence than agreement on the complete calculation.
+
+The reuse policy compares all26 numeric model fields and the revision. A changed embedding can invalidate old K/V. A readout-only edit need not mathematically change these one-layer K/V, but the deliberately conservative policy invalidates them too. An inactive embedding edit is similarly rejected for reuse. Numerical equality treats signed zeros as equal. Requested prefix order must match separately: a cache for `ab` cannot answer a request for `ba` merely because both have two entries.
+
+**Trust boundary:** structural checks establish supported shapes, finite entries, IDs, positions and matching metadata. They cannot establish that external finite K/V were actually computed from the claimed model. Freezing prevents later mutation; it does not certify provenance. External helper callers must supply a coherent cache as a precondition. The app constructs caches internally; it accepts no raw learner K/V. Independent numerical witnesses remain a separate later check.
+
+## Bounds and useful edits
+
+Raw text must be a/b only, at most6 UTF-8 bytes, without trimming or normalization. Actual BPE learns from fixed `abab`, uses0..2 merges and inserts no EOS. It runs once; the resulting observed sequence must contain1..3 tokens. Oversized input is rejected rather than cropped. Exact own fields, actual string type and all26 numeric fields validate before text semantics, including unused parameters. The text guard checks the outer UTF-16 limit before strict surrogate handling, then actual bytes, alphabet and emptiness.
+
+Try `aaa` to expose equal-value camouflage; then restore `aba`. Change merges to see that character count and cache-entry count differ. Change an embedding and inspect both new projections and the rebuilt cache. The five graded checks belong to the lab and use its actual saved calculation; their corrective feedback explains the relevant dependency or arithmetic.
+
+For the work check, each of N growth appends contributes one query row. Their key counts are1,2,…,N, so the cached raw-score-cell total is N(N+1)/2. The single full reference computes N rows and N² raw scores. At reset N=3: the two paths use3+3=6 neural rows in this comparison harness, with6 cached score cells and9 full score cells. These counts describe operations, not elapsed time.
+
+The lab's five checks progress from cache contents to live shapes, live work, interpretation of the saved winner/probability and error magnitudes, then the equal-value counterexample. For the shape check, use the **final** growth append even if your current inspector shows an earlier prefix: its Q has one query, K has N positions, attention probabilities have N keys and class probabilities have V entries. For the evidence check, expand all six comparison families. Each table shows both actual operands, signed delta, absolute error and running maximum; the retained-copy flag answers a separate question about unchanged old coordinates. The exercise definitions and corrective explanations are rendered once in the lab above.
+
+## Follow the actual Python source
+
+Each panel imports a maintained file as raw text. Keep the relative directories intact: the loaders resolve dependencies from their own file locations. NumPy and Python's standard library are required for later execution. Reading these panels does not run code or establish Python/TypeScript parity. The entry point accepts no arguments for fresh defaults, one complete replacement JSON state, or `-` for a complete state on standard input; a partial object is not an edit patch. Its strict JSON parser rejects duplicate keys and non-JSON `NaN`, `Infinity` and `-Infinity`. Invalid input returns an unavailable record with a code and reason, rather than stale numerical results. The explicit `--self-check` mode is separate from a state query; ordinary queries invoke no self-checks.
+
+**Chapter entry — `code/python/p12/iv48.py`.** Begin with guarded `derive_iv48`, which calls `cache_growth` in the adjacent cache module. `_raw_state(state)` checks all27 fields through the old Tiny raw/numeric validators before text semantics. `cache_prompt(text,merges)` calls actual IV39 once, with fixed corpus `abab`, EOS off and the three-token bound. Follow setup and tokenizer evidence, `empty_cache`, then one genuine `append_cached` and growth-count record for each observed ID. One `scoped_forward` under `reference` computes the entire final prefix independently. Six `compare_values` calls compare actual K, V, weighted attention, Y, logits and class probabilities. Growth metadata and finish evidence then reach `chapter_record`, which detaches the complete ordered `status`, `outputs`, `steps`, `tensors`, `texts` record. Summary outputs precede every saved step-output alias; no arithmetic evidence is dropped.
+
+<PythonSource source={wrapperSource} />
+
+**Cache mechanics — `code/python/p12/cache_reference.py`.** `empty_cache` validates parameters and creates empty metadata. `prefill_cache` performs the real full forward and copies its rotated K and unrotated V. `append_cached` first checks structure, model identity and requested prefix, then gathers only the new embedding. Follow its two-product score sums, ascending-key softmax and value mixture, residuals, normalization, FFN and active readout. The scalar products and running sums correspond to the hand derivation above; they are not an animation or a slice of recomputed old queries. Its external coherence precondition remains explicit.
+
+<PythonSource source={cacheSource} />
+
+**Dependency loader and saved rules — `code/python/p11/inference_reference.py`.** The cache module loads this file to obtain its Tiny decoder, IV39 tokenizer and BPE/codec bindings. The new wrappers use their own `_raw_state` and `cache_prompt`; they do not call this file's old `inference_state`, `prompt_bpe` or uncached inference composition. Its `_tokenizer_rules` extracts actual learned rules from saved tokenizer tensors for IV-49's reverse decoder. IV-48 instead retains IV39's existing prompt reconstruction. The complete file stays visible because loading its dependencies is part of the actual source closure.
+
+<PythonSource source={inferenceSource} />
+
+**Class normalization and choice — `code/python/p11/choice_reference.py`.** `direct_distribution` takes all active computed logits, subtracts their maximum, exponentiates and accumulates the denominator in compact class order. Its strict greater-than winner update keeps the lowest compact class on exact ties. Attention weights over positions and these probabilities over next-token classes are different arrays.
+
+<PythonSource source={choiceSource} />
+
+**Unchanged full decoder — `code/python/p10/tiny_reference.py`.** `forward_tiny` gathers observed IDs, normalizes, projects, rotates Q/K, performs full causal attention, adds residuals, applies the FFN and reads out active logits. This supplies the separate complete reference path. Its objective and derivative functions also remain visible in the file; these cache lessons do not call them or train parameters. The loader temporarily supplies the intended component module for the FFN's bare import, then restores the prior module binding.
+
+<PythonSource source={tinySource} />
+
+**Tokenizer composition — `code/python/p09/iv39.py`.** `derive_iv39` learns from the fixed corpus and applies the learned rules to the prompt, retaining actual tokenizer evidence. Prompt tokenization runs once with automatic EOS insertion off. A later ID append is not a request to tokenize the reconstructed characters again.
+
+<PythonSource source={iv39Source} />
+
+**Learned rules and reverse expansion — `code/python/p09/bpe_reference.py`.** `train_bpe` counts pairs and selects replacements using the declared tie order. `encode_bpe` applies ranked rules. `decode_bpe_ids` expands the actual supplied IDs with those rules and the explicit EOS policy. Distinct module instances can load this same source; the raw disclosure is by unique source file.
+
+<PythonSource source={bpeSource} />
+
+**Strict text codec — `code/python/p09/token_reference.py`.** `utf16_length`, `utf8_encode` and `utf8_decode` distinguish code units, Unicode scalar values and bytes. A scalar value is a Unicode character number excluding the surrogate range. Invalid surrogates do not silently become replacement characters. Integer token evidence remains separate from floating neural features.
+
+<PythonSource source={tokenSource} />
+
+**Feature-local normalization and residuals — `code/python/p07/component_reference.py`.** `feature_norm` saves means, centered values, squared deviations, population variance and epsilon-inside-root division. `same_shape_add` checks matching named shapes before adding residual features. Neither operation mixes token positions.
+
+<PythonSource source={componentSource} />
+
+**Three-coordinate feed-forward network — `code/python/p07/ffn_reference.py`.** `feed_forward` records hidden projection products, bias addition, each ReLU and the output contraction. Its zero third hidden coordinate is calculated, not dropped. Follow both feature sums back to the second residual Y.
+
+<PythonSource source={ffnSource} />
+
+**Projection and full attention primitives — `code/python/p06/head_reference.py`.** `project_heads` supplies explicit Q/K/value projection and layout conversion. The full decoder uses `attend_heads` and `join_heads`; their coupled full-query/full-key layout is why the new cache module separately implements one-query attention and output projection. Reusing projections does not justify pretending an old square attention result was a cached row.
+
+<PythonSource source={headSource} />
+
+Declared self-checks are separate later actions, not evidence supplied by displaying a file. In particular, the old IV-39 self-check calls its BPE self-check internally; those are not two independent explicit invocations. The independent oracle is separate from this canonical implementation. Its future assessment must examine the actual produced records rather than import the canonical calculation as its authority.
+
+## Recap and bridge
+
+- Retain rotated past K and unrotated past V, together with the exact prefix and model identity.
+- Compute a new Q/K/V row at absolute position N, then attend to all N+1 available keys.
+- Causality supports reuse; finite metadata and freezing alone cannot certify arbitrary payloads.
+- Compare actual operands and differences, not just the predicted ID or a presumed zero error.
+
+Next, IV-49 places a genuine cached append beside a separate full-prefix calculation and distinguishes shared prefill work from each path's new work.

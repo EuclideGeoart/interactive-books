@@ -1,0 +1,62 @@
+{
+  "chapter": "IV-48",
+  "status": "SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED",
+  "provenance": "Handwritten states, integer facts and symbolic real anchors from independent D1 FIRST. D2 complete public binding authored; no generated fixtures or evaluated numerical claims.",
+  "defaultState": {
+    "text": "aba", "merges": 0,
+    "e00": 1, "e01": 0, "e10": 0, "e11": 1, "e20": 0, "e21": 0, "e30": 0.5, "e31": 0.5, "e40": 1, "e41": 1,
+    "u00": 1, "u01": 0, "u02": 0, "u03": 0, "u04": 0, "u10": 0, "u11": 1, "u12": 0, "u13": 0, "u14": 0,
+    "b0": 0, "b1": 0, "b2": 0, "b3": 0, "b4": 0
+  },
+  "symbolicDefault": {
+    "a": "1/sqrt(5)", "u": "[a,-a]", "g": "sqrt(2)/5",
+    "keys": "[u,-R_1(u),R_2(u)]", "values": "[u,-u,u]",
+    "lastScores": "g*[cos(2),-cos(1),1]",
+    "e0": "exp(g*(cos(2)-1))", "e1": "exp(-g*(1+cos(1)))",
+    "h": "(1+e0-e1)/(1+e0+e1)", "r": "(.5+a*h)/sqrt(1+(.5+a*h)^2)",
+    "Y": "[1+a*h+r,-a*h]", "logits": "[Y0,Y1,0]",
+    "probabilities": "exp(logit-max)/sum_active_3(exp(logit-max))",
+    "nextID": 97
+  },
+  "cases": [
+    {"id":"default-three-appends", "patch":{}, "ids":[97,98,97], "V":3, "positions":[0,1,2], "adoptedFrameCount":371, "adoptedTensorCount":306},
+    {"id":"one-token", "patch":{"text":"a"}, "ids":[97], "V":3, "positions":[0]},
+    {"id":"equal-values-hide-position-downstream", "patch":{"text":"aaa"}, "ids":[97,97,97], "V":3, "positions":[0,1,2], "inspect":"K and scores; ideal attention alone is invariant"},
+    {"id":"learned-ab-v4", "patch":{"text":"ab","merges":1}, "ids":[256], "V":4, "positions":[0], "lastY":[0.5,0.5], "lastLogits":[0.5,0.5,0,0]},
+    {"id":"learned-abab-v5", "patch":{"text":"abab","merges":2}, "ids":[257], "V":5, "positions":[0], "lastY":[1,1], "lastLogits":[1,1,0,0,0]},
+    {"id":"six-bytes-three-pieces", "patch":{"text":"ababab","merges":1}, "ids":[256,256,256], "V":4, "positions":[0,1,2], "lastY":[0.5,0.5], "lastLogits":[0.5,0.5,0,0]},
+    {"id":"six-bytes-two-pieces", "patch":{"text":"ababab","merges":2}, "ids":[257,256], "V":5, "positions":[0,1]},
+    {"id":"attainable-source-maximum", "patch":{"text":"ababaa","merges":2}, "ids":[257,97,97], "V":5, "positions":[0,1,2], "adoptedFrameCount":431, "adoptedTensorCount":325},
+    {"id":"editable-embedding-readout-bias", "patch":{"text":"ba","merges":2,"e00":0.25,"e01":-0.5,"e10":-0.75,"e11":0.125,"u00":0.5,"u01":-1.25,"u02":1.75,"u03":0.25,"u04":-0.5,"u10":-0.25,"u11":0.75,"u12":-1.5,"u13":1.25,"u14":-1,"b0":0.25,"b1":-0.5,"b2":0.125,"b3":0.5,"b4":-0.25}, "ids":[98,97], "V":5, "positions":[0,1]},
+    {"id":"exact-low-compact-tie", "patch":{"text":"a","e00":0,"e01":0}, "ids":[97], "V":3, "positions":[0], "lastY":[0,0], "lastLogits":[0,0,0]}
+  ],
+  "badPatches": [
+    {"id":"empty", "patch":{"text":""}, "code":"UNAVAILABLE"},
+    {"id":"no-crop-four-tokens", "patch":{"text":"aaaa"}, "code":"UNSUPPORTED_SIZE"},
+    {"id":"utf16-before-surrogate", "patch":{"text":"aaaaaa\ud800"}, "code":"UNSUPPORTED_SIZE"},
+    {"id":"unpaired-surrogate", "patch":{"text":"\ud800"}, "code":"INVALID_INPUT"},
+    {"id":"unpaired-low-surrogate", "patch":{"text":"\udc00"}, "code":"INVALID_INPUT", "reason":"Unpaired low surrogate at UTF-16 offset 0."},
+    {"id":"surrogate-after-ascii", "patch":{"text":"a\ud800"}, "code":"INVALID_INPUT", "reason":"Unpaired high surrogate at UTF-16 offset 1."},
+    {"id":"bytes-before-alphabet", "patch":{"text":"🦊🦊"}, "code":"UNSUPPORTED_SIZE"},
+    {"id":"six-bytes-unsupported-alphabet", "patch":{"text":"ééé"}, "code":"UNAVAILABLE"},
+    {"id":"no-trim", "patch":{"text":" ab"}, "code":"UNAVAILABLE"},
+    {"id":"text-type-first", "patch":{"text":null,"merges":null}, "code":"INVALID_INPUT"},
+    {"id":"all-numeric-before-text-domain", "patch":{"text":"","b4":null}, "code":"NONFINITE"},
+    {"id":"inactive-E-validated", "patch":{"e40":3}, "code":"INVALID_INPUT"},
+    {"id":"numeric-bool", "patch":{"u04":true}, "code":"NONFINITE"},
+    {"id":"fractional-merges", "patch":{"merges":0.5}, "code":"INVALID_INPUT"}
+  ],
+  "helperAndMutationObligations": [
+    "numeric EOS512 is a genuine row; outer49 EOS is not",
+    "all26 identity includes readout-only and inactive embedding edits; signed zeros agree",
+    "expectedPrefixIDs wrong order or ID rejects before capacity",
+    "bad positions precede changed model; huge integer ID/position must produce signed faults",
+    "all four containers/descriptors/shapes precede entry arithmetic",
+    "ordinary-array prototype/accessor/hole/extra/symbol cases require JS assurance",
+    "N3 append rejects; N0 emits metadata only, never zero-shape tensors",
+    "finite forged K/V satisfies structural precondition only; produced cache mutation rejects",
+    "wrong absolute RoPE, local-zero mask, double rotation, rotating V and old-Q recomputation reject",
+    "missing full F frames/57 tensors, stale aliases, wrong metadata/provenance or copied literal deltas reject"
+  ],
+  "counts": {"oldFullDefaultFramesByT":[57,112,169], "oldFullV5FramesByT":[63,124,187], "oldFullTensors":57, "ownerCurrentAppendFormula":"Tk+3V+45", "ownerCurrentAppendTensorsEmptyBefore":63, "ownerCurrentAppendTensorsNonemptyBefore":67, "wholeWrapper":"complete-ordered-numeric-record; authored UNRUN"}
+}

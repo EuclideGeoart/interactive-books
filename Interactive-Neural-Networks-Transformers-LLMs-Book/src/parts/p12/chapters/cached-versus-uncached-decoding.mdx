@@ -1,0 +1,231 @@
+---
+chapterId: IV-49
+title: "Cached Versus Uncached Decoding"
+description: "Compare a genuine one-row cached append with an independent full-prefix forward, deriving ab plus a, absolute-position masks, actual error evidence and honest work counts."
+prerequisites: [IV-48, IV-47]
+---
+
+import IV49Lab from '../IV49Lab';
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import PythonSource from '../../../ui/PythonSource.astro';
+import wrapperSource from '../../../../code/python/p12/iv49.py?raw';
+import cacheSource from '../../../../code/python/p12/cache_reference.py?raw';
+import inferenceSource from '../../../../code/python/p11/inference_reference.py?raw';
+import choiceSource from '../../../../code/python/p11/choice_reference.py?raw';
+import tinySource from '../../../../code/python/p10/tiny_reference.py?raw';
+import iv39Source from '../../../../code/python/p09/iv39.py?raw';
+import bpeSource from '../../../../code/python/p09/bpe_reference.py?raw';
+import tokenSource from '../../../../code/python/p09/token_reference.py?raw';
+import componentSource from '../../../../code/python/p07/component_reference.py?raw';
+import ffnSource from '../../../../code/python/p07/ffn_reference.py?raw';
+import headSource from '../../../../code/python/p06/head_reference.py?raw';
+
+Two calculations can answer the same next-token question while doing different amounts of work. One retains the prompt's keys and values; the other recalculates every observed row. We will give both calculations exactly the same token IDs, parameters and absolute positions, then compare their actual saved answers.
+
+**Learning objective:** Independently compute cached and full-prefix outputs for each step.
+
+<IV49Lab client:load />
+
+Start with prompt `ab`, zero merges and external nextID97, meaning a. Prefill processes `[97,98]` once. The cached branch processes one new row at absolute position2; the full branch independently processes `[97,98,97]`. Inspection selects saved evidence from these real paths. It does not change which arithmetic was performed or create a cached result by cropping a full result.
+
+Begin with **Cached** in **Saved neural path (inspection only)**. Switch to **Full** to inspect the matching absolute query N, which is2 at reset. **Saved query** also lets you explicitly inspect an earlier full row; switching paths again restores the corresponding append row. **Shared full prefill** contains only the original N rows, so its query selection is clamped to N−1. **Attention key** and **Active compact class** select actual saved score and readout operands. Open their operation tables and the complete-path details to follow products, sums, rotations and all three FFN coordinates; the tensor inspector retains every value and its metadata.
+
+Native input edits rebuild the calculation from its raw state. Editing, pressing **Reset example**, or seeking with **Previous step**, **Next step** or **Calculation step** clears graded answers. The inspection selectors preserve both answers and trace cursor because they only choose saved evidence. Invalid drafts display a reason and remove the unavailable calculation and its questions. With EOS selected, the path selector offers only the real prefill; there is no append path to inspect.
+
+Review <PrerequisiteLink id="IV-48" /> for the cache invariant and <PrerequisiteLink id="IV-47" /> for generation's choice-and-append loop. Book II's <PrerequisiteLink id="II.10" /> explains how operations join; its <PrerequisiteLink id="VIII.2" /> separates mathematical identities from machine values. Book III's <PrerequisiteLink id="III-41" /> reviews forward composition, while <PrerequisiteLink id="III-16" /> reviews output probabilities.
+
+## Fix the experiment before comparing it
+
+**Prefill** processes the supplied prompt. **Cached decoding** reuses its past attention keys and values when a new input arrives. **Uncached decoding** recalculates the extended prefix. These are forward calculations with disclosed, fixed, untrained weights: no targets, loss or parameter updates are involved.
+
+The appended ID is an externally controlled **observed input**, not a token selected by the model. At reset the last prefill row prefers b/98, but we deliberately append a/97. Both branches then predict what could follow `aba`. A generator such as IV-47 can feed its selected ID into this append primitive; this experiment isolates the primitive without adding unused sampling controls or a seed.
+
+A **token** is a piece with an integer public ID. Byte-pair encoding (**BPE**) learns rules from fixed corpus `abab`, then tokenizes the prompt once, with EOS insertion off. Compact rows `[0,1,2,3,4]` map to public IDs `[97,98,512,256,257]`: a, b, EOS, ab, abab. EOS means end of sequence. With m merges the active vocabulary size is V=3+m. At reset only a, b and EOS are output classes, although all five potential rows remain stored and validated.
+
+The **embedding** table E has shape `[5,2]`. Reset rows are `(1,0)`, `(0,1)`, `(0,0)`, `(1/2,1/2)`, `(1,1)`. The **readout** U has shape `[2,5]`, with rows `(1,0,0,0,0)` and `(0,1,0,0,0)`; its five biases are0. E supplies input features. U and bias turn final features into **logits**, scores for possible next tokens. Softmax normalizes the active logits into class probabilities.
+
+## Shapes distinguish a new query from all available keys
+
+A tensor is an array with named axes. Here batch B=1, head count H=1 and feature widths D=Dk=Dv=2. One attention **head** compares a query Q with keys K, then mixes values using normalized weights. Let N be the actual prompt-token count, Tk=N+1 the nonterminal extended length, j a key position and c an active compact class.
+
+<div class="table-scroll" role="region" aria-label="Cached and full-prefix append tensor shapes" tabindex="0">
+
+| Quantity | Cached append | Separate full-prefix append |
+| --- | --- | --- |
+| Gathered X, normalized rows, residuals, final Y; B,T,D | `[1,1,2]` | `[1,Tk,2]` |
+| Rotated queries; B,H,Query,Dk | `[1,1,1,2]` | `[1,1,Tk,2]` |
+| Available rotated keys; B,H,CachePosition,Dk for cache | `[1,1,Tk,2]` | `[1,1,Tk,2]` with full position axis |
+| Available unrotated values; last axis Dv | `[1,1,Tk,2]` | `[1,1,Tk,2]` |
+| Scores, allowed mask, attention weights; B,H,Query,Key | `[1,1,1,Tk]` | `[1,1,Tk,Tk]` |
+| FFN hidden features; B,T,HiddenFeature | `[1,1,3]` | `[1,Tk,3]` |
+| Logits; Position,Class | `[1,V]` | `[Tk,V]` |
+| Class probabilities; Class for the cached vector, Position,Class for full | `[V]` | `[Tk,V]` |
+
+</div>
+
+The class comparison places that cached vector alongside the full last row as matching `[1,V]` operands; it does not add a second query computation. The cached row has local array index0 and absolute position N. It must be compared with full row N. Both use key positions0 through N. A **causal mask** allows j≤the absolute query position, so every available key is allowed for this last query. Local0 is not a new position origin. ID/position evidence is int32, the mask is boolean, and floating arithmetic is binary64; formatted decimals are not new operands.
+
+## Reconstruct the shared prefill by hand
+
+The next expressions are exact real derivations, not executed numerical results. Layer normalization computes mean μ, population variance v and normalized feature d by
+
+$$
+\mu=(x_0+x_1)/2,\quad v=((x_0-\mu)^2+(x_1-\mu)^2)/2,\quad
+\mathrm{LN}(x)_d=(x_d-\mu)/\sqrt{v+1}.
+$$
+
+Epsilon1 is inside the square root; the fixed per-feature scale gamma1 and offset beta0 leave these outputs unchanged. For a=(1,0), μ=1/2, centered features=(1/2,−1/2), v=1/4 and divisor=√5/2. Define α=1/√5 and u=(α,−α). Then LN1(a)=u and LN1(b)=−u. Identity Q/K/value projections preserve those coordinates; for example the first projected feature is α·1+(−α)·0=α.
+
+RoPE, **rotary positional encoding**, applies
+
+$$
+R_t(x,y)=(x\cos t-y\sin t,\ x\sin t+y\cos t)
+$$
+
+to Q and K, using t radians at absolute position t. Values are not rotated. Prefill therefore saves K=`[u,−R1u]` and values=`[u,−u]`. At query0 only key0 is allowed. Its scaled score is g=2α²/√2=√2/5, weight1 and attention output u.
+
+For query1 the scores are `(−g cos1,g)`. Define e=exp(−g(1+cos1)) and p=e/(e+1). Subtracting maximum g gives exponential terms `(e,1)`; accumulating from0 gives `(0+e)+1`. The mixed value is `(2p−1)u`. Write δ=1−2p>0, so this is `(−αδ,αδ)`.
+
+A **residual** adds corresponding input features back. The b row becomes R1_b=(−αδ,1+αδ). Its mean is1/2. With d_b=1/2+αδ and r_b=d_b/√(1+d_b²), second normalization gives `(−r_b,r_b)`. The fixed **feed-forward network (FFN)** projects to three hidden coordinates, applies **ReLU** (retain positive values, replace negatives by0), then projects back. Here it maps `(−r_b,r_b,0)` to `(0,r_b,0)` and then `(0,r_b)`. The second residual gives Y_b=(−αδ,1+αδ+r_b).
+
+Readout produces logits `(−αδ,1+αδ+r_b,0)`, so b wins. For the earlier a row substitute attention u: d_a=1/2+α, r_a=d_a/√(1+d_a²), Y_a=(1+α+r_a,−α), and logits `(1+α+r_a,−α,0)`. Each row's complete three-class distribution subtracts its own maximum, exponentiates all three shifts and divides by their ordered sum.
+
+## Derive the new a without recomputing old rows
+
+Gather a=(1,0), normalize to u, and project new Q/K/value to u. Put c_t=cos t and s_t=sin t. Rotate the new Q and K at absolute2:
+
+$$
+q=k_{\mathrm{new}}=(\alpha(c_2+s_2),\alpha(s_2-c_2)).
+$$
+
+Append this key and the unrotated value u, retaining both old K/V rows unchanged. The first dot product is
+
+$$
+[\alpha(c_2+s_2)]\alpha+[\alpha(s_2-c_2)](-\alpha)=2\alpha^2c_2.
+$$
+
+The middle uses old key `−R1u`:
+
+$$
+[\alpha(c_2+s_2)][-\alpha(c_1+s_1)]
++[\alpha(s_2-c_2)][\alpha(c_1-s_1)]=-2\alpha^2c_1.
+$$
+
+The self product is `[α(c2+s2)]²+[α(s2−c2)]²=2α²`. The simplifications use cos(2−1)=cos1 and sin²2+cos²2=1. Actual floating products need not obey those simplified identities bit for bit. Dividing each dot sum by√2 gives scores `(g cos2,−g cos1,g)`; all three permissions are true.
+
+Subtract maximum g and exponentiate:
+
+$$
+e_0=\exp(g(\cos2-1)),\quad e_1=\exp(-g(1+\cos1)),\quad e_2=1,
+\qquad Z=((0+e_0)+e_1)+1,\quad p_j=e_j/Z.
+$$
+
+Here p_j are **attention weights**, distinct from output-class probabilities. Accumulate the first mixed coordinate as `((0+p0·α)+p1·(−α))+p2·α`, and the second as `((0+p0·(−α))+p1·α)+p2·(−α)`. In real arithmetic define h=p0−p1+p2=1−2p1; output is `(αh,−αh)`. Since e1<1=e2 and e0>0, p1<1/2 and 0<h<1. Identity output projection preserves the mixture.
+
+The remaining row is R1=(1+αh,−αh). Its mean1/2 gives centered features `(d,−d)` with d=1/2+αh, population variance d² and normalization divisor √(1+d²). Set r=d/√(1+d²)>0. LN2 is `(r,−r)`; FFN hidden preactivations are `(r,−r,0)`, ReLU gives `(r,0,0)` and the output contraction gives `(r,0)`. All three hidden coordinates participate; zero is a computed result. Thus
+
+$$
+Y=(1+\alpha h+r,-\alpha h).
+$$
+
+Write A=1+αh+r. Readout calculates two products, their sum and then bias for each active class: logits are `(A,−αh,0)`. Maximum A yields
+
+$$
+Z_{\mathrm{class}}=((0+1)+\exp(-\alpha h-A))+\exp(-A),\qquad
+P=(1,\exp(-\alpha h-A),\exp(-A))/Z_{\mathrm{class}}.
+$$
+
+P contains exactly three probabilities, including EOS. Adding two inactive zero-logit classes would change every probability. Strict computed-logit argmax chooses a/97; exact ties retain the lowest compact class. Rounded displayed probabilities do not decide ties.
+
+## What equivalence does, and does not, establish
+
+In the full-prefix path, causality preserves earlier K/V: the future key is forbidden for earlier queries, and normalization/FFN are row-local. Its last row uses the same new embedding, absolute2 rotation, ordered keys, mask and contractions as the cached append. This establishes exact-real equivalence. In deeper decoders the argument repeats inductively per layer, with separate layer caches.
+
+The comparison must retain both actual operands, their componentwise signed subtractions, absolute errors and running maxima for K, values, attention, Y, logits and P. For a coordinate i, let C_i be the cached operand and F_i its full-prefix counterpart. Start a running maximum m at0; calculate the signed subtraction Δ_i=C_i−F_i, absolute error a_i=|Δ_i|, then replace m by max(m,a_i). An early discrepancy cannot disappear because a later coordinate happens to match. These operations use stored values before display formatting.
+
+Retaining old cache entries unchanged within one implementation is a separate copy check. Neither check is replaced by writing0 into an expected-error field.
+
+Different elementary-function libraries can round sine, cosine or exp differently. Independent witnesses therefore assess each actual record under the declared numerical assumptions. They do not certify universal cross-language bit equality. Near a logit tie, small differences can change a valid argmax; exact cross-language ID agreement needs a certified margin or exact tie anchor. Two branches choosing a says less than their full logits and probability rows agreeing.
+
+For a concrete position error, reset BOTH new Q/K to0 but retain correct old keys. Scores become `(g,−g cos1,g)`, replacing e0 by1. Since e0<1, this changes p1 and h, yet a can still win. Unrotated keys, double-rotated old keys and rotated values supply other distinct wrong calculations. With all-a input, every value is u and normalized mixtures remain u in exact arithmetic, concealing some score errors downstream.
+
+## Count actual work without claiming a speed measurement
+
+Both branches share one real prefill. For a non-EOS append, actual harness neural rows are N+1+(N+1)=2N+2: N shared prefill rows, one cached row and N+1 full-reference rows. At reset that is2+1+3=6. The append attention stores Tk cached score cells versus Tk² full cells:3 versus9 at reset. The full kernel retains even future forbidden raw-score evidence; masking makes the corresponding probabilities0.
+
+Separate cold alternatives would cost N+1 cached rows and 2N+1 uncached rows, including their own prefills. Adding those totals would count this harness's shared prefill twice. Cached attention still reads all Tk keys and values; its next-query work grows with context. These are declared operation counts for a one-layer toy, not latency, speedup, heap usage or training-quality measurements. IV-50 develops the memory and cost accounting further.
+
+## EOS, token boundaries and invalidation
+
+Select nextID512. Logical IDs become `[97,98,512]`, strict decoding reconstructs `ab`, and execution stops after prefill. No new cache entry, append query, full append reference, comparison delta or placeholder zero tensor exists. Actual neural rows=N, not2N+2. The standalone numeric append helper permits observed active EOS; this wrapper's terminal policy deliberately stops before invoking it.
+
+With text `ab`, merges2 and nextID256, prompt IDs are `[256]` and logical append gives `[256,256]`, decoding to `abab`. Fresh BPE on those characters would produce `[257]`; that is a different token sequence. Both branches must retain actual observed boundaries and use learned rules for strict reverse decoding, without retokenizing after append.
+
+Cache reuse requires matching ordered requested IDs, positions and fixed revision. All26 numeric fields must match under the conservative policy, including readout-only and inactive embedding edits that need not mathematically alter past K/V. A changed embedding can directly invalidate them. Finite, frozen, correctly shaped external arrays still do not prove numeric coherence; external helpers require it as a precondition. The app builds caches from raw controls internally and never accepts raw K/V.
+
+Raw state has exactly28 fields: text, merges, ten E entries, ten U entries, five biases and nextID. All numeric fields, including inactive ones and nextID's active membership, validate before text semantics. E/U lie in [−2,2], biases in [−4,4], merges is integer0..2. Text is raw a/b, at most6 UTF-8 bytes; the outer UTF-16 guard precedes strict surrogate checks, actual bytes, alphabet and emptiness. Actual prompt BPE must yield1..2 IDs, extended neural input at most3. No invalid state is silently coerced, normalized or cropped; an invalid unused parameter remains invalid on EOS too.
+
+The lab's five actual graded checks give corrective feedback from the saved branch. Use the current prompt length, actual work and actual comparison operands when answering; a stopped branch has no append evidence to infer.
+
+The checks move from the meaning of shared prefill to live shapes, work counts, interpretation of saved predictions and errors, then reuse policy. On a non-EOS state, read the one-query Q, the key-axis score tensor, the class probability vector `[V]` and separate logits `[1,V]`. The work table distinguishes shared prefill from both append calls; the six comparison tables retain every operand and error coordinate. The evidence question reads actual winner probabilities and maxima, so no rounded probability or assumed zero error supplies the answer.
+
+After selecting EOS512, the shape check instead uses the actual prefill K and unchanged cache-entry count. The work check retains the N prefill rows and reports zero append rows/score cells because both calls are absent. The evidence check uses the real **prefill** prediction and probability; there are no append predictions or comparison magnitudes. For the transfer check, distinguish an actual change to the conservative all26 parameter identity from the narrower mathematical dependencies of old K/V. These are the same five lab questions with branch-aware feedback, defined once in the lab above.
+
+## Follow the actual Python source
+
+Each panel imports a maintained file as raw text. Keep the relative directories intact: the loaders resolve dependencies from their own file locations. NumPy and Python's standard library are required for later execution. Reading these panels does not run code or establish Python/TypeScript parity. The entry point accepts no arguments for fresh defaults, one complete replacement JSON state, or `-` for a complete state on standard input; a partial object is not an edit patch. Its strict JSON parser rejects duplicate keys and non-JSON `NaN`, `Infinity` and `-Infinity`. Invalid input returns an unavailable record with a code and reason, rather than stale numerical results. The explicit `--self-check` mode is separate from a state query; ordinary queries invoke no self-checks.
+
+**Chapter entry — `code/python/p12/iv49.py`.** Guarded `derive_iv49` calls `cached_vs_full` in the adjacent cache module. `_raw_state(state,True)` validates all28 fields, including active nextID, before text semantics. `cache_prompt(text,merges,2)` obtains the actual two-token-bounded prompt from IV39 once. Setup and tokenizer evidence precede one `prefill_cache` call and the logical append/stop decision. Non-EOS alone calls genuine `append_cached` under `cached` and separate `scoped_forward` under `uncached`; six actual comparison families and computed prediction/copy evidence follow. EOS omits those calls and their evidence entirely. Both branches extract the same saved learned rules through `_inference._tokenizer_rules(prompt)` and call `_bpe.decode_bpe_ids` on the retained result IDs, with terminal EOS stripping only on the stopped branch. Actual reverse steps, ID/byte tensors and finish counts then reach `chapter_record`, which detaches the complete ordered `status`, `outputs`, `steps`, `tensors`, `texts` record, with summaries before all saved step-output aliases.
+
+<PythonSource source={wrapperSource} />
+
+**Cache mechanics — `code/python/p12/cache_reference.py`.** `empty_cache` validates parameters and creates empty metadata. `prefill_cache` performs the real full forward and copies its rotated K and unrotated V. `append_cached` first checks structure, model identity and requested prefix, then gathers only the new embedding. Follow its two-product score sums, ascending-key softmax and value mixture, residuals, normalization, FFN and active readout. The scalar products and running sums correspond to the hand derivation above; they are not an animation or a slice of recomputed old queries. Its external coherence precondition remains explicit.
+
+<PythonSource source={cacheSource} />
+
+**Dependency loader and saved rules — `code/python/p11/inference_reference.py`.** The cache module loads this file for its Tiny decoder, IV39 tokenizer and BPE/codec bindings, and actually calls `_tokenizer_rules` to recover learned rules from saved tokenizer tensors. The new wrappers use their own `_raw_state` and `cache_prompt`; they do not call this file's old `inference_state`, `prompt_bpe` or uncached inference composition. Follow the saved-rule extraction into the strict reverse decoder, rather than treating it as another prompt tokenization. The complete file remains part of the disclosed dependency closure.
+
+<PythonSource source={inferenceSource} />
+
+**Class normalization and choice — `code/python/p11/choice_reference.py`.** `direct_distribution` takes all active computed logits, subtracts their maximum, exponentiates and accumulates the denominator in compact class order. Its strict greater-than winner update keeps the lowest compact class on exact ties. Attention weights over positions and these probabilities over next-token classes are different arrays.
+
+<PythonSource source={choiceSource} />
+
+**Unchanged full decoder — `code/python/p10/tiny_reference.py`.** `forward_tiny` gathers observed IDs, normalizes, projects, rotates Q/K, performs full causal attention, adds residuals, applies the FFN and reads out active logits. This supplies the separate complete reference path. Its objective and derivative functions also remain visible in the file; these cache lessons do not call them or train parameters. The loader temporarily supplies the intended component module for the FFN's bare import, then restores the prior module binding.
+
+<PythonSource source={tinySource} />
+
+**Tokenizer composition — `code/python/p09/iv39.py`.** `derive_iv39` learns from the fixed corpus and applies the learned rules to the prompt, retaining actual tokenizer evidence. Prompt tokenization runs once with automatic EOS insertion off. A later ID append is not a request to tokenize the reconstructed characters again.
+
+<PythonSource source={iv39Source} />
+
+**Learned rules and reverse expansion — `code/python/p09/bpe_reference.py`.** `train_bpe` counts pairs and selects replacements using the declared tie order. `encode_bpe` applies ranked rules. `decode_bpe_ids` expands the actual supplied IDs with those rules and the explicit EOS policy. Distinct module instances can load this same source; the raw disclosure is by unique source file.
+
+<PythonSource source={bpeSource} />
+
+**Strict text codec — `code/python/p09/token_reference.py`.** `utf16_length`, `utf8_encode` and `utf8_decode` distinguish code units, Unicode scalar values and bytes. A scalar value is a Unicode character number excluding the surrogate range. Invalid surrogates do not silently become replacement characters. Integer token evidence remains separate from floating neural features.
+
+<PythonSource source={tokenSource} />
+
+**Feature-local normalization and residuals — `code/python/p07/component_reference.py`.** `feature_norm` saves means, centered values, squared deviations, population variance and epsilon-inside-root division. `same_shape_add` checks matching named shapes before adding residual features. Neither operation mixes token positions.
+
+<PythonSource source={componentSource} />
+
+**Three-coordinate feed-forward network — `code/python/p07/ffn_reference.py`.** `feed_forward` records hidden projection products, bias addition, each ReLU and the output contraction. Its zero third hidden coordinate is calculated, not dropped. Follow both feature sums back to the second residual Y.
+
+<PythonSource source={ffnSource} />
+
+**Projection and full attention primitives — `code/python/p06/head_reference.py`.** `project_heads` supplies explicit Q/K/value projection and layout conversion. The full decoder uses `attend_heads` and `join_heads`; their coupled full-query/full-key layout is why the new cache module separately implements one-query attention and output projection. Reusing projections does not justify pretending an old square attention result was a cached row.
+
+<PythonSource source={headSource} />
+
+Declared self-checks are separate later actions, not evidence supplied by displaying a file. In particular, the old IV-39 self-check calls its BPE self-check internally; those are not two independent explicit invocations. The independent oracle is separate from this canonical implementation. Its future assessment must examine the actual produced records rather than import the canonical calculation as its authority.
+
+## Recap and bridge
+
+- Share one prefill, then compare a genuine cached new row with a separately computed full prefix.
+- Match absolute positions, ordered IDs, active vocabulary, parameters and causal permissions.
+- Exact-real equivalence, immutable copies and cross-library numerical agreement are different claims.
+- Count actual neural work; keep terminal EOS logical and absent neural evidence absent.
+
+IV-50 uses this distinction to calculate K/V storage and explain why less repeated work does not by itself establish lower measured latency.
