@@ -1,0 +1,710 @@
+---
+chapterId: IV-56
+title: "Low-Rank Adaptation (LoRA)"
+description: "Derive an additive low-rank update, follow its first factor gradients and simultaneous step, and distinguish trainable counts and structural rank from rounded numerical results."
+prerequisites: [IV-55, II.10]
+---
+
+import PrerequisiteLink from "../../../ui/PrerequisiteLink.astro";
+import IV56Lab from "../IV56Lab";
+import PythonSource from "../../../ui/PythonSource.astro";
+import transferSource from "../../../../code/python/p14/transfer_reference.py?raw";
+import iv55Source from "../../../../code/python/p14/iv55.py?raw";
+import loraSource from "../../../../code/python/p14/lora_reference.py?raw";
+import iv56Source from "../../../../code/python/p14/iv56.py?raw";
+
+Suppose a small model already has useful weights, but its new task asks for different answers. We could change every weight, as in the previous chapter. Another choice is to keep those weights and learn an addition made from two smaller matrices. We will calculate that addition, its first update, and the resulting predictions by hand.
+
+**Learning objective:** Derive $W_0+(\alpha/r)BA$ and compute gradients and trainable counts. Review <PrerequisiteLink id="IV-55" /> for the actual pretraining calculation and <PrerequisiteLink id="II.10" /> for matrix composition. These are the chapter's prerequisites.
+
+**Source checkpoint:** The lab and four complete Python source panels bind the actual IV56 implementation. The hand calculations explain its operations. SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED; no executed calculation, import or passing check is claimed.
+
+Start with the default case: identity-row $A$, zero $B$, one adapter update. The first four summaries show the final held-out loss, final training loss, factor trainable count and structural rank bound. They describe the whole experiment even when you inspect an earlier stage. The detailed walkthrough below explains the saved tables and controls.
+
+**Reading the saved numbers:** WORD means the exact 64-bit stored number pattern, including the sign of zero. VALUE means an abstract integer selector or count. For example, a copied factor zero retains its WORD sign, while a sample index is compared by integer VALUE.
+
+<IV56Lab client:load />
+
+## Keep a base, learn an addition
+
+A **parameter** is a stored model number. A **trainable** parameter is one the chosen update rule may replace. A **frozen base**, written $W_0$, is a matrix copied from the earlier training task and kept fixed during adaptation. Frozen does not mean zero: our base has two nonzero diagonal weights. An **adapter** is the trainable addition to that base.
+
+**Low-Rank Adaptation**, abbreviated **LoRA**, represents the addition as a product of two trainable matrices. A **factor** is one of the matrices in that product. We call the factors $A$ and $B$, and write
+
+$$
+c=\alpha/r,\qquad D=BA,\qquad \Delta W=cD,\qquad W_{\mathrm{eff}}=W_0+\Delta W.
+$$
+
+The symbol $\Delta$ means a change; $W_{\mathrm{eff}}$ is the effective matrix used to make predictions. The **rank setting** $r$ chooses the number of intermediate coordinates between the two factors. The positive scale setting $\alpha$ (alpha) and the quotient $c$ control the addition's magnitude. Neither setting is learned by gradient descent here.
+
+A **shape** states the size of each axis. We use column vectors for one sample. For this two-feature, two-output model, the shapes are as follows.
+
+<div class="table-scroll" role="region" aria-label="LoRA symbols, meanings and row by column shapes" tabindex="0">
+
+| Symbol | Meaning | Shape, rows by columns |
+| --- | --- | --- |
+| $\phi$ | Two fixed input features | $[2,1]$ |
+| $W_0$ | Frozen earlier readout | $[2,2]$ |
+| $r$ | One or two intermediate coordinates | One integer |
+| $A$ | Maps two features to $r$ coordinates | $[r,2]$ |
+| $B$ | Maps those $r$ coordinates to two outputs | $[2,r]$ |
+| $D=BA$, $\Delta W$, $W_{\mathrm{eff}}$ | Product, scaled addition, effective readout | Each $[2,2]$ |
+| $\widehat y=W_{\mathrm{eff}}\phi$ | Predicted output pair | $[2,1]$ |
+| $G_W,G_A,G_B$ | Loss gradients with respect to the three matrices | $[2,2]$, $[r,2]$, $[2,r]$ |
+
+</div>
+
+The inner dimensions in $[2,r][r,2]$ agree, so $BA$ is legal and has shape $[2,2]$. At $r=1$, reversing the order gives $AB:[1,1]$, which cannot be added to the base. A **transpose**, written with superscript $T$, exchanges rows and columns; it does not mean multiplying by another number. A **tensor** is an array with named axes; these matrices are two-axis tensors.
+
+There is a useful real-arithmetic picture: $A$ selects combinations of features and $B$ turns those combinations into output corrections. The specified numerical calculation first constructs all four entries of $W_{\mathrm{eff}}$, then uses the unchanged IV55 readout. It does not compute a separate $B(A\phi)$ shortcut. Equivalent algebra can round differently on a computer.
+
+## The complete small task
+
+A **sample** has one input $x$ and a target output pair $y$. A **feature** is a number made from the input. Our features are fixed ReLU values,
+
+$$
+\phi(x)=\begin{bmatrix}\max(0,x)\\\max(0,-x)\end{bmatrix}.
+$$
+
+ReLU means keep a positive argument and replace a negative argument with zero. For example, $x=-1/2$ gives features $(0,1/2)^T$. Only the first feature is active for positive inputs; only the second is active for negative inputs. We call each fixed feature direction with varying nonnegative magnitude a **ray**. We never train these features.
+
+The earlier **PRE** task asks the model to copy $\phi$. The later **ADAPT** task asks for $y=T\phi$, where
+
+$$
+T=\begin{bmatrix}1&1/2\\-1/2&1\end{bmatrix}.
+$$
+
+Thus $y_0=\phi_++(1/2)\phi_-$ and $y_1=(-1/2)\phi_++\phi_-$. The subscripts 0 and 1 name output rows. The eight samples, in their declared order, are:
+
+<div class="table-scroll" role="region" aria-label="All eight inputs, fixed features, PRE targets and ADAPT targets" tabindex="0">
+
+| Sample | $x$ | $\phi$ and PRE target | ADAPT target $(y_0,y_1)$ |
+| --- | --- | --- | --- |
+| Train 0 | $-1$ | $(0,1)$ | $(1/2,1)$ |
+| Train 1 | $-1/2$ | $(0,1/2)$ | $(1/4,1/2)$ |
+| Train 2 | $1/2$ | $(1/2,0)$ | $(1/2,-1/4)$ |
+| Train 3 | $1$ | $(1,0)$ | $(1,-1/2)$ |
+| Held-out 0 | $-3/4$ | $(0,3/4)$ | $(3/8,3/4)$ |
+| Held-out 1 | $-1/4$ | $(0,1/4)$ | $(1/8,1/4)$ |
+| Held-out 2 | $1/4$ | $(1/4,0)$ | $(1/4,-1/8)$ |
+| Held-out 3 | $3/4$ | $(3/4,0)$ | $(3/4,-3/8)$ |
+
+</div>
+
+The **prediction** is $\widehat y=W\phi$. Its **error** is $e=\widehat y-y$, prediction minus target. A **loss** is the scalar penalty we seek to reduce. For sample $j$, we square each output error, divide each square by 2, and add the halves:
+
+$$
+\ell_j=e_{j0}^2/2+e_{j1}^2/2,\qquad
+L_{\mathrm{train}}=(\ell_0+\ell_1+\ell_2+\ell_3)/4.
+$$
+
+The denominator is **four samples**, not eight scalar outputs. The held-out mean repeats the same calculation on the four held-out samples. Held-out errors do not contribute to a training gradient. This is two-output numerical regression: there are no tokens, probabilities, classification labels or language-model training.
+
+## Obtain the frozen base through two real PRE updates
+
+We start PRE with all four weights at positive zero. A **gradient** is a collection of derivatives: each entry describes how the training loss changes when one parameter changes slightly. **Stochastic gradient descent**, abbreviated SGD, subtracts learning rate times gradient. The **learning rate**, written $\eta$ (eta), is the multiplier controlling the proposed step size. Here every update uses all four training samples, so it is a full-batch update despite the conventional SGD name.
+
+Write $W=wI$ for these PRE states, where $I$ is the identity matrix, with ones on its diagonal and zeros elsewhere. On either feature ray, the nonzero error is $(w-1)v$, where $v=|x|$. At PRE stage 0, the diagonal-gradient products for the first feature, in training order, are $0,0,-1/4,-1$. Starting at zero, their running sums are $0,0,-1/4,-5/4$; dividing by 4 gives $-5/16$. For the second feature the products are $-1,-1/4,0,0$, with sums $-1,-5/4,-5/4,-5/4$, giving the same gradient. Both cross-weight gradients are zero.
+
+Each active feature has squared magnitudes $1$ and $1/4$. Its mean square is $(1+1/4)/4=5/16$. Therefore each diagonal gradient is $(5/16)(w-1)$. The fixed PRE rate is $1/2$:
+
+$$
+w_{p+1}=w_p-\tfrac12\tfrac5{16}(w_p-1)
+=\tfrac{27}{32}w_p+\tfrac5{32}.
+$$
+
+The index $p$ counts completed PRE updates. The first proposal is $0-(1/2)(-5/16)=5/32$. At that state the nonzero unit-input error is $-27/32$. The first-feature products are $0,0,-27/128,-27/32$; their sum is $-135/128$, and dividing by four gives $-135/512$. The second-feature products occur in the opposite feature positions and give the same sum. The second proposal is
+
+$$
+5/32-(1/2)(-135/512)=160/1024+135/1024=295/1024.
+$$
+
+All four proposals use the same old matrix and are committed together at each update. The frozen base is a copy of the final **evaluated** PRE matrix,
+
+$$
+W_0=\begin{bmatrix}295/1024&0\\0&295/1024\end{bmatrix}.
+$$
+
+<div class="table-scroll" role="region" aria-label="PRE stages zero through two with exact loss means and diagonal gradients" tabindex="0">
+
+| PRE stage | Diagonal $w$ | Diagonal error magnitude $1-w$ | Training loss | Held-out loss | Each diagonal gradient |
+| --- | --- | --- | --- | --- | --- |
+| 0 | $0$ | $1$ | $5/16$ | $5/32$ | $-5/16$ |
+| 1 | $5/32$ | $27/32$ | $3645/16384$ | $3645/32768$ | $-135/512$ |
+| 2 | $295/1024$ | $729/1024$ | $2657205/16777216$ | $2657205/33554432$ | $-3645/16384$ |
+
+</div>
+
+For any row in this table, its sample half-losses in training order are $(1-w)^2/2$, $(1-w)^2/8$, $(1-w)^2/8$, $(1-w)^2/2$. The running sums have multipliers $4,5,6,10$ of $(1-w)^2/8$; divide the last by 4. For held-out order the half-losses have multipliers $9,1,1,9$ of $(1-w)^2/32$; running multipliers are $9,10,11,20$, again divided by 4. The other output half-loss is zero in PRE. These operations give every loss above, rather than treating the base as a hand-set pretrained matrix. The final gradient is diagnostic: it does not cause a third PRE update.
+
+## Differentiate the readout before differentiating its factors
+
+Use $o$ for output row, $i$ for feature column and $j$ for sample. In components,
+
+$$
+\widehat y_{jo}=W_{o0}\phi_{j0}+W_{o1}\phi_{j1}.
+$$
+
+A **partial derivative** varies one coordinate while holding the others fixed. For one output half-loss, the derivative of $e^2/2$ with respect to $e$ is $e$. Subtracting a fixed target has derivative 1, and differentiating the prediction with respect to $W_{oi}$ gives $\phi_{ji}$. The **chain rule** multiplies these links:
+
+$$
+\frac{\partial\ell_j}{\partial W_{oi}}
+=\frac{\partial\ell_j}{\partial e_{jo}}
+\frac{\partial e_{jo}}{\partial\widehat y_{jo}}
+\frac{\partial\widehat y_{jo}}{\partial W_{oi}}
+=e_{jo}\cdot1\cdot\phi_{ji}.
+$$
+
+Consequently $(G_W)_{oi}=\frac14\sum_{j=0}^3e_{jo}\phi_{ji}$. Form each product, add in sample order from positive zero, and divide the sum by 4. This is the readout derivative even though we will update the factors rather than the base.
+
+Let $q=729/1024$ abbreviate the base's diagonal shortfall. At ADAPT stage 0, the errors in training order are $(-1/2,-q)$, $(-1/4,-q/2)$, $(-q/2,1/4)$, $(-q,1/2)$. They give the following complete four-coordinate contractions.
+
+<div class="table-scroll" role="region" aria-label="Every initial ADAPT readout gradient product, running sum and final mean" tabindex="0">
+
+| Coordinate | Four products in training order | Four running sums | Divide final sum by 4 |
+| --- | --- | --- | --- |
+| $W_{00}$ | $0,0,-q/4,-q$ | $0,0,-q/4,-5q/4$ | $-5q/16=-3645/16384$ |
+| $W_{01}$ | $-1/2,-1/8,0,0$ | $-1/2,-5/8,-5/8,-5/8$ | $-5/32$ |
+| $W_{10}$ | $0,0,1/8,1/2$ | $0,0,1/8,5/8$ | $5/32$ |
+| $W_{11}$ | $-q,-q/4,0,0$ | $-q,-5q/4,-5q/4,-5q/4$ | $-3645/16384$ |
+
+</div>
+
+## Apply the component chain rule to A and B
+
+The intermediate index $k$ runs from $0$ through $r-1$. Each effective weight is
+
+$$
+(W_{\mathrm{eff}})_{oi}=(W_0)_{oi}+c\sum_{k=0}^{r-1}B_{ok}A_{ki}.
+$$
+
+Vary one $A_{ki}$. It changes the two output rows in column $i$, with derivative $cB_{ok}$ in row $o$. Add the two loss contributions. Vary one $B_{ok}$ instead: it changes both feature columns in output row $o$, with derivative $cA_{ki}$ in column $i$. Thus
+
+$$
+(G_A)_{ki}=c\bigl(B_{0k}(G_W)_{0i}+B_{1k}(G_W)_{1i}\bigr),
+$$
+
+$$
+(G_B)_{ok}=c\bigl((G_W)_{o0}A_{k0}+(G_W)_{o1}A_{k1}\bigr).
+$$
+
+In matrix notation these are $G_A=cB^TG_W$ and $G_B=cG_WA^T$. The shapes check: $[r,2][2,2]=[r,2]$ and $[2,2][2,r]=[2,r]$. For each coordinate, compute its two products separately, add from positive zero in the displayed order, **then multiply the finished contraction by $c$**. Moving the scale inside a rounded contraction changes the specified numerical program.
+
+Both gradients use the same old $A$, $B$, materialized $W_{\mathrm{eff}}$ and saved errors. Calculate every $\eta G_A$, every proposed $A-\eta G_A$, then every $\eta G_B$ and proposed $B-\eta G_B$, before publishing both factors together. A partially updated $B$ must never enter the gradient for $A$. This is a **simultaneous update**, not alternating optimization. There is no optimizer proposal for $W_0$.
+
+## The complete default first factor step
+
+The default is $r=1$, $\alpha=1$, identity-row initialization, one adapter update, $\eta=1/2$. Identity-row initialization means
+
+$$
+A=[1\quad0],\qquad B=\begin{bmatrix}0\\0\end{bmatrix},\qquad c=1.
+$$
+
+Every product in $BA$ is zero, so $D=0$, $\Delta W=0$ and $W_{\mathrm{eff}}=W_0$ at adapter stage 0. Both $A$ derivatives contain zero $B$. The two $B$ contractions select the first column of $G_W$:
+
+<div class="table-scroll" role="region" aria-label="Default first factor gradients, learning-rate products and simultaneous proposals" tabindex="0">
+
+| Coordinate | Two contraction products | Running sums from zero | Gradient after $c=1$ | $\eta G$ | Proposed value |
+| --- | --- | --- | --- | --- | --- |
+| $A_{00}$ | $0(-3645/16384),\ 0(5/32)$ | $0,0$ | $0$ | $0$ | $1$ |
+| $A_{01}$ | $0(-5/32),\ 0(-3645/16384)$ | $0,0$ | $0$ | $0$ | $0$ |
+| $B_{00}$ | $(-3645/16384)1,\ (-5/32)0$ | $-3645/16384,-3645/16384$ | $-3645/16384$ | $-3645/32768$ | $3645/32768$ |
+| $B_{10}$ | $(5/32)1,\ (-3645/16384)0$ | $5/32,5/32$ | $5/32$ | $5/64$ | $-5/64$ |
+
+</div>
+
+These zeros are exact real values in this hand table; a signed floating zero still has its own stored word. Commit the proposals together. The new $A$ remains $[1,0]$, and
+
+$$
+B_1=\begin{bmatrix}3645/32768\\-5/64\end{bmatrix},\quad
+D_1=\begin{bmatrix}(3645/32768)1&(3645/32768)0\\(-5/64)1&(-5/64)0\end{bmatrix}.
+$$
+
+Scale each product by $c=1$, then add the corresponding base entry. Since $295/1024=9440/32768$, the new upper-left weight is $(9440+3645)/32768=13085/32768$. The other three entries give
+
+$$
+W_{\mathrm{eff},1}=\begin{bmatrix}13085/32768&0\\-5/64&295/1024\end{bmatrix}.
+$$
+
+Only the first feature column moves on this first update. That is a consequence of the chosen initial row of $A$; it is not a rule that rank 1 always changes just one column. After $B$ becomes nonzero, $A$ can have nonzero gradients too.
+
+## Recompute all outputs and both losses
+
+An update is not a new prediction until we evaluate its committed effective matrix. At $x=1$, the features are $(1,0)$. The four forward products after the first default step are $(13085/32768)1$, $0\cdot0$, $(-5/64)1$ and $(295/1024)0$. Add the two products within each output row to get $(13085/32768,-5/64)$. Subtract target $(1,-1/2)$:
+
+$$
+e_0=-19683/32768,\qquad e_1=27/64.
+$$
+
+The squares are $387420489/1073741824$ and $729/4096$. Divide each by 2, then add using denominator $2147483648$:
+
+$$
+\ell(x=1)=\frac{387420489}{2147483648}+\frac{191102976}{2147483648}
+=\frac{578523465}{2147483648}.
+$$
+
+At $x=-1$, the four forward products are $(13085/32768)0$, $0\cdot1$, $(-5/64)0$ and $(295/1024)1$. Predictions remain $(0,295/1024)$, errors are $(-1/2,-729/1024)$, and the half-losses are $1/8$ and $531441/2097152$. Their sum is $793585/2097152$. Learning on the first feature column has not improved this other ray on the first step.
+
+For every other row, multiply the unit-ray prediction and error by the input magnitude $v$; each half-loss is multiplied by $v^2$. To make that accounting explicit, define
+
+$$
+N=(1/2)^2+(729/1024)^2=793585/1048576,
+$$
+
+$$
+P=(19683/32768)^2+(27/64)^2=578523465/1073741824.
+$$
+
+Here $N$ and $P$ abbreviate squared error sums on the negative and positive unit rays; $P$ is not a PRE update count. The full first-step output table is:
+
+<div class="table-scroll" role="region" aria-label="All eight exact predictions, errors and sample losses after the default first adapter step" tabindex="0">
+
+| Sample | Prediction $(\widehat y_0,\widehat y_1)$ | Error $(e_0,e_1)$ | Sample loss |
+| --- | --- | --- | --- |
+| Train 0 | $(0,295/1024)$ | $(-1/2,-729/1024)$ | $N/2$ |
+| Train 1 | $(0,295/2048)$ | $(-1/4,-729/2048)$ | $N/8$ |
+| Train 2 | $(13085/65536,-5/128)$ | $(-19683/65536,27/128)$ | $P/8$ |
+| Train 3 | $(13085/32768,-5/64)$ | $(-19683/32768,27/64)$ | $P/2$ |
+| Held-out 0 | $(0,885/4096)$ | $(-3/8,-2187/4096)$ | $9N/32$ |
+| Held-out 1 | $(0,295/4096)$ | $(-1/8,-729/4096)$ | $N/32$ |
+| Held-out 2 | $(13085/131072,-5/256)$ | $(-19683/131072,27/256)$ | $P/32$ |
+| Held-out 3 | $(39255/131072,-15/256)$ | $(-59049/131072,81/256)$ | $9P/32$ |
+
+</div>
+
+On a negative row the two half-losses are $v^2/8$ and $q^2v^2/2$, with $q=729/1024$. On a positive row they are $(19683/32768)^2v^2/2$ and $(27/64)^2v^2/2$. Thus neither output's contribution is dropped by the abbreviations $N$ and $P$.
+
+The ordered training running sums are $4N/8$, $5N/8$, $(5N+P)/8$ and $5(N+P)/8$. Divide the final sum by 4. The held-out running sums are $9N/32$, $10N/32$, $(10N+P)/32$ and $10(N+P)/32$; independently divide that last sum by 4. Hence
+
+$$
+L_{\mathrm{train},1}=\frac5{32}(N+P)=\frac{6955772525}{34359738368},
+\qquad L_{\mathrm{heldout},1}=\frac{6955772525}{68719476736}.
+$$
+
+For comparison, before the adapter step both rays have squared error sum $S_0=q^2+1/4=793585/1048576$. The initial training loss is
+
+$$
+L_0=\frac5{16}S_0=\frac{3967925}{16777216},
+\qquad L_{\mathrm{heldout},0}=\frac{3967925}{33554432}.
+$$
+
+The positive-ray error components each shrink by $27/32$ on the first default step; the negative-ray components stay unchanged. Therefore $P=(729/1024)S_0$, $N=S_0$, and
+
+$$
+\frac{L_{\mathrm{train},1}}{L_0}
+=\frac{1+(27/32)^2}{2}=\frac{1753}{2048}.
+$$
+
+This ratio explains the reduction; the explicit sample calculation explains what was reduced. The fractions are hand-derived expectations, never inputs to replace an actual forward calculation.
+
+## A can start learning after B moves
+
+The evaluated stage after a requested update has gradients too. Those are **diagnostic gradients**: they describe that state and do not request another transition. In the default experiment there is one transition, so stage 1 is final.
+
+Let $d=19683/32768$ and $t=27/64$ describe the positive-ray errors after the first step. The four new readout contractions follow the same ordered sample products: $W_{00}$ uses $0,0,-d/4,-d$; $W_{01}$ uses $-1/2,-1/8,0,0$; $W_{10}$ uses $0,0,t/4,t$; $W_{11}$ uses $-q,-q/4,0,0$. Sum and divide by four to obtain
+
+$$
+G_{W,1}=\begin{bmatrix}-98415/524288&-5/32\\135/1024&-3645/16384\end{bmatrix}.
+$$
+
+The current $A$ is still $[1,0]$, but the current $B$ is no longer zero. The two products for $(G_A)_{00}$ are
+
+$$
+(3645/32768)(-98415/524288)=\frac{-358722675}{17179869184},
+$$
+
+$$
+(-5/64)(135/1024)=\frac{-176947200}{17179869184}.
+$$
+
+Starting from zero, add the first product and then the second; scaling by $c=1$ gives $-535669875/17179869184$. The other $A$ coordinate has products $-18225/1048576$ and $+18225/1048576$, whose sum is zero. The $B$ contractions still select the first column because the old $A$ remains $[1,0]$:
+
+$$
+G_{A,1}=[-535669875/17179869184\quad0],\qquad
+G_{B,1}=\begin{bmatrix}-98415/524288\\135/1024\end{bmatrix}.
+$$
+
+If we separately request **two** updates at the same rate, the next simultaneous proposals use exactly those old factors and gradients:
+
+$$
+A_2=[1+535669875/34359738368\quad0],\qquad
+B_2=\begin{bmatrix}215055/1048576\\-295/2048\end{bmatrix}.
+$$
+
+For example $B_{00}$ becomes $(116640+98415)/1048576$, and $B_{10}$ becomes $-160/2048-135/2048$. Computing a $B$ gradient from the already proposed $A_2$ would produce a different procedure. These are exact real proposals explaining the update rule; later-stage rounded trajectories require the complete ordered numerical calculation. No later-stage exact finite-difference claim follows from this illustration.
+
+## Separate the rank choice from the scale choice
+
+Changing $r$ changes both factor shapes. If we keep $\alpha$ fixed, it changes $c=\alpha/r$ as well. At identity-row initialization $B=0$, the first $G_A$ is zero, so $A_1=A_0$. Substituting the $B$ proposal into the addition gives the exact-real identity
+
+$$
+\Delta W_1=-\eta c^2G_W A_0^TA_0.
+$$
+
+The scale appears **twice**: once in the derivative for $B$ and once when materializing $cBA$. This is why halving $c$ quarters this first effective step, rather than merely halving it. The identity describes this initialization and first step; it is not a general later-step learning-rate formula.
+
+With rank 2, $A_0=I$ and $A_0^TA_0=I$. At $\alpha=2$, $c=1$, the first $B$ gradient is the full $G_W$. Its proposal is
+
+$$
+B_1=\begin{bmatrix}3645/32768&5/64\\-5/64&3645/32768\end{bmatrix},\qquad
+W_{\mathrm{eff},1}=\begin{bmatrix}13085/32768&5/64\\-5/64&13085/32768\end{bmatrix}.
+$$
+
+This matches the previous chapter's first **full** fine-tuning update from the same base. Both columns' error components shrink by $27/32$, so the training loss becomes $L_0(729/1024)$.
+
+With rank 2 and $\alpha=1$, $c=1/2$. First contract $G_WA_0^T=G_W$, then scale it by $1/2$:
+
+$$
+G_{B,0}=\begin{bmatrix}-3645/32768&-5/64\\5/64&-3645/32768\end{bmatrix}.
+$$
+
+Multiplying by $\eta=1/2$ and subtracting from zero gives $B_1$ with diagonals $3645/65536$ and cross entries $+5/128,-5/128$. Materialization multiplies by $c=1/2$ again, giving $\Delta W_1$ with diagonals $3645/131072$ and cross entries $+5/256,-5/256$. Adding the frozen base yields
+
+$$
+W_{\mathrm{eff},1}=\begin{bmatrix}41405/131072&5/256\\-5/256&41405/131072\end{bmatrix}.
+$$
+
+The remaining diagonal error is $89667/131072=(123/128)q$; the cross error magnitude is $123/256=(123/128)(1/2)$. Both columns therefore have residual multiplier $123/128$, giving training loss $L_0(15129/16384)$.
+
+<div class="table-scroll" role="region" aria-label="Three fully specified first-step rank and scale comparisons with exact training and held-out losses" tabindex="0">
+
+| Case, all identity-row initialization, one update, $\eta=1/2$ | $c$ | Training loss after update | Held-out loss after update |
+| --- | --- | --- | --- |
+| $r=1,\alpha=1$ | $1$ | $6955772525/34359738368$ | $6955772525/68719476736$ |
+| $r=2,\alpha=2$ | $1$ | $2892617325/17179869184$ | $2892617325/34359738368$ |
+| $r=2,\alpha=1$ | $1/2$ | $60030737325/274877906944$ | $60030737325/549755813888$ |
+
+</div>
+
+To recover all predictions for either rank-2 matrix, name its diagonal $a$ and upper-right entry $b$; the lower-left entry is $-b$. Negative input of magnitude $v$ gives $(bv,av)$ and errors $(-(1/2-b)v,-(1-a)v)$. Positive input gives $(av,-bv)$ and errors $(-(1-a)v,(1/2-b)v)$. For each row, square those two errors, halve each square and add. With $S=(1-a)^2+(1/2-b)^2$, the training sample losses are $S/2,S/8,S/8,S/2$; held-out sample losses are $9S/32,S/32,S/32,9S/32$. This supplies the intermediate readout arithmetic behind the comparison table.
+
+Choosing $\alpha=r$ holds $c=1$ in the first two cases. Even then rank 1 initially selects the first feature direction while rank 2 selects both. Choosing $\alpha=1$ in both ranks changes directions **and** scale, so it cannot isolate a capacity effect. None of these tiny first-step outcomes establishes a universal ordering of ranks or model quality.
+
+<details>
+<summary>Another allowed scale: rank 1 and alpha 2</summary>
+
+Here $c=2$. The first $B$ gradient is twice its rank-1 default value, giving $B_1=(3645/16384,-5/32)^T$. Materializing $2B_1A_1$ and adding the base yields
+
+$$
+W_{\mathrm{eff},1}=\begin{bmatrix}6005/8192&0\\-5/16&295/1024\end{bmatrix}.
+$$
+
+The first column's residual multiplier is $3/8$ and the other column is unchanged. The first training loss is $L_0[1+(3/8)^2]/2=L_0(73/128)$. A useful exact hand example does not extend a numerical proof's scope: this case is outside the initial exact finite-difference domain described below.
+
+</details>
+
+## Why both factors at zero stall
+
+An all-zero addition is useful at initialization: it starts with the same predictions as the prepared base. But there are two ways to obtain it, and they behave differently under factor SGD.
+
+With identity-row $A$ and zero $B$, $G_A=0$ while $G_B$ can be nonzero, as the default arithmetic showed. If **both** factors are zero, every product in $B^TG_W$ and $G_WA^T$ is zero. Both factor gradients are zero even though the readout gradient above is nonzero. Every requested factor proposal retains zero, so recomputing produces the same effective weights, predictions and loss. Repeating the specified update cannot escape that state.
+
+This is a limitation of the factor parameterization at that starting point. In real arithmetic, changing just one zero factor while keeping the other zero leaves $BA$ unchanged. Changing both factors together could change the product, but the first derivatives used by this optimizer provide no such move. A stationary factor state therefore need not be the best effective matrix.
+
+## Count trainables honestly
+
+For an output-by-input matrix $W:[m,n]$, full adaptation has $mn$ trainable coordinates. The factors have $rn+mr=r(m+n)$ trainable coordinates. Here $m$ means output count and $n$ means input-feature count; the frozen base still has $mn$ stored coordinates.
+
+<div class="table-scroll" role="region" aria-label="Exact trainable coordinate counts and separately retained base storage" tabindex="0">
+
+| Two-by-two adaptation | Trainable coordinates | Frozen base coordinates retained | Base plus factors stored |
+| --- | --- | --- | --- |
+| Full adaptation of the readout | $2\cdot2=4$ | No separate frozen copy required by full adaptation | Four readout coordinates |
+| Rank 1 adapter | $1(2+2)=4$ | $4$ | $8$ |
+| Rank 2 adapter | $2(2+2)=8$ | $4$ | $12$ |
+
+</div>
+
+The toy rank-1 adapter has **equal** trainable count to full adaptation; rank 2 has **more**. Its purpose is to make factor learning inspectable. Materialized weights, gradients and saved traces add storage beyond the last column, so these counts are not memory measurements.
+
+A separate analytical example shows why dimensions matter. For a $4096$-by-$4096$ matrix and rank $8$, full adaptation has $4096^2=16777216$ trainable coordinates, while the factors have $8(4096+4096)=65536$. The trainable-count ratio is $256$. The base plus factors still contain $16842752$ coordinates before gradients or other storage. This is dimensional arithmetic, not measured bytes, speed, optimizer memory, training quality or language-model performance.
+
+## Understand what the rank bound says
+
+The **rank** of a matrix is the number of independent column directions it can produce. In exact real arithmetic every column of $BA$ is a combination of the $r$ columns of $B$. Scaling those combinations by $c$ cannot add a new direction. Therefore the **structural rank bound** is
+
+$$
+\operatorname{rank}_{\mathbb R}(cBA)\le r.
+$$
+
+The subscript $\mathbb R$ says to interpret the expression over the real numbers, at the stored factor values. The bound concerns the addition, not the complete matrix $W_0+cBA$. A rank-1 addition to a full-rank base need not make the effective matrix rank 1. Nor does the setting $r$ promise achieved rank exactly $r$: zero $B$ gives an addition of rank zero.
+
+A computer stores a finite selection of real numbers. **Binary64** is the floating-point representation used here: its ordinary nonzero values have up to 53 significant binary digits. Operations round their real result to a representable number. Separately rounding the entries of $cBA$ can change the exact algebraic rank of the resulting stored matrix. The structural bound must not be relabeled a measured rank of that rounded matrix.
+
+<details>
+<summary>Optional arithmetic counterexample: a rank-1 expression, rounded entries of rank 2</summary>
+
+This is a separate hand example, not a point on the current training trajectory. Set $\epsilon=2^{-27}$, $c=1$, $A=[1,1+\epsilon]$ and $B=A^T$. The exact product is
+
+$$
+BA=\begin{bmatrix}1&1+\epsilon\\1+\epsilon&1+2\epsilon+\epsilon^2\end{bmatrix}.
+$$
+
+Its columns are proportional. A two-by-two **determinant** is the scalar $ad-bc$ for entries arranged as $[a,b;c,d]$; it is zero for this exact product. Between 1 and 2, adjacent binary64 values are separated by $2^{-52}$. The extra $\epsilon^2=2^{-54}$ in the bottom-right product is smaller than half that spacing, so rounding the separate products gives stored entries
+
+$$
+M=\begin{bmatrix}1&1+\epsilon\\1+\epsilon&1+2\epsilon\end{bmatrix}.
+$$
+
+Treat those four stored numbers as exact real numbers. Their determinant is $1+2\epsilon-(1+\epsilon)^2=-\epsilon^2=-2^{-54}$, which is nonzero: that rounded-entry matrix has rank 2. But a naive floating calculation of $ad-bc$ rounds the second product to $1+2\epsilon$ too, then subtracts equal words and reports positive zero. Thus neither the factor count nor a rounded zero determinant certifies the exact rank of the materialized entries. We need no numerical-rank threshold or extra linear-algebra library to understand this distinction.
+
+</details>
+
+## Use the five actual experiment controls
+
+The lab has four native selection menus and one number input, in the order shown below. A raw edit recomputes the complete PRE and adapter experiment from its starting inputs; it does not continue from a locally inspected factor. The default raw object is `rank=1, alpha=1, initialization=0, updates=1, eta=0.5`.
+
+<div class="table-scroll" role="region" aria-label="Five declared IV56 raw fields, domains, defaults and effects" tabindex="0">
+
+| Raw field | Allowed setting | Default | What it determines |
+| --- | --- | --- | --- |
+| `rank` | Integer 1 or 2 | 1 | Factor dimensions and $c=\alpha/r$ |
+| `alpha` | Integer 1 or 2 | 1 | The numerator of the fixed scale |
+| `initialization` | Numeric 0 or 1 | 0 | 0: identity rows in $A$, zero $B$; 1: both zero |
+| `updates` | Integer 0 through 3 | 1 | Requested adapter transitions after fixed PRE preparation |
+| `eta` | Finite number in $[0,2]$ | $0.5$ | Adapter learning rate $\eta$ |
+
+</div>
+
+The symbol $U$ denotes the requested adapter update count. There are evaluated stages $0$ through $U$, including the final diagnostic. With $U=0$, the initial adapter state is still evaluated and the two PRE updates still prepare the base. With $\eta=0$, requested operations still form gradients, rate products, proposals and commits; requesting a transition does not guarantee a numerical change. Binary64 positive and negative zero have different stored signs, so word-level evidence must preserve each rather than normalizing every zero in a copy.
+
+The actual raw labels are **Adapter rank r (changes actual factor shapes)**, **Alpha α (scale c=α/r)**, **Factor initialization (numeric 0 or 1)**, **Adapter updates U (PRE always has two)** and **Adapter learning rate η (eta; from 0 to 2)**. The rank menu names the actual A/B shapes and four or eight trainables. Alpha choices name scales 1/r or 2/r; initialization choices name identity rows with positive-zero B or both factors positive zero; update choices name stage 0 only or one, two or three simultaneous factor updates. Eta is a number input with any numeric step.
+
+A blank, nonfinite or out-of-range number draft shows an alert and removes the computed projection and graded questions until valid. The draft stays visible; it is not silently clamped into a different experiment. **Reset example** restores all five defaults. Raw edits and reset return the trace to its first frame and clear answers. **Previous step**, **Calculation step** and **Next step** select an already saved operation and also clear answers. Trace selection performs no new optimizer update.
+
+The four additional menus are **Adapter stage (inspection only)**, **Sample (inspection only)**, **Factor (inspection only)** and **Factor coordinate (inspection only)**. Their stable IDs are `IV-56-stage`, `IV-56-sample`, `IV-56-factor` and `IV-56-coordinate`. Stage ranges from 0 through U, sample over the eight saved rows, factor over A/B and coordinate from 0 through 2r-1 in row-major order. All four are bounded before selected lookups, so reducing rank or U cannot select a removed entry. Local inspection preserves raw inputs, trace cursor and answers; it reads the saved root without training or regrading another model.
+
+Try default stage 0, B, coordinate 0: the two products use old readout derivatives and old A entries 1 and 0. The contraction finishes before scaling. Switch to stage 1 and A coordinate 0 to see a nonzero diagnostic A gradient after B has moved. This final stage has no next proposal. Changing the raw update count to 2 requests a second transition by restarting the complete experiment.
+
+At eta=+0 or -0 every requested multiplication, subtraction and commit still occurs; equal magnitudes do not imply identical zero signs. A positive rate as small as `Number.MIN_VALUE` (the smallest positive binary64 value, shown as `5e-324` in feedback) can underflow in a rate product or produce a proposal that rounds back to its old word. Neither positive eta nor a requested update guarantees strict improvement. Both-zero initialization actually stalls despite nonzero G_W. U=0 still prepares the base and fully evaluates stage 0, with no adapter proposal or commit.
+
+### Follow the saved evidence from preparation to commit
+
+The **PRE: all three actual states and two updates from zero** table retains stages 0, 1 and 2. **Frozen base: exact PRE2 copy and every selected-stage copy** places PRE initialization, final PRE weights, FrozenBase, selected helper Base, effective weights and readout weights side by side. Final PRE, FrozenBase and selected Base agree word for word. Effective weights can differ after adaptation and their readout copy agrees with them. No adapter optimizer receives a base proposal.
+
+Open **Every PRE state: complete readout evidence and both simultaneous transitions** for all three complete readouts, both seven-column update tables and full-coordinate commits. Within each PRE stage are further disclosures for all eight forwards/losses, all sixteen training gradient contributions and selected sample/means/mask operands. Open the outer PRE disclosure as well as the desired inner disclosure: an open child is still hidden by a closed parent.
+
+The ADAPT trajectory lists all U+1 evaluated effective matrices and independently computed losses. **Both complete factor histories, including the final diagnostic state** retains every A/B coordinate at every stage. Selected-stage materialization tables show every old B/A operand, separate product, old partial and new partial, then completed BA, scale, delta and base addition. **All four materialization operations and once-per-evaluation scale result** includes the actual scale output on materialize_0; other coordinates use its saved word.
+
+Readout tables show all eight data rows, predictions and sample losses. Their nested disclosures expose four forward products, two prediction sums, targets, errors, squares and half-losses, all sixteen training error-feature contributions and old/new partials. Both four-sample loss reductions are retained independently. The ADAPT all-one mask means all four effective-weight derivatives G_W are retained; **it does not authorize optimizing W0**. Only training rows supply G_W, which feeds the factor chain rule.
+
+The selected factor contraction table shows its two operand pairs, products and partials, followed by the completed contraction and post-contraction scaling. **Every A and B chain-rule operation, with both old-factor products** exposes all coordinates. If another update follows, both factor tables retain `old, gradient, delta, proposed, committed`, with one pair commit after both complete arrays exist. A committed column copies the later published proposal; no partially updated factor entered a gradient. The final stage explicitly has no proposal or next commit.
+
+Every table has a named keyboard-focusable scrolling region. The **Complete saved operation text fallback: every record in trace order** exposes all equations, explanations and operands. The house inspector exposes every scalar alias, text field, tensor axis, dtype, precision, provenance and full storage index from the same root. Rendering, keyboard behavior and accessibility remain unvalidated.
+
+### Read WORD and VALUE without losing zero signs
+
+**WORD** means the exact 64-bit stored number pattern, including the sign of zero. A floating copy must preserve that pattern instead of replacing -0 with +0 merely because they compare equal. **VALUE** means an abstract integer selector or count, such as a sample index or update count. Its meaning is the integer rather than a floating zero sign. Identity-factor entries are WORD values even when they are 0 or 1; mask entries are VALUE selectors.
+
+All data, features, targets, arithmetic constants, accumulator zeros, eta, scale, losses, base/factor copies, products, partials and proposals have WORD roles. Rank, alpha, initialization, requested-update counts, dimensions, indices and work counts have VALUE roles. Masks are int32 with precision 0. The floating PRE Update table has one VALUE column, enabled; floating Stats tables have two VALUE entries, diagnosticOnly and hasNextUpdate. Their other entries and all factor-update entries are WORD. Floating tensors use float64 with display precision 8. The UI uses round-trip decimals and explicitly shows -0; display precision never feeds computation.
+
+The equations above derive the real chain rule. In numerical source, products, sums and scales round separately: computed floating gradients are **rounded chain-rule approximations using saved intermediates**, not derivatives of rounding. Arbitrary later gradient words are not promised to equal the exact-real gradient of an ideal wholly unrounded W0+cBA. Only the separately scoped initial V3 argument below can establish exact identity after complete binding.
+
+### Use the five questions as one connected check
+
+The lab contains this chapter's only five graded questions, with immediate corrective explanations. The first asks what stays frozen and what learns. Two fixed cases fully name all five raw inputs and check rank-1 shapes/counts and the simultaneous default first step. The fourth prints the current whole saved root: raw case, initial/final losses, adapter evaluations, coordinate updates, total readout stages and frames. Its feedback distinguishes U=0, signed-zero eta, the smallest positive rate, both-zero stalling and a later nonzero A gradient. Local inspection does not change its case or correct option.
+
+The fifth fully specifies rank-2 first-step cases at alpha 1 and alpha 2 and asks about the quarter-step scale effect and rounded-rank limit. There are always two factor matrices: rank 1 has four factor entries and rank 2 has eight. The hand derivations explain the answers. No second graded question set is added to the manuscript.
+
+<details>
+<summary>Complete saved helper and tensor inventory</summary>
+
+The pure `evaluateLora` helper returns thirteen fields in this order: `base, A, B, rank, alpha, scale, product, delta, weights, readout, gradientA, gradientB, tensors`. Its nested readout returns eight: `weights, predictions, trainHalfMSE, validationHalfMSE, mathematicalGradient, effectiveGradient, mask, tensors`. All ten readout tensors also occur in the helper's combined twenty-one tensors. The public arrays are detached copies: matching words do not imply shared mutable storage. TypeScript freezes snapshots; the Python reference returns mutable detached copies. `loraSGD` returns `A, B, tensors` after the simultaneous pair commit.
+
+Below, `p` means `adapt_stage_s` for stage s and `q` means `p_readout`. Prefix and suffix are joined with an underscore: p_Base at stage 0 is `adapt_stage_0_Base`. Named axes give the order of row-major storage. Dataset order is training then validation; readout coordinate order is 00,01,10,11.
+
+<div class="table-scroll" role="region" aria-label="All twenty-one evaluateLora tensors in exact insertion order with shapes and named axes" tabindex="0">
+
+| Order / tensor | Shape | Named axes | Saved evidence |
+| --- | --- | --- | --- |
+| 1 p_Base | [2,2] | Output, Feature | Frozen input words |
+| 2 p_A | [r,2] | Rank, Feature | Same old A |
+| 3 p_B | [2,r] | Output, Rank | Same old B |
+| 4 p_ProductRows | [2,2,r,3] | Output, Feature, Rank, ContractionField | product, oldSum, sum for every BA term |
+| 5 p_Product | [2,2] | Output, Feature | Completed rounded BA |
+| 6 p_Delta | [2,2] | Output, Feature | Scale times completed BA |
+| 7 p_Weights | [2,2] | Output, Feature | Base plus delta before readout |
+| 8 q_Weights | [2,2] | Output, Feature | Detached materialized weight copy |
+| 9 q_Predictions | [8,2] | Sample, Output | Two predictions per sample |
+| 10 q_Forward | [8,6] | Sample, ForwardField | product00, product01, product10, product11, prediction0, prediction1 |
+| 11 q_Loss | [8,9] | Sample, LossField | target0, target1, error0, error1, square0, square1, half0, half1, sampleLoss |
+| 12 q_Reductions | [2,4,3] | Dataset, DatasetSample, ReductionField | loss, oldSum, sum for both ordered reductions |
+| 13 q_Means | [2] | Dataset | Independently evaluated training and validation means |
+| 14 q_GradientRows | [4,4,5] | Coordinate, TrainSample, GradientRowField | error, feature, contribution, oldSum, sum |
+| 15 q_MathematicalGradient | [2,2] | Output, Feature | Four same-state training derivatives G_W |
+| 16 q_EffectiveGradient | [2,2] | Output, Feature | Derivatives retained under the all-one mask |
+| 17 q_Mask | [2,2] | Output, Feature | Integer all-one selectors |
+| 18 p_GradientRowsA | [r,2,2,3] | Rank, Feature, Output, ContractionField | Old-B/G_W product, oldSum, sum |
+| 19 p_GradientRowsB | [2,r,2,3] | Output, Rank, Feature, ContractionField | G_W/old-A product, oldSum, sum |
+| 20 p_GradientA | [r,2] | Rank, Feature | A contractions scaled after both terms |
+| 21 p_GradientB | [2,r] | Output, Rank | B contractions scaled after both terms |
+
+</div>
+
+Each PRE evaluation has the same ten readout tensors with `q=pre_stage_s` and PRE targets. The wrapper retains the following additional tensors around those evaluations. Transition number t begins at 1. All stage statistics use `trainHalfMSE, validationHalfMSE, diagnosticOnly, hasNextUpdate` order.
+
+<div class="table-scroll" role="region" aria-label="Complete IV56 wrapper and optimizer tensor families outside the evaluation helpers" tabindex="0">
+
+| Tensor or family | Shape / axes | Insertion and content |
+| --- | --- | --- |
+| Data | [8,7] / Sample, DataField | First: x, phiPlus, phiMinus, preTarget0, preTarget1, adaptTarget0, adaptTarget1 |
+| pre_InitialWeights | [2,2] / Output, Feature | Four authored positive zeros |
+| pre_stage_s_Stats | [4] / StageField | After each of the three PRE readouts |
+| pre_update_t_Update | [4,7] / Coordinate, UpdateField | After PRE stages 0 and 1: old, mathematical, effective, enabled, delta, proposed, committed |
+| pre_StageMetrics | [3,2] / Stage, Dataset | All actual PRE means |
+| pre_StageWeights | [3,4] / Stage, Coordinate | All actual PRE weights |
+| FrozenBase | [2,2] / Output, Feature | Copy of final evaluated PRE2 weights |
+| adapt_InitialA | [r,2] / Rank, Feature | Actual selected initial A |
+| adapt_InitialB | [2,r] / Output, Rank | Positive-zero B |
+| adapt_stage_s_Stats | [4] / StageField | After each 21-tensor adapter evaluation |
+| adapt_update_t_UpdateA | [r,2,5] / Rank, Feature, FactorUpdateField | Before the next stage: old, gradient, delta, proposed, committed |
+| adapt_update_t_UpdateB | [2,r,5] / Output, Rank, FactorUpdateField | Immediately after UpdateA, same field order |
+| adapt_StageMetrics | [U+1,2] / Stage, Dataset | Final trajectory group begins with both actual means |
+| adapt_StageA | [U+1,r,2] / Stage, Rank, Feature | Every evaluated A word |
+| adapt_StageB | [U+1,2,r] / Stage, Output, Rank | Every evaluated B word |
+| adapt_StageWeights | [U+1,4] / Stage, Coordinate | Every rematerialized effective matrix |
+
+</div>
+
+Each tensor has exactly `id, shape, axes, dtype, values, provenance, precision`. Each trace frame has `id, label, equation, explanation, inputs, outputs`. A successful root has `status, outputs, steps, tensors, texts`; a known-fault root has `status, code, reason`. Every tensor's full provenance text and stored values remain available in the house inspector.
+
+The raw boundary requires a complete ordinary or null-prototype own-data object with exactly the five raw fields: no missing fields, extras, getters or coercion. It captures all field descriptors, then validates **all five actual finite numbers before any raw domain**. Pure helpers differ because rank determines array sizes: finite rank and its 1-or-2 domain come first, then every dependent array's shape/descriptors, then all array numbers and alpha or eta as finite, then the alpha/eta policy and prefix guard. No U=0 or both-zero branch bypasses validation. Ambient finite helper inputs are allowed; the caller supplies coherent features/targets and gradients. Unknown programming, reflection or observer failures propagate rather than becoming fabricated numerical answers.
+
+</details>
+
+<details>
+<summary>Source-derived counts: what the summaries count</summary>
+
+The whole-root table retains 76 summary fields, including 43 WORK counts; the record also has 38 text fields, comprising 20 strings and 18 arrays. Its first four summaries are `adaptValidationLoss, adaptTrainLoss, adapterTrainableParameters, structuralRankBound`. They describe final whole-root results independently of local inspection. Base and final effective-weight summaries copy actual evaluated tensors. After the 76 summaries, every saved step output is copied exactly once as an alias named `stepID_outputKey`, in trace order and then output insertion order. Inputs are not automatically aliased; copies inherit the original WORD or VALUE role.
+
+With rank r and U requested adapter updates, the current source has `122+4r+U(29+8r)` frames, `68+24U` tensors and `892+36r+U(171+48r)` total scalar outputs including summaries. Step-output aliases alone number `816+36r+U(171+48r)`. These are manual counts of authored loops and keys, not generated runtime records.
+
+<div class="table-scroll" role="region" aria-label="Current IV56 source-derived frame tensor alias and output counts for every rank and update count" tabindex="0">
+
+| r | U | Frames | Tensors | Step-output aliases | Total outputs |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 0 | 126 | 68 | 852 | 928 |
+| 1 | 1, default | 163 | 92 | 1071 | 1147 |
+| 1 | 2 | 200 | 116 | 1290 | 1366 |
+| 1 | 3 | 237 | 140 | 1509 | 1585 |
+| 2 | 0 | 130 | 68 | 888 | 964 |
+| 2 | 1 | 175 | 92 | 1155 | 1231 |
+| 2 | 2 | 220 | 116 | 1422 | 1498 |
+| 2 | 3 | 265 | 140 | 1689 | 1765 |
+
+</div>
+
+Alpha, initialization and eta do not change these counts. U+4 readout evaluations each perform eight sample forwards/losses and sixteen training error-feature products. Each adapter evaluation forms four rank-length BA contractions and 4r two-term factor contractions. `scaleDivisions` counts one wrapper coefficient and one coefficient per adapter evaluation, including the final diagnostic. `gradientRowContributions` counts four training rows per readout batch; `readoutGradientProducts` counts all sixteen coordinate-by-row products. Requested transitions alone add coordinate proposals and commits; final evaluations add diagnostic arithmetic without an extra update.
+
+Counts do not measure elapsed time, storage bytes or model quality. The current maximum is 265 frames, 140 tensors and 1765 outputs. Axis and tensor-cell maxima are 9 and 80, within the separate axis-64, tensor-4096-cell and trace-512-frame bounds. There is no total tensor-count cap.
+
+</details>
+
+<details>
+<summary>Optional: what a narrowly scoped derivative check can prove</summary>
+
+A central finite difference perturbs one factor coordinate $\theta$ by $+h$ and $-h$, evaluates both complete losses and forms $[L(\theta+h)-L(\theta-h)]/(2h)$. This approximates the local derivative in general. With the other factor fixed, our real-arithmetic loss is a quadratic function of one coordinate, so the real central-difference truncation error is zero. Rounded computations still need a separate operation-by-operation argument.
+
+The signed prior exactness scope is only adapter **stage 0**, identity-row initialization, eta **positive $1/2$**, $h=2^{-12}$, and $(r,\alpha)=(1,1),(2,1),(2,2)$. A root requesting any $U$ from 0 to 3 can supply that initial stage. Every $A$ and $B$ coordinate is included. At an $A$ endpoint, the parameter words differ but $B$ remains zero, so the losses intentionally coincide. At a $B$ endpoint the selected effective entry moves by $\pm ch$, and the losses differ. Distinct losses are required only on that nonflat branch.
+
+The prior proof bounds the integer numerators for ordered endpoint loss operations below $2^{36}$ and those for factor-gradient operations below $2^{34}$. These need at most 36 and 34 significant bits respectively, within binary64's 53 significant bits. Those bounds depend on the prepared base, fixed data, selected scale, initialization and operation order. The actual complete central record and complete endpoint helper returns must be bound before any zero-error verdict. A matching pair of supplied scalar losses is insufficient. No such check has been executed here.
+
+The case $r=1,\alpha=2$, both-zero initialization, other rates and later stages are outside that zero-error scope. Their rounded calculations still require complete evidence; the coordinate-wise quadratic observation does not grant them an exact numerical finite-difference verdict. The equations differentiate the underlying real expression. Computed gradients approximate that chain rule through separately rounded operations on saved intermediates; they are not derivatives of rounding or a promise of exact ideal-gradient words at arbitrary later states.
+
+</details>
+
+## What the held-out result does and does not establish
+
+In real arithmetic a fixed effective matrix has error proportional to $|x|$ on each of these two feature rays. Loss is proportional to $x^2$. The training magnitudes have squared sum $1+1/4$ on each ray; the held-out magnitudes have squared sum $9/16+1/16$, exactly half as much. This explains why the held-out mean is half the training mean in the hand calculations. The numerical mechanism must nevertheless calculate both means from their own samples, not manufacture validation by halving training loss.
+
+The held-out points test new magnitudes on the same authored rays. They do not establish population generalization, robustness to a new feature direction, production language-model ability, safety or alignment. Full adaptation, rank and scale comparisons here concern a fixed two-output regression task, a particular base and particular initial factors. Smaller trainable count in a different dimensional example would not establish any of those wider claims either.
+
+## Python from the actual four-file project
+
+The following four panels display the **complete actual files**, including comments, metadata and check declarations, in dependency order: `transfer_reference.py`, `iv55.py`, `lora_reference.py`, `iv56.py`. Each panel imports the repository file as raw text. Nothing is replaced with pseudocode, omitted branches or an ellipsis. Keep all four files adjacent for later use. Python's standard library and NumPy are external runtime dependencies; they are not hidden fifth project files. No import, calculation, self-check, parity check or source-panel rendering has been executed for this checkpoint.
+
+NumPy stores shaped arrays, while explicit Python float products, additions, subtractions and divisions implement the declared arithmetic. A list is an ordered collection of values; a dictionary gives names to values. A slice such as `A[:]` copies a list. `deepcopy` also detaches nested lists and dictionaries, so changing one returned record cannot change another saved copy. `float` selects the floating arithmetic role; integer indices and counts stay integers. All numerical primitives round separately and check finiteness. The saved gradients therefore have the rounded-chain-rule meaning explained above.
+
+### 1. transfer_reference.py: the reused scalar readout
+
+`fixed_data()` creates the eight-by-seven data and retains each feature/target construction operand. `_evaluate` stores a two-by-two matrix and explicitly forms all four weight-feature products before the two output sums for each sample. `_losses` saves both errors, squares, halves and their sum. `_mean` starts at floating +0 and retains every old/new sum before dividing by four. The same evaluator then forms all four training error-feature contractions, each with four ordered contributions and a final division. Only afterward does it select effective derivatives from the mask.
+
+`evaluate_transfer` is the guarded ambient-data entry point. `_sgd` calculates all four old-state proposals before publishing the conditional commits; `transfer_sgd` also checks shape, finite values, mask/eta policy and WORD consistency of effective gradients. These are the actual mechanisms reused for both PRE transitions and every effective-matrix readout. PRE enables every readout coordinate. During ADAPT the all-one readout mask supplies G_W to the factor chain rule, not an instruction to update W0.
+
+The complete old file also contains `_memorize`, `memorize_transfer`, `_cohort` and its old `mechanics_experiment`. Those definitions support the previous chapter. IV56 does not call the old whole experiment, fresh ADAPT comparison or memorizer. Showing their source honestly does not add their work to this run.
+
+<section aria-label="IV56 complete readonly transfer_reference.py scalar mechanism source">
+<PythonSource source={transferSource} />
+</section>
+
+### 2. iv55.py: reused readout serializers and declaration identity
+
+This file loads its adjacent mechanism from its own resolved file path. It exposes the same actual `NumericalFault` class and `fixed_data`, `evaluate_transfer` and `transfer_sgd` functions. A class is the named type used here to distinguish a known numerical failure from an unexpected programming failure. Reusing its identity ensures that a fault raised by the reused readout is recognized by the IV56 wrapper.
+
+`_loss_records`, `_evaluation_records` and `_update_records` project retained operations into named steps and tensors. They do not redo numerical contractions. IV56 reuses these serializers for the unchanged readout and PRE transitions, plus the unchanged data-construction prose. It supplies its **own** setup, PRE initialization and Stats, adapter metadata, trajectories and finish. It does not substitute the old `_cohort_records`, whose whole-cohort keys and prose differ from IV56.
+
+The file also contains the previous chapter's public derivation, memorizer projection, CLI and eight-terminal self-check aggregator. Importing its definitions does not execute the guarded `__main__` block. Neither the new ordinary query nor the new nine-terminal aggregator calls that old task-check aggregator. The shared `strict_json` parser rejects duplicate keys, nonstandard NaN/Infinity constants and malformed/trailing JSON, and retains a literal JSON integer token `-0` as floating negative zero.
+
+<section aria-label="IV56 complete readonly iv55.py public serializer parser and check declarations source">
+<PythonSource source={iv55Source} />
+</section>
+
+### 3. lora_reference.py: new factor mechanics and public helpers
+
+`lora_state` captures exactly the five dictionary fields, checks all finite numeric types before domains, and returns integer settings plus floating eta. It rejects bool values even though Python otherwise treats bool as an integer subtype. `_rank` validates the dimension selector before dependent shapes. `_evaluation_inputs` captures base4, A2r, B2r and data8-by-7, checks all numbers and binary64 representability before alpha policy. `_sgd_inputs` does the corresponding work for A/B and both supplied gradients before eta policy. Public prefix validation follows those guards and precedes arithmetic. Huge finite Python integers outside the representable float range are rejected before conversion rather than leaking a conversion overflow.
+
+`_evaluate` gives A shape [r,2] and B shape [2,r] in NumPy storage. Its output/feature/rank loops keep each old B/A operand, separate product, old accumulator and new accumulator. Scale multiplies each finished contraction, then the base entry is added. Only after all four weights exist does it call the actual old55 ADAPT evaluator. Both factor-gradient loops use that saved G_W and the same old factors; each two-term contraction finishes before scaling. `_sgd` forms every A then B proposal before publishing either factor. No proposed A can enter a B derivative.
+
+`mechanics_experiment` prepares data once, actually evaluates PRE stages 0,1,2 with two full eta0.5 transitions, and copies its final evaluated base. It initializes identity-row A with positive-zero B or both-zero factors, then retains adapter stages 0 through U and exactly U transitions. Its richer internal evidence includes materialization/contraction operands and histories. It is not the public thirteen-field helper result.
+
+`transfer_trace()` provides a structural observer with `steps` and `add`; it checks unique nonempty IDs, finite saved operands and the 512-frame bound. A different coherent observer is allowed; unknown observer failures escape. `_readout_records`, `_evaluation_records` and `_update_records` serialize retained evidence without recomputing contractions. Public `evaluate_lora(..., trace, prefix)` returns thirteen fields with the complete nested eight-field readout and twenty-one combined tensors. Public `lora_sgd(..., trace, prefix)` returns A, B and two update tensors. The mechanics-only variants are named `evaluate_lora_mechanics` and `lora_sgd_mechanics`; their richer evidence is not mislabeled the public schema.
+
+<section aria-label="IV56 complete lora_reference.py factor mechanics trace and public helper source">
+<PythonSource source={loraSource} />
+</section>
+
+### 4. iv56.py: the complete public result and command line
+
+`derive_iv56(value)` asks the new mechanics for the actual experiment, then binds retained data, PRE, factors, readouts, contractions, proposals and trajectories to the ordered public record. New56 metadata distinguishes its PRE initialization/Stats from old55's whole-cohort format. Literal `_texts` strings and field arrays describe that same record; initialization selects the actual matching policy text. The wrapper retains 76 summaries, all 43 work fields, 38 text fields and every once-only step-output alias. A repeated alias raises an unexpected error rather than overwriting evidence. Detached final copies preserve their floating words, including -0.
+
+Only known `NumericalFault` instances become `status, code, reason` unavailable data. Unknown import, semantic, observer, resource or serialization errors escape. A defined root is `status, outputs, steps, tensors, texts`. `evaluate_lora`, `lora_sgd` and `transfer_trace` are exposed by identity from the actual loaded helper module. `DEFAULT_IV56` is an immutable mapping; `dict(DEFAULT_IV56)` requests a detached complete default object. Passing `{}` to the derivation does not select defaults.
+
+All project imports resolve adjacent paths from `__file__`. The actual chain is iv56 → lora_reference → iv55 → transfer_reference. The wrapper's `_legacy` is the same actual iv55 module as the helper's `_iv55`; `_reference._transfer` is that legacy module's mechanism. No cwd project-module shadow, TypeScript parser, independent authority or extra task experiment is part of the intended canonical closure.
+
+The stable zero-argument `run()` delegates to `run_query_cli(derive_iv56)`. With no command-line arguments, it selects the complete default. One JSON argument or `-` stdin supplies a **full replacement**, never a partial merge. These examples are source instructions for later authorized use from the Book IV root; **none has been run**:
+
+```sh
+# Complete default public record; UNRUN.
+python3 code/python/p14/iv56.py
+
+# Full replacement with no adapter transitions; UNRUN.
+python3 code/python/p14/iv56.py '{"rank":2,"alpha":1,"initialization":0,"updates":0,"eta":0.5}'
+
+# Full replacement through stdin, retaining a negative-zero rate; UNRUN.
+python3 code/python/p14/iv56.py - <<'JSON'
+{"rank":1,"alpha":1,"initialization":1,"updates":1,"eta":-0}
+JSON
+
+# Explicit nine-terminal checks only; UNRUN.
+python3 code/python/p14/iv56.py --self-check
+```
+
+Defined and known-unavailable queries print JSON with exit status 0. Malformed/duplicate/nonstandard JSON is caught only around `strict_json`, as `ValueError`, and becomes INVALID_INPUT JSON with exit 0. A syntactically valid huge exponent instead reaches finite-number validation. More than one argument or an unknown `--` option prints usage to stderr and returns 2. Semantic evaluation and JSON serialization are outside the parsing catch; unexpected ValueError, JSONDecodeError, parser resource errors and other unknown failures propagate.
+
+The explicit `--self-check` branch occurs before all parsing/query catches and calls `source_self_check`, which requires assertions enabled. It directly calls exactly **nine** terminal functions in this order: `check_raw_guards`, `check_hand_anchors`, `check_helper_guards_and_words`, `check_same_old_factor_graph`, `check_controls_and_closure`, `check_cli_and_query_isolation`, `check_public_helpers`, `check_public_record`, `check_public_cli`. The literal inventory is still named `FIRST_CHECK_DECLARATIONS`, but it now lists all nine, not the earlier six. `_same_words` and `_expect_fault` are supporting functions, not additional terminal checks. Normal imports and queries call none of these checks.
+
+Those authored checks cover guard precedence, paper anchors, rounded-rank limits, old-factor contractions, control branches and copied history, query/check separation, public helper/root schemas and copies, and the actual zero-argument CLI plus file-relative module/declaration identities. The explicit-check isolation probe uses a sentinel replacement, so it does not recursively invoke the suite. A self-check failure escapes; a success message is printed only after the aggregator returns. The final guarded `__main__` dispatch occurs after all declarations exist. These are source facts and intended checks, **all UNRUN**, not nine passing results or an exact-FD verdict for arbitrary states.
+
+<section aria-label="IV56 complete iv56.py public wrapper CLI and nine-terminal check source">
+<PythonSource source={iv56Source} />
+</section>
+
+## Recap and next step
+
+- Keep the actually prepared $W_0$ fixed; train the factors in $W_{\mathrm{eff}}=W_0+(\alpha/r)BA$.
+- Check shapes before multiplying. A rank-1 addition has four trainable coordinates here, equal to full adaptation; rank 2 has eight.
+- Derive both factor gradients from the same old readout errors and factors, scale after each contraction, and commit all factor proposals together.
+- Identity-row $A$ with zero $B$ allows a first $B$ update. Both factors zero stall even with a nonzero readout gradient.
+- Interpret rank as an exact-real structural bound on the factorized addition. Keep rounded materialization, scale effects and held-out limits explicit.
+
+Return to <PrerequisiteLink id="II.10" /> to review why the factor order matters, or <PrerequisiteLink id="IV-55" /> to compare the actual full fine-tuning update. The next planned chapter, **IV-57 — Preference Data and Optimization Objectives**, asks how scored or ranked pairs define an objective. Choosing which parameters may learn, as we did here, does not by itself choose what behavior the objective rewards.

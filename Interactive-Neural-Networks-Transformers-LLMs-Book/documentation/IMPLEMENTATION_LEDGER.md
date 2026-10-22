@@ -21,12 +21,12 @@ Branch: feature/book-iv-implementation. Baseline: 1e2f2ba48b86a12033e1c16e2cb8bb
 | p11 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Four complete inference chapters; all packet authors closed; owner integration |
 | p12 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Three complete cache chapters; both packets and all authors closed |
 | p13 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Four chapters/twenty corrective exercises; whole Part source integrated |
-| p14 | IV55 source-reviewed; IV56–58 pending | DEFERRED | Actual numerical/teaching/authority/test source and final reviews adopted |
+| p14 | IV55–56 source-reviewed; IV57–58 pending | DEFERRED | Two complete chapters/ten questions; whole-Part gate still pending |
 | p15 | Not started | DEFERRED | After wholeXIV source commit |
 
-Substantive chapter sources authored and source-reviewed: **55/66** (IV-01–IV-55). Part source checkpoints complete: **13/15**. Planned registrations do not count as lessons.
+Substantive chapter sources authored and source-reviewed: **56/66** (IV-01–IV-56). Part source checkpoints complete: **13/15**. Planned registrations do not count as lessons.
 
-Current integrated source:55/66chapters,275correctiveexercises,13/15wholeParts. IV55 source gate COMPLETE after wholeXIII3bd6bcd202d24bc6fe3d708eed469162b0d6c482. Local55 checkpoint next, IV56 architecture preparation follows it. PartXIV remains incomplete; all runtime acceptance deferred.
+Current integrated source:56/66chapters,280correctiveexercises,13/15wholeParts. IV56 source gate COMPLETE after55checkpoint ae98fe87e747e39e136cc0d1d68dddd61ee4ec96. Local56 checkpoint next; IV57 owner/independent mathematics remains unsigned preparation. PartXIV still needs57/58; all runtime acceptance deferred.
 
 Validation evidence: none. No tests, oracle programs, fixture generators, typechecks, builds, installations, browsers, scans, benchmarks or training executed. Static source reading is not runtime evidence.
 
@@ -223,3 +223,7 @@ p14a FULLactualnumericalFIRST adopted afterLagrange/CopernicusCOMPLETE+CLOSED:76
 
 
 IV55 source gate: all14 contributors CLOSED. Full actual PRE/prepared/fresh/lookup computations, beginner lesson/five questions, canonical2/independent3 source closures, actual whole-record/V3 binders, fixtures, exercise/closure/unknown-error/unit/parity and14 browser scenarios SOURCE adopted. Fresh F/G/I reviews and H test source complete. Findings closed: physical dictionary indices and work semantics; paired exact central/nullpacket precedence diagnostics; full-scope eta0.1 actual RN roots; coherent duplicate first-match case; one shared exercise instruction paragraph. Source55/66,275exercises,13wholeParts; all execution0. Details in parts/p14/A_OWNER_INTEGRATION.md. No56 application before55 local checkpoint; wholeXIV beforeXV.
+
+IV55 local source checkpoint: **ae98fe87e747e39e136cc0d1d68dddd61ee4ec96**. Whitespace check had no diagnostics; all43 staged paths belonged to BookIV, protected BookI–III diff empty, hooks disabled forcommit. No runtime validation. IV56 now signed in dispatch/p14b.md after actual checkpoint; closed Kant FIRST adopted with materialization/rank semantics and four-file canonical/independent reuse. Source count remains55/66 until56 fullsource gate.
+
+IV56 source gate COMPLETE: actual PRE2/frozenbase/materializedLoRA/sameoldfactorSGD/bothzerostall, complete canonical4/independent4 wholepublicV3/CLI sources, beginner710line lesson/fourPythonpanels/fivecorrectivequestions, fixture and all meaningful unit/V3/V5/CLI/closure/profile/error/mutation/exercise/14browser SOURCE. All14chapterworkers plus priorKant preparation CLOSED. F/G/H2 independent finalreviews complete; I visibility/BA/contractioncell-binding gaps closed. LateownercanonicalTrace bool/huge-int guard corrected and resumedF independently reviewed;9canonicalterminals and independent12identities/131sourcecalls unchanged. Source56/66,280exercises,13wholeParts; zero runtime. Exactdetails parts/p14/B_OWNER_INTEGRATION.md. No57application before actual56checkpoint/signature; wholeXIVbeforeXV.
