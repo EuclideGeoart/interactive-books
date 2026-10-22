@@ -1,0 +1,276 @@
+---
+chapterId: IV-59
+title: "Decoder-Only Transformer Anatomy"
+description: "Follow two real feature-processing blocks from repeated token IDs to causal attention, three-coordinate feed-forward layers and stable next-token probabilities."
+prerequisites: [IV-43, IV-47]
+---
+
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import PythonSource from '../../../ui/PythonSource.astro';
+import IV59Lab from '../IV59Lab';
+import decoderSource from '../../../../code/python/p15/decoder_reference.py?raw';
+import iv59Source from '../../../../code/python/p15/iv59.py?raw';
+
+Suppose the observed input is **a, a**. Both items have the same name, but they occupy different places. How can the second block receive different information at those places without changing either token's identity? We will follow two feature rows from lookup to a next-token recommendation, keeping every stage small enough to inspect by hand.
+
+**Learning objective:** Locate embeddings, repeated blocks, output head and causal decoding.
+
+The parameters below are **hand-set and untrained**. This is one disclosed decoder-only toy, with two forward blocks and a three-token vocabulary. It calculates a recommendation; it does not append a token or run a generation loop. Two blocks are two stages within one forward calculation, not two decoded tokens.
+
+<IV59Lab client:load />
+
+Start with the two token menus and **Position 1, feature 1 addition**. Leave both tokens at a/97 and compare the embedding, position and X0 rows. Then expand **Block 1 gains**, **Block 2 gains** or **Three-class readout biases** to edit the remaining parameters. There are sixteen inputs: two token choices and fourteen numeric operands. To follow the simpler worksheet below, change only o1, f1, o2 and f2 to zero. **Reset example** restores the nonzero default.
+
+Use **Previous step**, **Calculation step** and **Next step** to inspect saved operands, equation and outputs. The eight-stage graph, both block tables and both readout rows continue to show the complete current calculation. Open a block's storage details for every matrix, normalization statistic and three-coordinate hidden row; open the remaining root storage, ordered native ledger or complete operation fallback for the rest. The inspector exposes all stored values and metadata without display rounding. A negative zero is printed as `-0`; it is a distinct floating-point word even though its arithmetic value equals zero. Focus a table region to scroll it with the keyboard.
+
+An empty, nonfinite or out-of-range numeric draft withholds results, trace, inspector and questions until repaired or reset; the last valid input is retained internally. Editing, resetting or choosing a trace step clears graded answers. Choosing a step changes the explanation, while the fifth question still asks about the current **whole calculation's last observed row**. Expanding storage details leaves answers in place. All five questions and their corrective feedback are in the lab above; there is no second question set below.
+
+Review <PrerequisiteLink id="IV-43" /> for the earlier end-to-end language-model objective and <PrerequisiteLink id="IV-47" /> for the separate generation loop. Book II's <PrerequisiteLink id="II.9" /> and <PrerequisiteLink id="II.10" /> explain matrix products; <PrerequisiteLink id="VII.6" /> explains logits and softmax. Book III's <PrerequisiteLink id="III-16" /> connects class scores to probabilities, and <PrerequisiteLink id="III-41" /> explains composition of representations.
+
+## Names become rows; rows become new rows
+
+A **token ID** is an integer name, not a numerical measurement: ID98 is not “one unit more meaningful” than ID97. An **embedding** looks up a small vector of features for that name. Our fixed vocabulary, in class order, is:
+
+<div class="table-scroll" role="region" aria-label="Fixed three-token vocabulary and embedding rows" tabindex="0">
+
+| Class index c | Public ID | Label | Embedding row E[c] |
+| --- | --- | --- | --- |
+| 0 | 97 | a | (1,0) |
+| 1 | 98 | b | (0,1) |
+| 2 | 512 | EOS | (0,0) |
+
+</div>
+
+**EOS** means end of sequence. Here an EOS supplied as an observed input has an ordinary explicit embedding. A generation wrapper may stop when it *emits* EOS, but a supplied EOS does not secretly stop this forward calculation. There is no tokenization, vocabulary expansion or automatic EOS insertion here.
+
+Lookup both default IDs97, then add the absolute position rows P[0]=(0,0) and P[1]=(0,1/2). The input features are X[0]=(1,0)+(0,0)=(1,0) and X[1]=(1,0)+(0,1/2)=(1,1/2). The repeated IDs have identical embeddings and different positioned features. This addition occurs **once**, before block one. It is a different positional choice from IV-43's rotary position encoding, or RoPE, which rotates query/key pairs; no rotation is performed in this toy.
+
+The whole route is:
+
+```text
+observed IDs -> embedding lookup -> add position -> X
+X -> block 1 -> Y1 -> block 2 -> Y2
+Y2 -> output head -> logits -> class probabilities
+last observed row's logits -> recommended next ID
+```
+
+Block two receives the actual per-position **Y1 features**. It does not look up the original IDs again. One embedding row for a cannot hold two different contextual rows for two occurrences of a. Nor do we convert Y1 into a predicted token between blocks: that would discard the very features the next block needs.
+
+## Read dimensions as a promise about the calculation
+
+A **tensor** is an array whose axes have named meanings. Its **shape** lists their lengths. B=1 is one sequence in the batch; T=2 is two observed positions; D=2 is two features per position. Indices i and j range over positions0 and1, with i the query and j the key. H=1 is one attention head, meaning one set of query/key comparisons and value mixtures. Its query/key width Dk=2 and value width Dv=2 are separate meanings even though their sizes agree.
+
+<div class="table-scroll" role="region" aria-label="Shapes throughout the two-block toy decoder" tabindex="0">
+
+| Quantity | Shape | Axis meanings |
+| --- | --- | --- |
+| E; saved positions P | `[3,2]`; `[1,2,2]` | Vocab, D; B, T, D |
+| X, Y1, Y2; each residual and norm output | `[1,2,2]` | B, T, D |
+| WQ, WK, WV; WO | `[2,2]` each | D, projected feature; JoinedValue, D |
+| Q, K, V | `[1,1,2,2]` | B, H, T, Dk for Q/K or Dv for V |
+| Scores S, allowed mask, attention weights A | `[1,1,2,2]` | B, H, Query, Key |
+| Weighted head values | `[1,1,2,2]` | B, H, Query, Dv |
+| Joined head values | `[1,2,2]` | B, T, H times Dv |
+| W1; hidden rows; W2 | `[2,3]`; `[1,2,3]`; `[3,2]` | D to three hidden features to D |
+| Output matrix U; class bias | `[2,3]`; `[3]` | D, Class; Class |
+| Logits and class probabilities | `[1,2,3]` | B, T, Vocab (class) |
+
+</div>
+
+The tables below suppress the singleton B and H axes for readability; they do not remove those axes from the computation. These are **row-feature** products: a row of length2 times a matrix `[2,3]` produces a row of length3. Book II's column form uses the transposed weights. A transpose exchanges axes; it does not change the token order.
+
+The sixteen raw inputs, in order, are `token0, token1, positionScale, q1, k1, v1, o1, f1, q2, k2, v2, o2, f2, biasA, biasB, biasEOS`. Tokens must be integers from the fixed table. Position scale is in `[0,1]`; each of the ten gains is in `[-1,1]`; each class bias is in `[-2,2]`. All are finite numbers. A gain multiplies a fixed matrix; these controls do not expose arbitrary full matrices or trained weights. The two layers have independent gains despite sharing a block structure.
+
+At the default, positionScale=1/2, layer one's gains `(q1,k1,v1,o1,f1)=(1,1,1,1/2,1/2)`, layer two's gains `(q2,k2,v2,o2,f2)=(1,1/2,1,1/4,1/4)`, and all three head biases are zero. Invalid inputs must be rejected, including a field whose gain would otherwise make its numerical contribution zero; zero gain is not permission to omit validation.
+
+## What one block does, and why
+
+**Pre-normalization** means normalizing features before each branch. For one input row `(x,y)`, LayerNorm computes the sum x+y, mean mu=(x+y)/2, centered values `(x-mu,y-mu)`, both squares, their sum, and the population variance sigma²=((x-mu)²+(y-mu)²)/2. Add epsilon=1/4 **inside** the square root. Divide each centered feature by sqrt(sigma²+1/4), multiply by its scale gamma=1 and add its offset beta=0. Statistics are over the two features of this one row, never over both token positions. Epsilon prevents division by zero, including for an EOS row with equal features.
+
+A **query** Q describes a comparison request, a **key** K is what gets compared, and a **value** V is what gets mixed. These names describe arithmetic roles, not thoughts. In layer l, where l is1 or2, WQ=q_l I, WK=k_l I, WV=v_l I and WO=o_l I; I is the two-by-two identity matrix. Their expanded matrices are:
+
+```text
+WQ = [[q_l,0],[0,q_l]]    WK = [[k_l,0],[0,k_l]]
+WV = [[v_l,0],[0,v_l]]    WO = [[o_l,0],[0,o_l]]
+```
+
+Thus, for normalized row `(n0,n1)`, its query is `(n0*q_l+n1*0,n0*0+n1*q_l)`; keys and values use k_l and v_l in the same two-product order. Each diagonal matrix has explicitly zero off-diagonal entries.
+
+Compute every dot product Q[i,0]*K[j,0]+Q[i,1]*K[j,1], then divide by sqrt(Dk)=sqrt(2) to obtain score S[i,j]. A **causal mask** allows j less than or equal to i. Its two rows are `(true,false)` and `(true,true)`. The future score S[0,1] is computed, then forbidden from the mixture. It is not replaced by an invented exponential.
+
+**Stable softmax** converts allowed scores to weights. Find the allowed maximum M, subtract M from each allowed score, exponentiate those differences, add the terms in key order from a zero accumulator (including explicit zero terms for forbidden keys), and divide each allowed term by that denominator. A forbidden term and weight are exactly positive zero. The saved attention logit includes the primitive's explicit addition of a common +0 shift before softmax; that operation remains in the floating-point graph. Every row here allows its own position; an entirely forbidden row would be invalid, not a uniform distribution. Large attention weight means a larger contribution to this particular value mixture, not an explanation of language-model reasoning.
+
+Mix each value coordinate separately: A[i,0]*V[0,d]+A[i,1]*V[1,d], for coordinate d=0 or1. Move the head axis beside the feature axis and concatenate heads; with one head the values are unchanged, but the axis conversion still matters. Multiply the joined row by WO. This is the **attention branch output**, not the full block output.
+
+A **residual addition** keeps the branch's input available: R=input+attentionOutput, coordinate by coordinate with identical shapes. Normalize R again. The **feed-forward network**, or FFN, acts separately on each position, using
+
+```text
+W1 = [[1,0,0], [0,1,0]]      hidden bias = [0,0,0]
+W2 = [[f_l,0], [0,f_l], [0,0]]  output bias = [0,0]
+```
+
+Three hidden coordinates are calculated; the third is not omitted because its weights are zero. **ReLU**, the rectified linear unit, replaces a negative coordinate by zero and retains a positive one. It returns zero at zero. Finally Y=R+FFN(R normalized) is the second residual addition. Both blocks preserve the `[1,2,2]` feature shape.
+
+## A complete hand case: zero branch outputs still require the branches
+
+Keep every default except set **o1=f1=o2=f2=+0**. The following are exact-real symbolic calculations. Square roots and exponentials are left symbolic rather than presented as unexecuted computer decimals. All auxiliary letters in this worksheet, such as u, v, r and z, denote single real numbers; each ordered pair is one feature row of length2. Binary64 means the computer's finite-precision, 64-bit number format. An implementation must retain each primitive's operation order; algebraically equal expressions need not have identical final bits.
+
+### First block: normalize, compare and mix
+
+The positioned rows remain `(1,0)` and `(1,1/2)`. Their first normalizations are:
+
+<div class="table-scroll" role="region" aria-label="Every normalization intermediate for the hand case" tabindex="0">
+
+| Position | Sum; mean | Centered coordinates | Squares; their sum | Variance; variance plus epsilon | Denominator; normalized row |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 1; 1/2 | (1/2,-1/2) | (1/4,1/4); 1/2 | 1/4; 1/2 | sqrt(1/2); (u,-u) |
+| 1 | 3/2; 3/4 | (1/4,-1/4) | (1/16,1/16); 1/8 | 1/16; 5/16 | sqrt(5/16); (v,-v) |
+
+</div>
+
+Here u=(1/2)/sqrt(1/2)=1/sqrt(2) and v=(1/4)/sqrt(5/16)=1/sqrt(5), as real identities. Each division is followed by multiplication by1 and addition of0. Do not replace the implementation's square-root argument with another expression merely because the paper simplifies it.
+
+Since q1=k1=v1=1, all three projections have rows `(u,-u)` and `(v,-v)`. The four raw dot products are `u*u+(-u)*(-u)=2u²`, `u*v+(-u)*(-v)=2uv`, `v*u+(-v)*(-u)=2vu`, and `v*v+(-v)*(-v)=2v²`. Divide each by sqrt(2):
+
+```text
+S1 = [[1/sqrt(2), 1/sqrt(5)],
+      [1/sqrt(5), sqrt(2)/5]]
+allowed = [[true,false], [true,true]]
+```
+
+Row0 uses maximum S1[0,0], allowed shift0, terms `(exp(0),0)=(1,0)`, denominator1 and weights `(1,0)`. In row1, maximum S1[1,0]=v exceeds S1[1,1]. Define r=exp(sqrt(2)/5-v), so the two shifts are `0` and `sqrt(2)/5-v`, the terms are `(1,r)`, and the denominator is `1+r`. The weights are `(1/(1+r),r/(1+r))`.
+
+Row0's weighted coordinates are `1*u+0*v=u` and `1*(-u)+0*(-v)=-u`. Row1's coordinates are z=`u/(1+r)+r*v/(1+r)` and `(-u)/(1+r)+r*(-v)/(1+r)=-z`. Joining the single head gives rows `(u,-u)` and `(z,-z)`.
+
+WO is now `[[0,0],[0,0]]`. For either joined row `(h,-h)`, compute the two output coordinates `(0+h*0)+(-h)*0` and `(0+h*0)+(-h)*0`; both are real zero. The initial zero starts each sum; WO has no bias. The first residuals are therefore `(1+0,0+0)=(1,0)` and `(1+0,1/2+0)=(1,1/2)`.
+
+### First block: recompute the second norm and all three FFN coordinates
+
+Normalize those residuals afresh: row0 again has sum1, mean1/2, centered `(1/2,-1/2)`, squares `(1/4,1/4)`, sum1/2, variance1/4, sqrt argument1/2 and output `(u,-u)`. Row1 again has sum3/2, mean3/4, centered `(1/4,-1/4)`, squares `(1/16,1/16)`, sum1/8, variance1/16, sqrt argument5/16 and output `(v,-v)`. These are new normalization operations, not reused saved results.
+
+For either row write h=u or v. The three hidden affines, including their biases, are
+
+```text
+hidden0 = h*1 + (-h)*0 + 0 = h
+hidden1 = h*0 + (-h)*1 + 0 = -h
+hidden2 = h*0 + (-h)*0 + 0 = 0
+ReLU(hidden) = (h,0,0)
+FFN0 = h*0 + 0*0 + 0*0 + 0 = 0
+FFN1 = h*0 + 0*0 + 0*0 + 0 = 0
+```
+
+Each FFN output accumulates its three products in coordinate order from a zero accumulator, then adds its output bias. Each hidden affine instead adds its two products directly before its hidden bias. The second residual gives **Y1[0]=(1,0), Y1[1]=(1,1/2)**. This equality is a result of zero *output* gains, not of bypassing normalization, attention or the FFN.
+
+### Second block: process those features with different keys
+
+The actual Y1 rows enter block two. Its first norm independently repeats the complete statistics above, giving `(u,-u)` and `(v,-v)`. q2=v2=1, so Q and V retain these rows. k2=1/2, so K rows are `(u/2,-u/2)` and `(v/2,-v/2)`. Each raw score is the explicit two-product sum `h_i*(h_j/2)+(-h_i)*(-h_j/2)=h_i*h_j`, with h_0=u and h_1=v. Thus
+
+```text
+S2 = [[1/(2*sqrt(2)), 1/(2*sqrt(5))],
+      [1/(2*sqrt(5)), sqrt(2)/10]]
+```
+
+Apply the same causal mask. Row0 still has terms `(1,0)` and weights `(1,0)`. Row1's maximum is `1/(2*sqrt(5))`. Define s=exp(sqrt(2)/10-1/(2*sqrt(5))). Its shifts are0 and that exponent, terms `(1,s)`, denominator `1+s`, weights `(1/(1+s),s/(1+s))`. The joined values are `(u,-u)` and `(w,-w)`, where w=`u/(1+s)+s*v/(1+s)`. This exponential is a separate occurrence; it is not replaced by a square root of r.
+
+The zero WO again computes both products in both output coordinates, yielding zero attention output. The first residual is X. Its second normalization is another fresh pair of calculations: sums `(1,3/2)`, means `(1/2,3/4)`, centered rows `(1/2,-1/2)` and `(1/4,-1/4)`, variances `(1/4,1/16)`, square-root arguments `(1/2,5/16)`, and normalized rows `(u,-u)` and `(v,-v)`. All three hidden affine/ReLU coordinates and both three-product FFN outputs are computed exactly as displayed above, with f2=0. The second residual yields **Y2[0]=(1,0), Y2[1]=(1,1/2)**.
+
+The real zero notation in this derivation does not erase signed-zero intermediates. For example a negative feature times +0 may produce -0 before a later addition. Exact floating-point records must preserve those distinctions; no blanket zero-gain shortcut follows from this hand example.
+
+### Head: compute all classes before making one recommendation
+
+The **output head** converts each final feature row to three scores called **logits**. With U=`[[1,0,0],[0,1,0]]` and zero biases, every row `(x,y)` uses
+
+```text
+logit a   = x*1 + y*0 + biasA
+logit b   = x*0 + y*1 + biasB
+logit EOS = x*0 + y*0 + biasEOS
+```
+
+For row0 these are `1*1+0*0+0=1`, `1*0+0*1+0=0`, `1*0+0*0+0=0`. For row1 they are `1*1+(1/2)*0+0=1`, `1*0+(1/2)*1+0=1/2`, `1*0+(1/2)*0+0=0`. Bias is added after the two products and their sum. An EOS logit of zero remains an eligible class score; it is not a mask.
+
+For row0, the class maximum is1, shifted logits are `(0,-1,-1)`, and exponential terms are `(1,exp(-1),exp(-1))`. Starting from zero, add the first term, then the second, then the third: `((0+1)+exp(-1))+exp(-1)`. Divide each term by this denominator. These are two separate exp(-1) evaluations in the prescribed class calculation.
+
+For row1, the maximum is1, shifted logits are `(0,-1/2,-1)`, terms are `(1,exp(-1/2),exp(-1))`, and the ordered denominator is `((0+1)+exp(-1/2))+exp(-1)`. Divide each term by it. These formulas give the full stable probabilities without fabricated decimal output.
+
+The winning actual logit is1 for a/ID97 in both rows. **Only row1**, the last observed position, supplies the next-token recommendation. Row0's recommendation does not replace the observed second a. Select using the actual logits, with exact ties resolved by the lowest public token ID,97 before98 before512. Rounded printed probabilities never decide the winner: two displayed probabilities can look equal when their underlying logits differ.
+
+<details>
+<summary>Deeper: follow the nonzero default through both complete blocks</summary>
+
+The following is an exact-real worksheet, not a captured binary64 trace. Define N(d)=d/sqrt(d²+1), where d is the difference between a row's two features. Indeed its centered coordinates are `(d/2,-d/2)`, variance d²/4, and square-root argument `(d²+1)/4`, so its normalized row is `(N(d),-N(d))`. Actual source must still evaluate the unsimplified operations in order.
+
+Keep u, v, r and z from the first-block attention above, because the default Q/K/V gains are unchanged. Set h_0=u and h_1=z. With o1=1/2, the attention rows become `(h_i/2,-h_i/2)`. The first residual rows are `(1+u/2,-u/2)` and `(1+z/2,1/2-z/2)`. Their means are1/2 and3/4 and differences are e_0=1+u and e_1=1/2+z. For each i, the second norm centers to `(e_i/2,-e_i/2)`, squares and averages to e_i²/4, adds1/4 and divides by sqrt((e_i²+1)/4). Write a_i=N(e_i). Both a_i are positive.
+
+The three FFN preactivations are `(a_i,-a_i,0)`, ReLU gives `(a_i,0,0)`, and the W2 contractions are `(a_i*(1/2)+0*0+0*0, a_i*0+0*(1/2)+0*0)=(a_i/2,0)`, with zero output biases added. Thus
+
+```text
+Y1[0] = (1+u/2+a_0/2, -u/2)
+Y1[1] = (1+z/2+a_1/2, 1/2-z/2)
+```
+
+Define their differences d_0=1+u+a_0/2 and d_1=1/2+z+a_1/2. Block two normalizes each actual Y1 row: its mean is `(1+a_0/2)/2` at row0 and `(3/2+a_1/2)/2` at row1, centered coordinates `(d_i/2,-d_i/2)`, variance d_i²/4, and square-root argument `(d_i²+1)/4`. Put b_i=N(d_i). Q/V rows are `(b_i,-b_i)` and K rows are `(b_i/2,-b_i/2)`. The full scaled matrix has entries S2[i,j]=b_i*b_j/sqrt(2), including its computed forbidden future cell.
+
+Here `u>v>0` and `v<z<u` imply `d_0>d_1>0` and `b_0>b_1>0`. Row0 weights are `(1,0)`. For row1 define t=exp((b_1*b_1-b_1*b_0)/sqrt(2)); its stable terms are `(1,t)` and weights `(1/(1+t),t/(1+t))`. Put c_0=b_0 and c_1=(b_0+t*b_1)/(1+t). The mixed rows are `(c_i,-c_i)`; WO=I/4 gives `(c_i/4,-c_i/4)`.
+
+The first residual R2[i]=Y1[i]+(c_i/4,-c_i/4) has unchanged row mean and difference k_i=d_i+c_i/2. Its second norm centers to `(k_i/2,-k_i/2)`, variance k_i²/4, square-root argument `(k_i²+1)/4`, and output `(n_i,-n_i)`, where n_i=N(k_i)>0. The three FFN preactivations are `(n_i,-n_i,0)`, activations `(n_i,0,0)`, and two full W2 contractions give `(n_i/4,0)`. Adding the second residual gives
+
+```text
+Y2[0] = (1+u/2+a_0/2+b_0/4+n_0/4, -u/2-b_0/4)
+Y2[1] = (1+z/2+a_1/2+c_1/4+n_1/4, 1/2-z/2-c_1/4)
+```
+
+Call each row `(x_i,y_i)`. The head's two-product contractions plus zero biases give `(x_i,y_i,0)`. Since `x_i>1` and `y_i<1/2`, the real maximum is x_i. Stable shifts are `(0,y_i-x_i,-x_i)`, terms `(1,exp(y_i-x_i),exp(-x_i))`, and denominator accumulated in that order. Divide all three terms by that denominator. The exact-real winner is a/97 at both positions. This argument establishes the symbolic worksheet, not an unrun word-level comparison of actual implementations.
+
+</details>
+
+## Read the complete Python calculation
+
+The two panels contain the actual repository files, in dependency order. `decoder_reference.py` owns the scalar mathematics and the complete helper records; `iv59.py` owns the full chapter result and command-line entry. Keep the files adjacent. The entry file locates its helper using `Path(__file__).resolve().with_name('decoder_reference.py')`, so helper lookup is relative to the file rather than the terminal's current directory. It loads that one project file through `importlib.util`; it does not change `sys.path` or import another chapter, the TypeScript implementation or the independent authority. NumPy and Python's standard library are external dependencies of this two-project-file reference.
+
+Read `_norm` alongside the saved `decoder_block1_n1_0_0_statistics` frame: `total`, `mean`, `centered0/1`, `square0/1`, `square_sum`, `variance`, `argument` and `denominator` follow the worksheet's order. `_two_products` records both feature products before their sum and optional bias. `_softmax` saves the actual maximum, allowed shifts, exponential terms, ordered denominator and divisions. `_accumulate_rows` multiplies and immediately adds each contribution; `_residual` adds the branch to its same-position input. `_evaluate_decoder_mechanics` calls `_decoder_block_mechanics` twice, passing actual block-one output features to block two.
+
+NumPy's `_storage` arrays hold already-computed scalar results in an explicit `[1,rows,cols]` shape, filled by indexed writes. NumPy does not perform a matrix contraction, reduction or broadcast here. Python `math.sqrt` and `math.exp` supply the only elementary native functions. A native occurrence records its identity, kind, argument and result, even when another occurrence has the same argument. `_bind_block` and `_head_binding` project the saved scalar captures into the adopted tensor/frame metadata; they do not rerun the floating-point calculation for the view. Python's private mechanism captures and public saved frames are different representations of the same computed scalars.
+
+<details>
+<summary>Reference interfaces, input errors and later checking</summary>
+
+The helper's public names are `decoder_state(value)`, `decoder_trace()`, `decoder_block(features,gains,trace,prefix)` and `evaluate_decoder(value,trace,prefix)`. The chapter entry adds `derive_iv59(value)` and the zero-argument Python function `run()`. The reusable block accepts one, two or three positions with two features each; this chapter always supplies two positions. The five block gains are exactly q, k, v, o and f. Prefixes start with an ASCII letter and contain only ASCII letters, digits or underscores.
+
+The declared command-line interface selects the complete default with no argument, a complete replacement state with one JSON argument, one JSON document from stdin with `-`, or explicit checks with `--self-check`. A replacement must contain all sixteen fields; it is not merged with defaults. Known JSON/input faults produce an unavailable JSON record; command misuse prints usage and returns exit status 2. Duplicate JSON fields, nonfinite constants and overflowing numeric literals are rejected. The parser preserves the sign of `-0`. Python booleans are rejected as numeric inputs, and bounded integer domains are checked before unsafe conversion of a huge integer to float. Unknown resource or programmer errors escape rather than being disguised as a numerical answer.
+
+Ordinary imports and queries invoke no self-check. The explicit `source_self_check()` dispatcher calls helper `check_mechanism()` and `check_public()`, then entry-file `check_root()`, `check_boundaries()` and `check_cli()`. Public/root checks use the explicit `_check_native_copies(...)` helper. These source-supplied checks refuse optimized Python (`-O`), where assertions would be disabled; they are reserved for later owner execution. These checks are not the independent mathematical authority. All checks, reference execution, cross-language comparisons, builds and browser validation remain **UNRUN** under the current resource hold.
+
+</details>
+
+### Scalar helper: decoder_reference.py
+
+<PythonSource source={decoderSource} />
+
+### Chapter result and CLI: iv59.py
+
+<PythonSource source={iv59Source} />
+
+## Why the saved values need independent checking
+
+For this fixed two-position graph, the source inventory declares 115 tensors containing 640 saved cells, 198 operation frames and 22 native occurrences: ten square roots and twelve exponentials. Each block contributes first-norm square roots, one attention sqrt(2), only the allowed-key exponentials and second-norm square roots; six readout exponentials follow the two blocks. These are counts of the declared graph and saved evidence, not measured hardware work or speed.
+
+The attention ledger reconstructs an exponential argument by repeating the same subtraction of immutable logit and maximum words used inside the older softmax primitive. Its output is the primitive's saved term. The readout instead captures the argument directly at its exp call. Neither record is a physical processor trace, and serializing either record evaluates no new square root or exponential. Attention's maximum prefers +0 on a tied signed zero; the readout's strict-greater maximum scan retains the first maximum's word. That distinction can matter even when the printed mathematical values compare equal.
+
+The independent strategy separates the paper identities from binary64 checking. A square-root reference brackets the exact input's root using integer square roots and rational endpoints; an exponential reference uses high-precision decimal neighboring bounds. Both must isolate a round-to-nearest, ties-to-even binary64 word or report an inconclusive reference. The declared leaf policy admits a positive finite native result within four ordered binary64 word steps of that reference, with square-root arguments in `[1/4,4096]` and exponential arguments in `[-256,0]`. After admitting each actual TypeScript or Python record's own leaves, the authority must check every scalar operation and every saved copy exactly, including signed zero. This policy is not a claim that different native libraries return identical words, and it has not been executed here.
+
+## What changes, what stays causal, and what this toy cannot show
+
+Changing `token1` changes its lookup row, its positioned features and the last row's calculation. It cannot affect row0 through causal attention: row0 never mixes key1, and feature normalization/FFNs operate separately on positions. The future score is still computed, but multiplying a forbidden value into an allowed mixture is not permitted. Changing `token0` can affect both positions because both may attend to key0.
+
+Changing `positionScale` changes only the added second-position feature initially; the blocks then process that actual difference. At scale0, equal IDs start from equal rows, but that does not make re-embedding between blocks a valid implementation in general. Changing q or k changes scores; changing v changes mixed values; changing o changes the attention contribution to the residual; changing f changes the FFN contribution. Changing a head bias changes logits after both blocks and cannot change the earlier features. These are different places in the graph, not interchangeable ways to “make attention stronger.”
+
+This forward-only lesson introduces no loss, parameter update, training curve, sampling, cache or finite-difference claim. Its one head does not demonstrate grouped-query attention. Its hand-set scores do not establish language ability or explanation quality. Stable softmax prevents avoidable exponential overflow by shifting at the actual maximum; it does not turn rounded display numbers into exact arithmetic. The symbolic worksheet explains real arithmetic; its equalities do not promise identical computer bits when square roots or exponentials are evaluated by different numerical libraries.
+
+## Keep the route in mind
+
+- IDs gather embeddings once; position is added once, using this toy's absolute table.
+- Two blocks transform per-position features, and block two consumes the actual Y1 rows.
+- Each block computes both normalizations, causal attention, all three FFN coordinates and both residuals, including at zero output gains.
+- The head scores every class at every observed row; the last row recommends one next ID from actual logits with an explicit tie rule.
+
+Next, encoder and cross-attention variants will change which source supplies queries, keys and values, and which positions are allowed. That requires a new origin-and-mask explanation; renaming this causal self-attention diagram would not supply it.
