@@ -22,11 +22,11 @@ Branch: feature/book-iv-implementation. Baseline: 1e2f2ba48b86a12033e1c16e2cb8bb
 | p12 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Three complete cache chapters; both packets and all authors closed |
 | p13 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Four chapters/twenty corrective exercises; whole Part source integrated |
 | p14 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Four chapters/twenty corrective exercises; whole Part source integrated |
-| p15 | IV-59–64 SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED; IV-65–66 pending | DEFERRED | Six chapter source gates; Part XV in progress |
+| p15 | IV-59–65 SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED; IV-66 pending | DEFERRED | Seven chapter source gates; Part XV in progress |
 
-Substantive chapter sources authored and source-reviewed: **64/66** (IV-01–IV-64). Part source checkpoints complete: **14/15**. Planned registrations do not count as lessons.
+Substantive chapter sources authored and source-reviewed: **65/66** (IV-01–IV-65). Part source checkpoints complete: **14/15**. Planned registrations do not count as lessons.
 
-Current reviewed source:64/66 chapters,320 corrective exercises,14/15 whole Parts. IV64 full SOURCE gate is complete; local checkpoint next. All17 IV64 contributors CLOSED; unsigned65/66 papers do not count. Every runtime check remains UNRUN; IV08/25 source-protected, not runtime-frozen.
+Current reviewed source:65/66 chapters,325 corrective exercises,14/15 whole Parts. IV65 complete source gate; local checkpoint next before signed IV66 capstone. All fourteen bounded IV65 implementation/review contributors CLOSED, F2 durable final note adopted. Every runtime check remains UNRUN; IV08/25 source-protected, not runtime-frozen.
 
 Validation evidence: none. No tests, oracle programs, fixture generators, typechecks, builds, installations, browsers, scans, benchmarks or training executed. Static source reading is not runtime evidence.
 
@@ -297,3 +297,12 @@ IV63 local source checkpoint **c7ab04ce5958f025f6e76c48f495ea513d038671**:42file
 
 
 IV64 complete SOURCE gate: actual raw11 integer planner, tied embedding/GQA/full K+V/dense-vs-allowed/MAC/declared scratch and D0/off-by-one policies, plus complete actual fixed binary64 MLP previews. Default79frames/33tensors432cells/358outputs/29texts; upper112/33/677/614/29; no elementary native or timing witness. Canonical3 consumes actual indexed NumPy Y; independent4 integer/Fraction-RN binds all ordered metadata/copies/captured faults. Separate explicit-only real-kernel timing controller and nineteen deferred timing tests, eleven-control UI, five graders, one island/three FULL Python panels, full worksheets and actual prerequisites integrated. F math, T2 timing and fresh strict-FIRST J2 UI/full FINAL G reviews adopted; H8/I11/P/parity and26 browser scenarios are authored SOURCE only. I supplies complete thirteen actual Node plus thirteen separate canonical packets to baseline-FIRST hooks, closing H historical extension. E-01/D-PUBLIC-1 and parent exercise-test mismatch source-closed; J historical provenance caveat preserved with fresh J2 closure. All17 contributors CLOSED, zero nested, maxFOUR respected. Source64/66,320exercises,14/15wholeParts,runtime0. Every runtime check UNRUN. Local chapter checkpoint next;65 application awaits actual SHA and new signed owner contract.
+
+
+IV64 actual local source checkpoint **4b97a1f495dc958543bc512844ad21519e68a0dc**:46files/11635insertions/18deletions. All staged paths BookIV; staged whitespace check no diagnostics; canonical main clean, three protected tree IDs unchanged, sole feature worktree locked. Hooks/GPG disabled for this commit only. All runtime checks UNRUN. This SHA, not a guessed pending ref, permits the next signed IV65 SOURCE packet. No push/merge/deploy/publication.
+
+
+IV65 SIGNED after actual64SHA: selected owner SIX-item disclosed rubric/forecast table with raw9 and matched full/clean cohorts; independent FOUR-item preparation kept distinct. New calibration weight/product/fold and fresh ascending-ID deletion sensitivities have explicit rounding/absence/underflow semantics; no CI/IID/causal/LLM capability claim. Four disjoint A Feynman/B Rawls/D Raman/C Maxwell FIRST workers, maxFOUR/zero nested, and parent raw-boundary/actual-root-parity SOURCE now active. Source64/320/14 remains until full65gate; no66app. All checksUNRUN.
+
+
+IV65 SOURCE gate COMPLETE: six disclosed candidate/rubric forecasts, raw9 separate exposure RN and copy branches, full/matched-clean scoring, individually undefined metrics, separate rounded two-bin calibration, fresh original-ID deletion folds/endpoints, signed-zero/underflow/cancellation evidence. Default137frames46tensors283cells715outputs64texts; canonical3/independent4 full helper/root/fault/role bindings; actual nine-control lab/five graders[1,2,0,d,1], one island/three FULL Python panels, complete worksheets/prerequisites and six unit/platform suites plus17 browser scenarios SOURCE. Fresh F mathematical and J teaching/UI reviews adopted; F sole parser-origin blocker source-corrected and fresh F2 bounded closure adopted, all14 implementation/review contributors closed. H two actual supplied-default campaigns/real code/CLI/storage/loader/-O source reviewed; parent bounded hostile-cwd source addition noted. No concrete source blocker remains in stated scopes. Source65/66,325exercises,14/15wholeParts,runtime0. No runtime result or release authority; local65checkpoint precedes signed66application.

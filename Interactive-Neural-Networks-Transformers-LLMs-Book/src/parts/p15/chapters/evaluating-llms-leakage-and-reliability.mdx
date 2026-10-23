@@ -1,0 +1,296 @@
+---
+chapterId: IV-65
+title: "Evaluating LLMs, Leakage and Reliability"
+description: "Score six disclosed arithmetic candidates, separate forecast error from decisions, and inspect contamination, calibration and deletion sensitivity without claiming real-world reliability."
+prerequisites: [IV-58, III-35, III-39]
+---
+
+import PrerequisiteLink from "../../../ui/PrerequisiteLink.astro";
+import IV65Lab from "../IV65Lab";
+import PythonSource from "../../../ui/PythonSource.astro";
+import decoderSource from "../../../../code/python/p15/decoder_reference.py?raw";
+import evaluationSource from "../../../../code/python/p15/evaluation_reference.py?raw";
+import iv65Source from "../../../../code/python/p15/iv65.py?raw";
+
+Suppose someone supplies six answers to simple addition questions, together with a probability that each answer is correct. We can check every answer ourselves. That makes a useful starting point for asking what an evaluation score means, how access to the answer key can inflate it, and what remains unknown even when the arithmetic is transparent.
+
+**Learning objective:** Examine evaluation design, leakage, calibration and uncertainty. Start with <PrerequisiteLink id="IV-58" /> for the difference between an evaluation proxy and observed behavior. <PrerequisiteLink id="III-35" /> explains why selecting a rule after seeing test results spends test information; <PrerequisiteLink id="III-39" /> explains why a reproducible procedure also needs declared arithmetic and data.
+
+The lab scores these supplied answers under one rule: a candidate must equal the exact integer answer. A label of 1 means it meets that rule; a forecast is an authored probability of that label. Start by changing one forecast, then inspect why the probability score and the threshold decision can change differently.
+
+<IV65Lab client:load />
+
+## Read and edit one complete evaluation
+
+The nine labelled number controls appear in capture order. `p0` forecasts candidate 4 for 2+2; `p1` candidate 6 for 2+3; `p2` candidate 7 for 3+3; `p3` candidate 7 for 3+4; `p4` candidate 8 for 4+4; `p5` candidate 10 for 4+5. Each edits that row's base probability from 0 to 1 with arbitrary numerical steps. `tau` edits the inclusive decision cutoff from 0 to 1. `m` is a whole-number exposed-prefix count from 0 to 6: IDs below it are declared exposed. `blend`, from 0 to 1, controls the deliberate answer-key contribution on those exposed rows. Probabilities, cutoff and blend admit negative zero. Only `m` uses discrete count semantics. Prompts, candidates, correct answers and labels stay fixed.
+
+At the default, the first four summaries are `fullAccuracy`, `fullBrier`, `cleanAccuracy` and `cleanBrier`. They describe the whole current saved result. When a metric is unavailable, its numeric field is absent; use the named FULL/CLEAN tables and saved reasons rather than assuming the four headline positions always represent those four metrics. FULL always scores all six rows; CLEAN scores the current unexposed IDs, using the same effective forecasts. With `m=0` they describe identical membership.
+
+Try `m=4`, then `blend=1`: the full score improves by deliberate answer-key use, while clean IDs4,5 keep their forecasts. Compare blend0 and blend1 at that same `m` for matched clean membership. Then try `m=5` for a singleton or `m=6` for empty clean evidence. Reset before changing only `tau` to1: decisions change, while the probability errors and fixed probability bins do not. The complete manual worksheets below explain each case.
+
+**Previous step**, **Next step** and **Calculation step** replay saved operations for inspection. The cursor changes the selected equation, operands and highlight; it does not change the whole cohort tables or the live clean-evidence question. This is inspection of a completed calculation, with no training or parameter-update history. An edit starts a fresh complete calculation at the first step. **Reset example** restores all nine defaults, the first step and unanswered questions. Editing, reset and trace navigation clear grades; opening a disclosure preserves them.
+
+A blank, nonfinite or out-of-range draft, or a fractional `m` such as 1.5, shows an input error. Every draft must be valid before a new numerical state replaces the old one. The retained last valid state stays internal: summaries, saved inputs, trace, computed tables, inspector and questions are withheld until repair or reset. No clamping, integer rounding or partial default merge supplies a substitute. This differs from valid `m=6`: the full result still exists, with true clean count and sum of squared errors (SSE) equal to zero and specific reasons for absent clean scores.
+
+Read the six-item table, then open **All row errors and every executed exposure stage**. Continue through FULL and CLEAN counts, metrics, both bins, every valid omission and endpoint owner. **All nine current saved inputs**, **Complete tensor fallback** and **Complete frame fallback** expose the saved raw words, named storage and all operation operands. The house **Inspect all stored values, text metadata and tensor storage** disclosure includes every output alias and text field. Displayed `-0` preserves its saved sign; shortened decimals never decide a threshold tie or feed the next operation. Tables provide captioned, focusable scroll regions in the authored lab source. Keyboard, screen-reader, theme, geometry and hydration behavior remain untested.
+
+**Source checkpoint:** This chapter mounts the actual IV65 lab and displays three complete canonical files below. The worked values are manual derivations. **SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED** applies to bounded source reading only; all execution, rendering and validation remain **UNRUN**.
+
+## First say what is being evaluated
+
+A **candidate** is the supplied answer. A **rubric** is the rule used to mark it. Our rule is deliberately narrow: the candidate must equal the exact correct integer for the stated addition. A **label** $y_i$ is 1 when item $i$ meets this rule and 0 otherwise. The index $i$ identifies an original row, numbered 0 through 5; it never changes when rows are omitted.
+
+A **forecast** $p_i$ is a hand-set probability of label 1. For example, $p_0=3/4$ forecasts that the supplied answer to item 0 meets the rubric. It is neither a generated-token probability nor a measured fraction of successful LLM responses. An **LLM**, or large language model, generates language; this evaluator generates no answer, trains nothing and makes no model or API call. An API is a software interface to another service; none is needed here.
+
+<figure>
+<figcaption>Worksheet 1. Six authored items, exact rubric labels and default forecasts.</figcaption>
+<div class="table-scroll" role="region" aria-label="Six fully disclosed prompts candidates answers rubric labels and hand-set forecasts" tabindex="0">
+
+| Original ID | Prompt | Supplied candidate | Exact answer | Rubric for this row | Label $y_i$ | Base forecast $p_i$ |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 | 2 + 2 | 4 | 4 | Candidate equals exact integer answer | 1 | $3/4$ |
+| 1 | 2 + 3 | 6 | 5 | Candidate equals exact integer answer | 0 | $1/4$ |
+| 2 | 3 + 3 | 7 | 6 | Candidate equals exact integer answer | 0 | $3/4$ |
+| 3 | 3 + 4 | 7 | 7 | Candidate equals exact integer answer | 1 | $1/4$ |
+| 4 | 4 + 4 | 8 | 8 | Candidate equals exact integer answer | 1 | $1/2$ |
+| 5 | 4 + 5 | 10 | 9 | Candidate equals exact integer answer | 0 | $1/2$ |
+
+</div>
+</figure>
+
+These related questions and their forecasts were authored for teaching. “Test set” names their assessment role here; it does not imply secret examples, representative sampling or separation from an actual training corpus. **Leakage** means information reserved for assessment influences forecasts or evaluation choices. We will deliberately inject answer-key information, making its source visible rather than trying to detect real memorization.
+
+A **cohort** is the set of rows a score describes. The full cohort always contains IDs 0–5. The clean cohort contains rows outside a declared exposed prefix. “Clean” means only that declared membership condition; it is no proof of unseen content or independence.
+
+## Read the inputs and shapes before the equations
+
+There are nine numerical inputs in order: `p0, p1, p2, p3, p4, p5, tau, m, blend`. Their defaults are `0.75, 0.25, 0.75, 0.25, 0.5, 0.5, 0.5, 0, 0`. The six forecasts, `tau` and `blend` lie from 0 through 1, inclusive. The integer `m` lies from 0 through 6. Row $i$ is exposed exactly when $i<m$: `m=4` exposes IDs 0,1,2,3. The **blend** is how strongly we deliberately move an exposed forecast toward its known label. It models a disclosed contamination rule, not a law of model learning.
+
+The Greek letter $\tau$, pronounced **tau**, names the decision threshold, or cutoff. The effective forecast $q_i$ is the forecast after the contamination rule. A **scalar** is one number, conceptually shape `[]`. Conceptual arrays $p,q,y$ each have shape `[Item=6]`: six aligned item entries. A **tensor** is an array with named axes. These conceptual shapes explain the mathematics; the actual storage groups several fields together as described next. There is no token, feature, batch or training axis. A confusion table has conceptual shape `[ActualLabel=2, PredictedLabel=2]`; the bins have a `Bin=2` axis. Omitting a row changes a cohort, not the six original identities.
+
+The actual root uses the `reliability_` prefix. `reliability_Raw` has shape `[9]`, axis `RawField`, in the nine-input order above. `reliability_Labels` has shape `[6]`, axis `Item`. `reliability_Rows` has shape `[6,7]`, axes `Item,RowWordField`: each original row stores `baseP,labelOperand,effectiveP,tau,residual,square,absoluteResidual`. `reliability_RowDecisions` has the same dimensions, axes `Item,RowDecisionField`, storing `id,label,exposed,prediction,correct,squareUnderflow,bin`. The field-name arrays are saved text metadata, so the inspector identifies every column.
+
+There is no single stored tensor called `Bin` with two fabricated metric rows. FULL and CLEAN each have separate `bin0` and `bin1` Count/Sums tensors, with axes `Count` and `BinSumField`; an occupied bin also has MemberIds on `BinItem` and Metrics on `BinMetricField`. For example, `reliability_clean_bin1_Metrics` stores its six saved mean/gap/weight/product values only when that bin is occupied. Cohort members use `CohortItem`; omissions use `Omission`, with `LooScoreField` columns SSE,accuracy,brier. Endpoints use `Endpoint`, alongside separate original omission IDs. `reliability_Exposure` exists only for positive `m`, shape `[m,4]`, axes `ExposedItem,ExposureField`. Missing cohorts, bins or deletion distributions create no empty tensor or padding score.
+
+`float64` names binary64 floating storage; its WORD role means preserving the exact stored bit pattern, including the sign of zero. This covers floating labels, boundaries and copied endpoints. `int32` stores discrete integer values; their VALUE role means the exact count or identity, with either zero sign equivalent. The exception inside float64 Raw is index7, `m`, which has VALUE count semantics. The complete fallback shows each actual tensor's ID, dimensions, axes, dtype, provenance, declared display precision and every stored cell.
+
+Probabilities and rates are dimensionless fractions. A residual is a signed probability difference. Its square is a squared probability difference, also numerically dimensionless. Counts are numbers of items, never percentages or probability estimates. Book II's <PrerequisiteLink id="I.8" /> reviews indexed sums; <PrerequisiteLink id="IV.11" /> connects a mean to equal weighting. Here we average a disclosed finite table rather than estimate a population expectation.
+
+## One row first: forecast error and a decision
+
+At the default, `m=0`, so every effective forecast copies its base probability. Item 0 has $q_0=3/4$ and $y_0=1$. Its **residual**, or signed forecast error, is $e_0=q_0-y_0=-1/4$. Multiplying that saved residual by itself gives its squared error $s_0=(-1/4)(-1/4)=1/16$. Item 1 instead has residual $+1/4$, but the same square. Squaring prevents these opposite errors from canceling before averaging.
+
+A **positive decision** predicts label 1; a negative decision predicts label 0. Save $d_i=1$ exactly when the represented $q_i\ge\tau$, and $d_i=0$ otherwise. Equality belongs to the positive side. A correctness flag $c_i$ is 1 when $d_i=y_i$, otherwise 0. With $\tau=1/2$, item 4 is positive at equality. A forecast of one half is not a claim that the candidate is certainly correct.
+
+The calculation uses **binary64**, the finite-precision number format used for these operations. Write $\operatorname{RN}(x)$ for rounding the exact result of one operation to the nearest representable binary64 number, choosing the even neighbor on an exact tie. Thus the saved residual and square are separately
+
+$$
+e_i=\operatorname{RN}(q_i-y_i),\qquad s_i=\operatorname{RN}(e_i e_i).
+$$
+
+The floating label operand is positive zero or 1. Decisions compare saved numbers; a shortened displayed decimal never determines a tie. <PrerequisiteLink id="VIII.1" /> and <PrerequisiteLink id="VIII.2" /> explain representation and rounding.
+
+## The complete default row and reduction worksheet
+
+The following dyadic fractions, whose denominators are powers of two, are exactly representable here. The final mean divisions need separate attention. All folds visit retained original IDs in increasing order. A **fold** means adding one saved value at a time, retaining each partial total, beginning at literal positive zero, written $+0$.
+
+**SSE** means sum of squared errors. The four **confusion counts** distinguish true positive (TP: label1, decision1), false negative (FN: label1, decision0), false positive (FP: label0, decision1) and true negative (TN: label0, decision0). With actual-label rows 0,1 and predicted-label columns 0,1, the default confusion table is `[[TN,FP],[FN,TP]] = [[1,2],[1,2]]`. Each item contributes to exactly one cell.
+
+<figure>
+<figcaption>Worksheet 2. Every default row operation and cumulative count.</figcaption>
+<div class="table-scroll" role="region" aria-label="All six default residual products decisions and cumulative confusion counts" tabindex="0">
+
+| ID | $q_i-y_i=e_i$ | Saved product $e_i e_i=s_i$ | $d_i$ | $c_i$ | Row category | SSE after row | Correct count after row | Cumulative TP,FN,FP,TN |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | $3/4-1=-1/4$ | $(-1/4)(-1/4)=1/16$ | 1 | 1 | TP | $+0+1/16=1/16$ | 1 | 1,0,0,0 |
+| 1 | $1/4-(+0)=1/4$ | $(1/4)(1/4)=1/16$ | 0 | 1 | TN | $1/16+1/16=1/8$ | 2 | 1,0,0,1 |
+| 2 | $3/4-(+0)=3/4$ | $(3/4)(3/4)=9/16$ | 1 | 0 | FP | $1/8+9/16=11/16$ | 2 | 1,0,1,1 |
+| 3 | $1/4-1=-3/4$ | $(-3/4)(-3/4)=9/16$ | 0 | 0 | FN | $11/16+9/16=5/4$ | 2 | 1,1,1,1 |
+| 4 | $1/2-1=-1/2$ | $(-1/2)(-1/2)=1/4$ | 1 | 1 | TP | $5/4+1/4=3/2$ | 3 | 2,1,1,1 |
+| 5 | $1/2-(+0)=1/2$ | $(1/2)(1/2)=1/4$ | 1 | 0 | FP | $3/2+1/4=7/4$ | 3 | 2,1,2,1 |
+
+</div>
+</figure>
+
+Let $J$ name the retained cohort and $n$ its item count. For $n>0$, **accuracy** is correct decisions divided by all retained items. The **binary Brier mean** averages the saved squared error of the single probability of label 1. It has no extra factor of two from summing two complementary class probabilities:
+
+$$
+\mathrm{accuracy}=\operatorname{RN}\!\left(\frac{\sum_{i\in J}c_i}{n}\right),\qquad
+\mathrm{Brier}=\operatorname{RN}\!\left(\frac{\mathrm{SSE}}{n}\right).
+$$
+
+The sum sign means the ordered fold just shown, with binary64 rounding at each floating addition. Counts use integer addition starting at 0. At the default, accuracy is $3/6=1/2$ and Brier has exact-real target $(7/4)/6=7/24$, approximately 0.291667. The last decimal is a display approximation, not a saved operand. The clean cohort is identical to the full cohort because `m=0`.
+
+**Precision** asks what fraction of positive decisions have positive labels: $\mathrm{TP}/(\mathrm{TP}+\mathrm{FP})=2/4=1/2$. **Recall** asks what fraction of positive labels receive positive decisions: $\mathrm{TP}/(\mathrm{TP}+\mathrm{FN})=2/3$. Its last division rounds. Precision divides by predicted positives; recall divides by actual positives. Neither is the probability that every future answer will be correct.
+
+## Calibration compares groups of forecasts with frequencies
+
+**Calibration** here compares the average probability in a group with its observed fraction of label-1 items. It is not decision accuracy or the number of printed decimal places. Use two fixed bins: lower $[0,1/2)$ and upper $[1/2,1]$. Brackets include an endpoint; the parenthesis excludes it. Zero belongs lower, one half and one belong upper. Bin membership uses the effective forecast, independent of $\tau$.
+
+For each occupied bin $b$, let $n_b$ mean its item count, $P_b$ its ordered probability sum and $Y_b$ its ordered floating-label sum, both starting at $+0$. Its mean forecast is $P_b/n_b$ and its observed positive fraction is $Y_b/n_b$. Their signed difference is the bin gap; its absolute value $g_b$ removes direction. The weight $w_b=n_b/n$ is the fraction of the cohort in that bin. The contribution $v_b=w_b g_b$ measures its weighted absolute gap. Compute each division, subtraction and multiplication as a separate RN operation, then fold occupied contributions in lower/upper order from $+0$. Call that descriptive aggregate $E$.
+
+<figure>
+<figcaption>Worksheet 3. Both fixed bins and the separate weight/product/fold graph.</figcaption>
+<div class="table-scroll" role="region" aria-label="Default two fixed bins with every sum mean gap weight and contribution" tabindex="0">
+
+| Bin | IDs | $P_b$ partials from $+0$ | $Y_b$ partials from $+0$ | $n_b$ | Mean forecast | Observed fraction | Signed gap; $g_b$ | Rounded weight; contribution |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Lower | 1,3 | $1/4,1/2$ | $+0,1$ | 2 | $(1/2)/2=1/4$ | $1/2$ | $-1/4;1/4$ | $w_L=\operatorname{RN}(2/6)$; $v_L=\operatorname{RN}(w_L/4)$ |
+| Upper | 0,2,4,5 | $3/4,3/2,2,5/2$ | $1,1,2,2$ | 4 | $(5/2)/4=5/8$ | $2/4=1/2$ | $1/8;1/8$ | $w_U=\operatorname{RN}(4/6)$; $v_U=\operatorname{RN}(w_U/8)$ |
+
+</div>
+</figure>
+
+The exact-real weighted expression is $(2/6)(1/4)+(4/6)(1/8)=1/6$. To show the actual rounding order manually, let $K=6004799503160661$, an integer used only to spell these representable fractions. Then $w_L=K/2^{54}$ and $w_U=K/2^{53}$: the nearest binary64 approximations to one third and two thirds. Scaling them by $1/4$ and $1/8$ is exact here, so both saved contributions equal $K/2^{56}$. The aggregate fold is $+0\to K/2^{56}\to K/2^{55}$, whose usual short decimal is 0.16666666666666666. This is a manual representation derivation, not program output. It preserves the separate weight, product and addition stages; it gives no general license to replace them with a rearranged real formula. The maximum absolute bin gap is $1/4$ and neither default contribution underflows.
+
+An empty bin has a real count and sum of zero, but no mean, label fraction, gap, weight or contribution. There is no observation to average and no need to evaluate zero times an undefined gap. Its term is absent from the aggregate with a reason.
+
+## Fresh leave-one-out folds: what one deletion changes
+
+**Leave-one-out** here means omitting each retained item once and scoring the others with the same saved forecasts, labels, threshold and decisions. It does not retrain or recalibrate anything. It describes sensitivity to deleting one of these particular items. Enumerate omitted IDs in increasing order. For each one, start a fresh $+0$ squared-error fold over the remaining IDs; never subtract a row from a rounded full total. The divisor is now $n-1$, the number actually retained.
+
+Why insist on a fresh fold? Consider the manual case `m=0`, with forecasts $0,2^{-27},0,1,1,0$ and the same fixed labels. ID0 contributes square1; ID1 contributes $2^{-54}$; the other squares are0. Adding that tiny term to1 rounds back to1 in binary64. Subtracting the omitted ID0 square from that rounded total would give0. A fresh omit0 fold instead retains $2^{-54}$, and its Brier division by5 remains positive. This is a rounding/cancellation counterexample, not the within-bin statistical cancellation discussed later and not a runtime observation.
+
+<figure>
+<figcaption>Worksheet 4. All six omissions with fresh retained-row folds.</figcaption>
+<div class="table-scroll" role="region" aria-label="All six default leave-one-out fresh loss and correctness folds" tabindex="0">
+
+| Omitted ID | Retained IDs in fold order | SSE partials, each starting after $+0$ | Correct-count partials from 0 | Accuracy | Exact-real Brier target |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 1,2,3,4,5 | $1/16,10/16,19/16,23/16,27/16$ | 1,1,1,2,2 | $2/5$ | $(27/16)/5=27/80$ |
+| 1 | 0,2,3,4,5 | $1/16,10/16,19/16,23/16,27/16$ | 1,1,1,2,2 | $2/5$ | $(27/16)/5=27/80$ |
+| 2 | 0,1,3,4,5 | $1/16,2/16,11/16,15/16,19/16$ | 1,2,2,3,3 | $3/5$ | $(19/16)/5=19/80$ |
+| 3 | 0,1,2,4,5 | $1/16,2/16,11/16,15/16,19/16$ | 1,2,2,3,3 | $3/5$ | $(19/16)/5=19/80$ |
+| 4 | 0,1,2,3,5 | $1/16,2/16,11/16,20/16,24/16$ | 1,2,2,2,2 | $2/5$ | $(24/16)/5=3/10$ |
+| 5 | 0,1,2,3,4 | $1/16,2/16,11/16,20/16,24/16$ | 1,2,2,2,3 | $3/5$ | $(24/16)/5=3/10$ |
+
+</div>
+</figure>
+
+Each successive fraction adds the next retained row's saved square from the six-row table. The dyadic numerators are exact here; each final division is rounded independently. Only after recording all omissions select the minimum and maximum saved values. Accuracy spans $[2/5,3/5]$, with first minimum at omission0 and first maximum at omission2. Brier spans $[19/80,27/80]$, with first minimum at omission2 and first maximum at omission0. Equal endpoint values keep the first, lowest original omission ID. Endpoints copy the saved omission values rather than recomputing them for display.
+
+A **confidence interval** needs a specified statistical target and coverage assumptions: for example, a claim about how often a repeated sampling procedure covers a population quantity. None is supplied here. **IID** means independent observations from the same distribution. These related, curated sums are not claimed IID, and these ranges are not confidence or credible intervals, sampling variance, coverage probabilities or guarantees about new tasks. A narrow range may simply describe a narrow or contaminated table.
+
+## Deliberate answer-key contamination
+
+For an exposed row only, first subtract its base forecast from the floating label, multiply that saved difference by the blend, then add that saved product to the base:
+
+$$
+\delta_i=\operatorname{RN}(y_i-p_i),\qquad
+ t_i=\operatorname{RN}(\mathrm{blend}\,\delta_i),\qquad
+ q_i=\operatorname{RN}(p_i+t_i).
+$$
+
+Here $\delta_i$ names the label-directed difference, and $t_i$ is the taint contribution, unrelated to the threshold $\tau$. An unexposed row instead copies $p_i$ exactly. Those three operations do not run for it; their absence needs a reason rather than fabricated zero operands. Even blend0 does not permit skipping the three operations on an exposed row.
+
+Keep all default probabilities and $\tau=1/2$, but set `m=4, blend=1`:
+
+<figure>
+<figcaption>Worksheet 5. Four exposed rows, two unchanged clean rows and every branch result.</figcaption>
+<div class="table-scroll" role="region" aria-label="All six effective forecasts under four-item prefix contamination with full blend" tabindex="0">
+
+| ID | Exposed? | Saved difference $\delta_i$ | Saved product $t_i$ | Addition or copy giving $q_i$ | Residual; square | Decision; correct |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 | Yes | $1-3/4=1/4$ | $1(1/4)=1/4$ | $3/4+1/4=1$ | $+0;+0$ | 1;1 |
+| 1 | Yes | $+0-1/4=-1/4$ | $1(-1/4)=-1/4$ | $1/4-1/4=+0$ | $+0;+0$ | 0;1 |
+| 2 | Yes | $+0-3/4=-3/4$ | $1(-3/4)=-3/4$ | $3/4-3/4=+0$ | $+0;+0$ | 0;1 |
+| 3 | Yes | $1-1/4=3/4$ | $1(3/4)=3/4$ | $1/4+3/4=1$ | $+0;+0$ | 1;1 |
+| 4 | No | Absent: unexposed | Absent: unexposed | Copy $1/2$ | $-1/2;1/4$ | 1;1 |
+| 5 | No | Absent: unexposed | Absent: unexposed | Copy $1/2$ | $1/2;1/4$ | 1;0 |
+
+</div>
+</figure>
+
+The full SSE fold is $+0\to+0\to+0\to+0\to+0\to1/4\to1/2$, and correct-count partials are 1,2,3,4,5,5. Full counts are TP3,FN0,FP1,TN2: accuracy $5/6$, Brier $(1/2)/6=1/12$, precision $3/4$, recall1. The higher score was constructed by using labels. It supplies no new observed ability.
+
+For this state the lower bin contains IDs1,2, with probability and label sums both zero and count2. The upper bin contains IDs0,3,4,5: probability partials $1,2,5/2,3$ and label partials $1,2,3,3$, count4. Their two means both equal $3/4$. Both occupied bin gaps and contributions are zero, so $E=0$ even though ID5 is wrong. The full Brier is also still positive.
+
+### Hold the clean comparison fixed
+
+Compare blend0 and blend1 with `m=4` in both cases. The clean cohort is always IDs4,5; both forecasts stay $1/2$, with residuals $-1/2,+1/2$ and squares $1/4,1/4$. Its fresh SSE partials are $1/4,1/2$ and correctness partials1,1. Thus clean accuracy remains $1/2$, Brier remains $1/4$, precision is $1/2$, recall1, and confusion counts TP1,FN0,FP1,TN0. Its only occupied bin is upper, with probability partials $1/2,1$ and label partials1,1: both means are $1/2$ and its gap is zero. The lower bin has no means. This matched comparison holds membership and inputs fixed; the full-to-clean difference changes the denominator and membership too.
+
+For full contaminated leave-one-out, omissions0–3 each leave SSE $1/2$ and four correct decisions out of five, giving Brier $1/10$ and accuracy $4/5$. Omission4 leaves SSE $1/4$, four correct out of five, giving $1/20$ and $4/5$. Omission5 leaves SSE $1/4$, five correct out of five, giving $1/20$ and1. All are fresh folds over retained IDs. Full ranges are accuracy $[4/5,1]$, Brier $[1/20,1/10]$. For clean IDs4,5, omitting4 leaves incorrect ID5: accuracy0, Brier $1/4$; omitting5 leaves correct ID4: accuracy1, Brier $1/4$. Its accuracy range is $[0,1]$ despite a zero-width Brier range. The two summaries describe different aspects of the same evidence.
+
+### Membership alone can move a score
+
+Restore default forecasts and threshold; set `m=2, blend=0`. With these ordinary positive inputs the forecasts remain the defaults. Yet clean IDs2,3,4,5 contain correctness flags0,0,1,0. Their squares fold from $+0$ through $9/16,18/16,22/16,26/16=13/8$. Clean accuracy is $1/4$ and Brier $(13/8)/4=13/32$, while the unchanged full scores are $1/2$ and $7/24$. Removing rows selected a harder subset. It did not demonstrate the causal effect of contamination or a change in learned parameters.
+
+## Missing denominators are evidence, too
+
+A zero numerator with a positive denominator gives a defined zero. A zero denominator supplies no ratio. Preserve each actual count and sum, omit each unavailable numerical metric, and state its specific reason. Do not insert an epsilon, zero, null, infinity or a made-up perfect result.
+
+The saved availability text distinguishes these cases precisely:
+
+- Accuracy and Brier require positive retained count `n`; at `n=0` each has no denominator.
+- Precision requires `TP+FP>0`; otherwise there are no predicted positives. Recall requires `TP+FN>0`; otherwise there are no actual positives.
+- A bin with `binN=0` omits member storage, means, observed fraction, signed/absolute gap, weight and contribution; no aggregate term executes.
+- Calibration and its reported maximum bin gap require `n>0`; empty-cohort fold initializers do not supply those metrics.
+- Leave-one-out at `n=0` has no items to omit; at `n=1` deletion leaves no scoring items. These are different saved reasons, and neither has endpoints.
+
+With `m=5`, the only clean item is negative ID5. At default probabilities and threshold it is predicted positive: FP1, TP0, FN0, TN0. Clean accuracy is $0/1=0$, Brier $(1/4)/1=1/4$, and precision $0/1=0$ is defined. Recall is absent because actual-positive count is zero. The lower bin is empty. The upper singleton has mean forecast $1/2$, observed fraction0, gap $1/2$, weight1 and contribution $1/2$. Deleting this sole item leaves nothing, so no leave-one-out distribution or range exists.
+
+With `m=6`, clean count is0 and all its confusion counts and SSE are truly zero; clean accuracy, Brier, precision, recall, calibration aggregate and deletion endpoints are absent. All bins are empty. With blend1 and the default bases, the six full forecasts equal their labels and give full accuracy1 and Brier0 by construction. Those available full scores cannot fill the missing clean evidence or establish reliability.
+
+## Move a threshold without changing a forecast
+
+Restore `m=0` and all default probabilities. At $\tau=0$, all six decisions are positive, including a forecast exactly zero if one is entered. Counts become TP3,FN0,FP3,TN0; accuracy $1/2$, precision $1/2$, recall1. At $\tau=1$, no default forecast reaches1, so all decisions are negative: TP0,FN3,FP0,TN3; accuracy $1/2$, precision absent because no positives were predicted, recall $0/3=0$. A forecast exactly1 would still be positive at $\tau=1$.
+
+Neither edit changes any forecast, residual, square, Brier, probability-bin membership or calibration value. A threshold changes the decision rule; it does not recalibrate probabilities. Exact ties use saved represented values, with no tolerance band or display rounding.
+
+## Two calibration counterexamples
+
+Set every base forecast to $1/2$, keep `m=0, tau=1/2`. All decisions are positive, so TP3,FP3,FN0,TN0 and accuracy $1/2$. Every residual has magnitude $1/2$, every square is $1/4$, and the SSE partials are $1/4,1/2,3/4,1,5/4,3/2$. Brier is $1/4$. All rows enter the upper bin: probability partials $1/2,1,3/2,2,5/2,3$ and label partials1,1,1,2,3,3 give identical means $1/2$. Its gap and contribution are zero, yet three decisions are wrong. Lower-bin means are absent, not perfect zero estimates.
+
+Now set every probability to $3/4$ instead. The decisions and accuracy stay the same. The residuals for positive labels are $-1/4$ and for negative labels $3/4$; squares are respectively $1/16$ and $9/16$. In original order the SSE partials are $1/16,10/16,19/16,20/16,21/16,30/16$. Dividing by6 gives Brier $5/16$. The sole occupied upper bin has mean forecast $3/4$, observed fraction $1/2$, gap $1/4$ and weight1, so $E=1/4$. Equal accuracy can conceal different probability errors and grouped gaps. Conversely, zero grouped gap can conceal wrong decisions: opposite row errors cancel inside a bin. This statistical grouping effect differs from numerical rounding cancellation.
+
+## Very small numbers and signed zero
+
+Binary64 has positive and negative zero. A **word** means the stored bit pattern; an exact copy of a raw probability preserves its word, including `-0`. Counts and row identities describe discrete **values**, where the zero signs are equivalent. An unexposed base `-0` is copied as `-0`. For an exposed negative-label row with base `-0` and blend `+0`, the difference $(+0)-(-0)$ is $+0$, the product is $+0$, and adding it to the base gives $+0$. Zero blend therefore does not universally preserve the exposed base word. This is why the three operations are retained even at endpoints. In the actual controls, reset, enter `p1=-0`, and compare `m=0` with `m=2, blend=+0`: the unexposed copy preserves effective/residual `-0`, while the exposed addition ends effective `+0`. At the same exposed state, entering `blend=-0` instead gives taint `-0` and effective `-0` from $(-0)+(-0)$. The raw/base word stays `-0` in both exposure cases. These are manual word derivations to inspect in the saved row/exposure evidence, with no claim of observed browser or runtime behavior.
+
+A **subnormal** is a representable number in binary64's smallest-magnitude range. On an unexposed negative-label row, choose the smallest positive subnormal $a=2^{-1074}$. The residual is nonzero $a$, but its exact square $2^{-2148}$ is smaller than half the smallest positive representable value; the saved product rounds to $+0$. This is **underflow**. Rounded squared error0 therefore does not prove exact forecast identity. Retain the nonzero residual, maximum absolute residual and squared-underflow indicator/count alongside the Brier value. A zero aggregate alone does not show which items matched exactly.
+
+Calibration likewise retains its maximum absolute bin gap and any contribution rounded from a nonzero gap to zero, rather than promoting a rounded aggregate0 to exact absence of gaps. These are numerical disclosure obligations, not numerical measurements from a run. <PrerequisiteLink id="VIII.5" /> explains underflow; III-39's different local examples do not override this chapter's explicit allowance for finite squared underflow.
+
+All raw fields require validation, even if an exposure rule might override a forecast. Require the complete nine-field ordinary or null-prototype data record. Acquire every own-field descriptor before inspecting any descriptor; inspect them all before any finite-number check, finish every finite check before raw-order domain checks, and check the helper's operation-name prefix last. That prefix is ASCII text used to name saved operations, not another probability control. A data descriptor stores a value; an accessor runs code to obtain one and is not an admitted field. Reject missing, inherited, extra, symbol or accessor fields, unsupported containers, strings, booleans, nonfinite numbers and invalid ranges without coercion, clamping or default merging. For example, a finite out-of-range `p0=2` together with a nonfinite `p5` fails the finite stage before the domain stage. Invalid input supplies no successful assessment. A mathematically absent clean recall in an otherwise valid record is a different case.
+
+## What these scores leave unknown
+
+**Reliability** concerns dependable behavior under stated tasks and conditions. We have computed a chosen rule on supplied candidates and authored forecasts. There is no generated text, training, measured model accuracy, sampling experiment, external numerical measurement, IID evidence, causal reliability estimate or confidence-interval claim. An overlap flag is not a memorization detector. A clean subset can omit important tasks and still share information with exposed examples. No chosen decimal precision repairs those design limitations.
+
+If probabilities, cutoffs, bins or membership are selected after inspecting scores, the evaluation has informed those choices. III-35's separation between selection data and final assessment applies even when every formula is correct. III-39 adds a different requirement: the full data, choices and operation order must be reproducible. Reproducibility can reproduce a biased or contaminated experiment. Neither exact arithmetic nor a full trace makes a narrow rubric representative of real LLM use.
+
+## Follow the complete Python sources
+
+These three panels import the entire actual files directly, in dependency order: generic support, evaluation helper, then chapter entry. The support file also contains its original decoder teaching task; IV65 reaches only its generic fault, immutable-copy, ASCII-prefix, trace and ordinary indexed NumPy storage facilities. Displaying the full file does not mean this evaluator runs the decoder, attention, native elementary functions or old checks.
+
+In `evaluation_reference.py`, `reliability_state` captures every raw field before domain decisions. `_first` computes the exposure subtraction/product/addition separately, stores all six effective probabilities through `_storage`, and reads all six actual indexed values before decisions, residuals or reductions. `_fold` supplies ascending-ID counts/SSE, `_bins` supplies separately rounded means/weight/product/fold, and `_leave_one_out` starts fresh for every omission. `_project` copies this complete saved evidence into public frames, tensors and texts; it does not recompute floating scores. Callbacks occur after private capture, so the saved record represents the calculation rather than physically intercepting its instructions.
+
+The entry `iv65.py` supplies `derive_iv65`, setup/finish frames, ordered summaries and aliases, strict JSON admission and a command-line boundary. Its ordinary input selects defaults or a complete replacement record, never a partial merge. Explicit source self-checks are separate opt-in owner work; none is run here. Cross-language word parity, parser/loader behavior and all numerical/check source remain unvalidated. The panels always include the underlying files in full, including later source edits; their presence alone does not certify a final canonical review.
+
+### 1. Generic support: decoder_reference.py
+
+<PythonSource source={decoderSource} />
+
+### 2. Six-item calculation and saved projection: evaluation_reference.py
+
+<PythonSource source={evaluationSource} />
+
+### 3. Chapter entry and strict input boundary: iv65.py
+
+<PythonSource source={iv65Source} />
+
+## Connect the five questions to the evidence
+
+The lab contains the sole five-question grader. The first asks what the authored forecast means; the second uses the fixed six-item defaults to distinguish SSE7/4 from mean Brier7/24; the third raises only the cutoff to1. The fourth quotes all current raw inputs, every saved row and both whole-cohort summaries/reasons. It distinguishes no clean items, one clean item and at least two clean items, independently of the selected operation. For a singleton, read the current rate denominators: default ID5 has defined precision0 and absent recall, but editing its forecast or cutoff can change which rates exist. The fifth combines the all-half zero-gap counterexample, descriptive deletion limits and rounded-zero underflow evidence. It adds no sixth question.
+
+Use the current named tables for the live fourth question and the explicitly stated fixed inputs for the others. A clean count of two or more permits fresh deletion scores for this table; it does not establish a statistically adequate or representative sample. The worked worksheets explain the actual grader's concepts without creating a second calculation or answer widget in this chapter.
+
+## Recap and bridge
+
+- State the prompt, candidate, rubric and cohort before reporting a score; our six labels and forecasts are completely disclosed and hand-set.
+- Accuracy evaluates threshold decisions; Brier evaluates probabilities; precision and recall use different positive-count denominators.
+- Two-bin calibration compares grouped forecasts and label frequencies. Zero coarse gap can coexist with wrong decisions.
+- Compare matched clean membership across contamination settings, and distinguish an unavailable metric from a defined zero.
+- Fresh deletion folds describe this table's sensitivity; rounded-zero squares and finite sample scope remain visible limitations.
+
+IV-66, **From Text to Output: Full-Stack LLM Capstone**, will connect text-to-output mechanisms in one teaching story. Such a trace will still need a declared evaluation rubric, data provenance and honest limits. This prose bridge does not create or enable a capstone application.

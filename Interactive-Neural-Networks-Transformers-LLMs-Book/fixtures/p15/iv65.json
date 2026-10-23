@@ -1,0 +1,135 @@
+{
+  "chapter": "IV-65",
+  "table": "signed-six-item",
+  "status": "SOURCE ONLY — ALL CHECKS UNRUN",
+  "provenance": "Handwritten from the signed SIX-item contract and independent FIRST worksheet. Rational strings denote exact-real targets; RN applies only where the source graph specifies it. No producer, canonical source, numerical scratch or fixture generator was used. No public positive record is present.",
+  "items": [
+    {"id": 0, "prompt": "2+2", "candidate": 4, "answer": 4, "label": 1},
+    {"id": 1, "prompt": "2+3", "candidate": 6, "answer": 5, "label": 0},
+    {"id": 2, "prompt": "3+3", "candidate": 7, "answer": 6, "label": 0},
+    {"id": 3, "prompt": "3+4", "candidate": 7, "answer": 7, "label": 1},
+    {"id": 4, "prompt": "4+4", "candidate": 8, "answer": 8, "label": 1},
+    {"id": 5, "prompt": "4+5", "candidate": 10, "answer": 9, "label": 0}
+  ],
+  "rubric": "Candidate equals the exact correct integer for the disclosed addition.",
+  "defaultWorksheet": {
+    "residuals": ["-1/4", "1/4", "3/4", "-3/4", "-1/2", "1/2"],
+    "squares": ["1/16", "1/16", "9/16", "9/16", "1/4", "1/4"],
+    "ssePartials": ["1/16", "1/8", "11/16", "5/4", "3/2", "7/4"],
+    "predictions": [1, 0, 1, 0, 1, 1],
+    "correct": [1, 1, 0, 0, 1, 0],
+    "lower": {"ids": [1, 3], "sumP": "1/2", "sumY": "1", "meanP": "1/4", "observed": "1/2", "signedGap": "-1/4", "weightReal": "1/3"},
+    "upper": {"ids": [0, 2, 4, 5], "sumP": "5/2", "sumY": "2", "meanP": "5/8", "observed": "1/2", "signedGap": "1/8", "weightReal": "2/3"},
+    "calibrationReal": "1/6",
+    "calibrationWarning": "Do not RN this single ratio as a replacement for separately rounded weights, products and lower/upper fold.",
+    "looSSE": ["27/16", "27/16", "19/16", "19/16", "3/2", "3/2"],
+    "looCorrect": [2, 2, 3, 3, 2, 3],
+    "looDivisor": 5
+  },
+  "cases": [
+    {
+      "id": "default",
+      "state": {"p0": 0.75, "p1": 0.25, "p2": 0.75, "p3": 0.25, "p4": 0.5, "p5": 0.5, "tau": 0.5, "m": 0, "blend": 0},
+      "cohorts": {
+        "full": {"counts": {"n": 6, "correct": 3, "TP": 2, "FN": 1, "FP": 2, "TN": 1, "squareUnderflow": 0}, "metrics": {"accuracy": "1/2", "brier": "7/24", "precision": "1/2", "recall": "2/3"}, "absentMetrics": []},
+        "clean": {"counts": {"n": 6, "correct": 3, "TP": 2, "FN": 1, "FP": 2, "TN": 1, "squareUnderflow": 0}, "metrics": {"accuracy": "1/2", "brier": "7/24", "precision": "1/2", "recall": "2/3"}, "absentMetrics": []}
+      },
+      "rowWords": []
+    },
+    {
+      "id": "four-exposed-full-blend",
+      "state": {"p0": 0.75, "p1": 0.25, "p2": 0.75, "p3": 0.25, "p4": 0.5, "p5": 0.5, "tau": 0.5, "m": 4, "blend": 1},
+      "cohorts": {
+        "full": {"counts": {"n": 6, "correct": 5, "TP": 3, "FN": 0, "FP": 1, "TN": 2}, "metrics": {"accuracy": "5/6", "brier": "1/12", "precision": "3/4", "recall": "1"}, "absentMetrics": [], "calibration": "0", "loo": {"accuracyMin": [0, "4/5"], "accuracyMax": [5, "1"], "brierMin": [4, "1/20"], "brierMax": [0, "1/10"]}},
+        "clean": {"counts": {"n": 2, "correct": 1, "TP": 1, "FN": 0, "FP": 1, "TN": 0}, "metrics": {"accuracy": "1/2", "brier": "1/4", "precision": "1/2", "recall": "1"}, "absentMetrics": [], "calibration": "0", "loo": {"accuracyMin": [4, "0"], "accuracyMax": [5, "1"], "brierMin": [4, "1/4"], "brierMax": [4, "1/4"]}}
+      },
+      "rowWords": [{"id": 0, "field": "effectiveP", "word": "3ff0000000000000"}, {"id": 1, "field": "effectiveP", "word": "0000000000000000"}]
+    },
+    {
+      "id": "selection-only-prefix-two",
+      "state": {"p0": 0.75, "p1": 0.25, "p2": 0.75, "p3": 0.25, "p4": 0.5, "p5": 0.5, "tau": 0.5, "m": 2, "blend": 0},
+      "cohorts": {
+        "full": {"counts": {"n": 6, "correct": 3}, "metrics": {"accuracy": "1/2", "brier": "7/24"}, "absentMetrics": []},
+        "clean": {"counts": {"n": 4, "correct": 1, "TP": 1, "FN": 1, "FP": 2, "TN": 0}, "metrics": {"accuracy": "1/4", "brier": "13/32", "precision": "1/3", "recall": "1/2"}, "absentMetrics": []}
+      },
+      "rowWords": []
+    },
+    {
+      "id": "singleton-clean-negative",
+      "state": {"p0": 0.75, "p1": 0.25, "p2": 0.75, "p3": 0.25, "p4": 0.5, "p5": 0.5, "tau": 0.5, "m": 5, "blend": 0},
+      "cohorts": {
+        "clean": {"counts": {"n": 1, "correct": 0, "TP": 0, "FN": 0, "FP": 1, "TN": 0}, "metrics": {"accuracy": "0", "brier": "1/4", "precision": "0"}, "absentMetrics": ["recall"], "looAbsent": true, "emptyBins": [0]}
+      },
+      "rowWords": []
+    },
+    {
+      "id": "empty-clean-constructed-full",
+      "state": {"p0": 0.75, "p1": 0.25, "p2": 0.75, "p3": 0.25, "p4": 0.5, "p5": 0.5, "tau": 0.5, "m": 6, "blend": 1},
+      "cohorts": {
+        "full": {"counts": {"n": 6, "correct": 6, "TP": 3, "FN": 0, "FP": 0, "TN": 3}, "metrics": {"accuracy": "1", "brier": "0", "precision": "1", "recall": "1"}, "absentMetrics": [], "calibration": "0"},
+        "clean": {"counts": {"n": 0, "correct": 0, "TP": 0, "FN": 0, "FP": 0, "TN": 0}, "metrics": {}, "absentMetrics": ["accuracy", "brier", "precision", "recall"], "looAbsent": true, "calibrationAbsent": true, "emptyBins": [0, 1]}
+      },
+      "rowWords": []
+    },
+    {
+      "id": "constant-half-zero-coarse-gap",
+      "state": {"p0": 0.5, "p1": 0.5, "p2": 0.5, "p3": 0.5, "p4": 0.5, "p5": 0.5, "tau": 0.5, "m": 0, "blend": 0},
+      "cohorts": {
+        "full": {"counts": {"n": 6, "correct": 3, "TP": 3, "FN": 0, "FP": 3, "TN": 0}, "metrics": {"accuracy": "1/2", "brier": "1/4", "precision": "1/2", "recall": "1"}, "absentMetrics": [], "calibration": "0", "emptyBins": [0]}
+      },
+      "rowWords": []
+    },
+    {
+      "id": "constant-three-quarters-same-accuracy",
+      "state": {"p0": 0.75, "p1": 0.75, "p2": 0.75, "p3": 0.75, "p4": 0.75, "p5": 0.75, "tau": 0.5, "m": 0, "blend": 0},
+      "cohorts": {
+        "full": {"counts": {"n": 6, "correct": 3, "TP": 3, "FN": 0, "FP": 3, "TN": 0}, "metrics": {"accuracy": "1/2", "brier": "5/16", "precision": "1/2", "recall": "1"}, "absentMetrics": [], "calibration": "1/4", "emptyBins": [0]}
+      },
+      "rowWords": []
+    },
+    {
+      "id": "threshold-one-precision-absent",
+      "state": {"p0": 0.75, "p1": 0.25, "p2": 0.75, "p3": 0.25, "p4": 0.5, "p5": 0.5, "tau": 1, "m": 0, "blend": 0},
+      "cohorts": {
+        "full": {"counts": {"n": 6, "correct": 3, "TP": 0, "FN": 3, "FP": 0, "TN": 3}, "metrics": {"accuracy": "1/2", "brier": "7/24", "recall": "0"}, "absentMetrics": ["precision"]}
+      },
+      "rowWords": []
+    },
+    {
+      "id": "threshold-zero-inclusive",
+      "state": {"p0": 0.75, "p1": 0.25, "p2": 0.75, "p3": 0.25, "p4": 0.5, "p5": 0.5, "tau": 0, "m": 0, "blend": 0},
+      "cohorts": {
+        "full": {"counts": {"n": 6, "correct": 3, "TP": 3, "FN": 0, "FP": 3, "TN": 0}, "metrics": {"accuracy": "1/2", "brier": "7/24", "precision": "1/2", "recall": "1"}, "absentMetrics": []}
+      },
+      "rowWords": []
+    },
+    {
+      "id": "subnormal-square-underflow-is-not-identity",
+      "state": {"p0": 1, "p1": 5e-324, "p2": 0, "p3": 1, "p4": 1, "p5": 0, "tau": 0.5, "m": 0, "blend": 0},
+      "cohorts": {
+        "full": {"counts": {"n": 6, "correct": 6, "squareUnderflow": 1}, "metrics": {"accuracy": "1", "brier": "0", "precision": "1", "recall": "1"}, "absentMetrics": []}
+      },
+      "rowWords": [{"id": 1, "field": "residual", "word": "0000000000000001"}, {"id": 1, "field": "square", "word": "0000000000000000"}, {"id": 1, "field": "absoluteResidual", "word": "0000000000000001"}]
+    },
+    {
+      "id": "unexposed-word-negative-zero",
+      "state": {"p0": 0.75, "p1": -0, "p2": 0.75, "p3": 0.25, "p4": 0.5, "p5": 0.5, "tau": 0.5, "m": -0, "blend": 0},
+      "cohorts": {},
+      "rowWords": [{"id": 1, "field": "baseP", "word": "8000000000000000"}, {"id": 1, "field": "effectiveP", "word": "8000000000000000"}, {"id": 1, "field": "residual", "word": "8000000000000000"}, {"id": 1, "field": "square", "word": "0000000000000000"}, {"id": 1, "field": "absoluteResidual", "word": "0000000000000000"}]
+    },
+    {
+      "id": "exposed-zero-blend-does-not-promise-word-identity",
+      "state": {"p0": 0.75, "p1": -0.0, "p2": 0.75, "p3": 0.25, "p4": 0.5, "p5": 0.5, "tau": 0.5, "m": 2, "blend": 0},
+      "cohorts": {},
+      "rowWords": [{"id": 1, "field": "baseP", "word": "8000000000000000"}, {"id": 1, "field": "delta", "word": "0000000000000000"}, {"id": 1, "field": "taint", "word": "0000000000000000"}, {"id": 1, "field": "effectiveP", "word": "0000000000000000"}]
+    }
+  ],
+  "independentAdversarialAnchors": {
+    "freshFold": {"baseP": ["0", "2^-27", "2^-27", "1", "1", "0"], "squares": ["1", "2^-54", "2^-54", "0", "0", "0"], "fullSSE": "1", "omit0FreshSSE": "2^-53", "roundedTotalMinusRow": "0"},
+    "contributionUnderflow": {"baseP": ["1", "u", "1", "1", "1", "1"], "u": "2^-1074", "lowerIds": [1], "absoluteGapWord": "0000000000000001", "contributionWord": "0000000000000000", "underflowCount": 1},
+    "emptyCleanInitializer": {"m": 6, "SSEWord": "0000000000000000", "savedMaximumAccumulatorWord": "0000000000000000", "mathematicalMaximumUnavailable": true, "calibrationMetricAbsent": true},
+    "defaultInventory": {"frames": 137, "tensors": 46, "cells": 283, "outputs": 715, "texts": 64, "provenance": "Manual enumeration of adopted construction terms, never a generated positive record."}
+  },
+  "publicBinding": "D2 complete signed G_OWNER_ADOPTION metadata binding; independent FIRST arithmetic preserved. Actual positive baselines are supplied later by owner Node and separate canonical captures, never generated by self-check.",
+  "runtimeValidation": "UNRUN"
+}
