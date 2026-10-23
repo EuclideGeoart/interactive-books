@@ -1,0 +1,527 @@
+---
+chapterId: IV-61
+title: "Multi-Query and Grouped-Query Attention"
+description: "Follow explicit query projections and shared key/value groups, derive every head's causal mixture, and count logical cache bytes under stated storage assumptions."
+prerequisites: [IV-29, IV-50]
+---
+
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import IV61Lab from '../IV61Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import decoderSupportSource from '../../../../code/python/p15/decoder_reference.py?raw';
+import groupedReferenceSource from '../../../../code/python/p15/grouped_reference.py?raw';
+import iv61Source from '../../../../code/python/p15/iv61.py?raw';
+
+Several attention heads can ask different questions about the same sequence while reading the same keys and values. Keeping one set of keys and values for each small group of query heads can reduce the numeric payload retained for later tokens. The query paths still calculate their own matching scores and their own messages. We will follow those paths separately before counting what is shared.
+
+**Learning objective:** Explain query-head to key/value-head mappings and memory tradeoffs.
+
+The lab uses disclosed, untrained weights and real scalar attention arithmetic. The worksheets below explain its default numbers over exact reals; the saved trace retains the actual binary64 operations and their operands.
+
+<IV61Lab client:load />
+
+Review <PrerequisiteLink id="IV-29" /> for placing head messages side by side, and <PrerequisiteLink id="IV-50" /> for distinguishing logical cache payload from runtime memory. Book II's <PrerequisiteLink id="II.4" /> develops dot products and <PrerequisiteLink id="II.10" /> develops matrix composition; <PrerequisiteLink id="VIII.2" /> explains rounding. Book III's <PrerequisiteLink id="III-16" /> connects scores with normalized probabilities, and <PrerequisiteLink id="III-41" /> reviews composing a neural calculation. Our weights below are disclosed, hand-set numbers; nothing is trained here.
+
+### Start with one change, then inspect the saved evidence
+
+At reset, read the map `[0,0,1,1]`, the joined shape `[1,2,8]` and the one-layer logical payload of **32 bytes** under the two-byte assumption. In **Original shared K/V cache storage**, group0 supplies `[1,0]` and `[0,1]` as both its keys and values. In **Every query head**, compare heads0/1: they read that same group but retain different queries and row1 messages. The two joined rows contain every head's message, in head order.
+
+Change only **Shared key/value groups (Hkv)** to 1, then to 4, keeping Hq=4. The payload becomes 16, then 64 logical bytes under the same assumption, and the map and messages change according to the worksheets below. Choose **Reset example** before following any default worksheet. Hq and Hkv are independent menus: selecting 4/3 or 3/2 reports an invalid pair and withholds results and questions until corrected; the lab does not silently change the other menu.
+
+Open **Query gains**, **Key gains** or **Value gains** to reveal all four continuous gain fields in that group. Each accepts numbers from −1 to 1, including −0; a field remains editable and validated when its head or group is inactive. Open **Key validity** for the two key bits. Blank, unfinished, nonfinite or out-of-range drafts withhold the calculation. Setting key0=0 makes causal row0 undefined. Reset restores all seventeen inputs, the first trace step and unselected exercise answers.
+
+Use **Previous step**, **Next step** or **Calculation step** to inspect one saved operation's equation and every saved operand. The cursor selects an explanation within the same whole calculation. An input edit starts a new calculation at its first step; edits, reset and trace navigation clear chosen answers. Opening a disclosure preserves them. Menus, numeric fields, buttons, radio questions and disclosures use native keyboard controls. Focus a labelled table region to scroll its wide columns with the keyboard; each table retains row/column headings. The complete operation-text fallback and full tensor inspector provide the same saved evidence without relying on color or animation. Keyboard, layout and screen-reader behavior still require the deferred browser review.
+
+## First separate the questions from the shared information
+
+A **query** is a vector used to compare one position with candidate positions. A **key** is the vector used in that comparison. A **value** is the vector contributed to the resulting mixture. A **head** is a query-specific comparison-and-mixture path. A **KV group** supplies one sequence of keys and its matching sequence of values to one or more heads. KV abbreviates key/value; it does not mean a group of tokens.
+
+**Multi-head attention (MHA)** here gives each query head its own KV group. **Multi-query attention (MQA)** shares one KV group across all query heads. **Grouped-query attention (GQA)** uses equally sized contiguous groups between those endpoints. Calling projections independent means their parameters and paths are separate; it makes no claim about statistical independence.
+
+Start with four query heads and two KV groups. Heads 0 and 1 read group 0; heads 2 and 3 read group 1. Heads 0 and 1 will produce different probabilities even though they read exactly the same K and V arrays. This is the distinction to keep in view: sharing stored information leaves the queries separate.
+
+A **KV cache** retains previously projected keys and values for later attention. We will count the payload that these arrays would retain for one layer and two positions. This small forward example does not implement token appending, generation or a cache-reuse transaction.
+
+## Name the axes before multiplying
+
+A **tensor** is an array with named axes; its **shape** lists their lengths. A **scalar** is one numeric entry. A **feature** is one coordinate of a vector. A **batch** contains sequences, and a token position identifies a row within one sequence. All indices start at zero.
+
+| Symbol | Meaning and unit | This example |
+| --- | --- | --- |
+| B, b | Number of sequences; sequence index | B=1, b=0 |
+| Tq, i | Query positions; query-position index | Tq=2, i=0 or 1 |
+| Tk, j | Key positions; key-position index | Tk=2, j=0 or 1 |
+| T | Common length when Tq=Tk | T=2 |
+| Din | Source features per position | 2 |
+| Dk | Coordinates per query and key | 2 |
+| Dv | Coordinates per value and head message | 2 |
+| Hq, h | Number of query heads; query-head index | Default Hq=4 |
+| Hkv, g | Number of KV groups; group index | Default Hkv=2 |
+| d, f | Projection coordinate; value coordinate | 0 or 1 |
+| c | Joined-feature index | 0 through 2Hq−1 |
+
+The source X has shape `[B,T,Din]=[1,2,2]`. Query tensor Q has `[B,Hq,Tq,Dk]`; K has `[B,Hkv,Tk,Dk]`; V has `[B,Hkv,Tk,Dv]`. Scores, probabilities P and the allowed mask have `[B,Hq,Tq,Tk]`. Head messages OHeads have `[B,Hq,Tq,Dv]`; the joined messages J have `[B,Tq,Hq*Dv]`. Tq and Tk keep different names even though their lengths both equal two. A probability row runs along Tk, never along the group axis.
+
+The hand numbers are dimensionless toy coordinates, not seconds, bytes or learned token embeddings. Counts of features, heads, scalar entries and bytes have different units. The count of bytes will be introduced only after counting K and V entries.
+
+<details>
+<summary>Find every saved tensor, shape and storage field</summary>
+
+Open **All saved tensors and every cell** in the lab for complete storage. Every ID below begins with `grouped_`. Put H=Hq, K=Hkv, a=H*(2+key1) allowed cells and n=1+a native occurrences; these lengths apply to defined calculations with key0=1. The lowercase a here is a cell count, separate from the uppercase A used later for an exact-real denominator. Shape entries give lengths; the displayed axes identify what each length counts. Flattening preceding axes into table rows preserves their original storage order; the last axis supplies the columns.
+
+| Tensor suffix | Shape | What to read |
+| --- | --- | --- |
+| Raw | `[17]` | Captured inputs in rawFields order, including inactive gains |
+| X | `[1,2,2]` | Batch, position, source feature |
+| WQBank | `[4,2,2]` | Query-head bank, source feature, key feature; all four matrices |
+| WKBank | `[4,2,2]` | KV-group bank, source feature, key feature; all four matrices |
+| WVBank | `[4,2,2]` | KV-group bank, source feature, value feature; all four matrices |
+| HeadToGroup | `[H]` | Group index for each query head |
+| QProjection | `[H,2,2,4]` | Head, query, key feature, projection field |
+| KProjection | `[K,2,2,4]` | Group, key, key feature, projection field |
+| VProjection | `[K,2,2,4]` | Group, key, value feature, projection field |
+| Q | `[1,H,2,2]` | B,Hq,Tq,Dk: actual post-gain query words |
+| KCache | `[1,K,2,2]` | B,Hkv,Tk,Dk: original shared keys |
+| VCache | `[1,K,2,2]` | B,Hkv,Tk,Dv: original shared values |
+| ScoreEvidence | `[H,2,2,3]` | Head, query, key, product0/product1/dot |
+| Scores | `[1,H,2,2]` | B,Hq,Tq,Tk: all scaled scores, including forbidden ones |
+| Allowed | `[1,H,2,2]` | B,Hq,Tq,Tk: integer decisions, 1 allowed and 0 forbidden |
+| RowMaxima | `[1,H,2]` | B,Hq,Tq: allowed-only maximum |
+| AllowedCoordinates | `[a,3]` | Allowed-cell order, h/i/j coordinate field |
+| Shifted | `[a]` | Allowed score-minus-maximum witnesses in that order |
+| Terms | `[1,H,2,2]` | B,Hq,Tq,Tk: returned exponentials or masked +0 |
+| Denominators | `[1,H,2]` | B,Hq,Tq: ordered term sum |
+| Probabilities | `[1,H,2,2]` | B,Hq,Tq,Tk: actual weights, masked +0 |
+| WeightedProducts | `[H,2,2,2]` | Hq,Tq,Tk,Dv: every probability times value |
+| WeightedPartials | `[H,2,2,2]` | Hq,Tq,Tk,Dv: every updated feature sum |
+| HeadOutputs | `[1,H,2,2]` | B,Hq,Tq,Dv: final partial for each head feature |
+| Joined | `[1,2,2H]` | B,Tq,JoinedFeature: indexed head-feature copies |
+| CacheCounts | `[6]` | K scalars, V scalars, total scalars, logical bytes, Q scalars, score cells |
+| NativeArguments | `[n,2]` | Native occurrence, saved input/output field |
+| NativeKinds | `[n]` | Native occurrence: sqrt=0, exp=1 |
+
+The four projection fields are `product0, product1, unscaled, value`. The rank-four weighted tables omit only the fixed batch axis B=1. All tables expose dtype (numeric representation), display precision, provenance (where the entries came from) and every stored cell. `Allowed`, `HeadToGroup`, `AllowedCoordinates`, `CacheCounts` and `NativeKinds` are **int32**, meaning integer storage metadata; Allowed is not a boolean tensor. Other records are float64. The Raw choice slots at offsets0,1,2,15,16 express dimensions, bytes and key decisions; offsets3…14 retain all twelve gain words. Display precision8 does not round the values used by the model or the full storage tables, which preserve −0 explicitly.
+
+At defaults, manual reading of the source gives 111 frames, 28 tensors with 550 cells, 371 scalar output fields, 20 text entries and 13 native occurrences. These are source inventory counts, not measured DOM counts or hardware instructions. Open **All fourteen primary summaries and every saved policy** for the saved counts; the house inspector retains every scalar alias and all text arrays too. **Eight computation stages and eleven saved graph tensors** presents two separate lists: a stage can involve several tensors. **Complete saved operation text fallback** retains every frame, its equation, explanation, and all ordered inputs and outputs, rather than cutting the trace to its opening steps.
+
+</details>
+
+## Project the same source, then apply each gain
+
+A **projection** multiplies a source row by a weight matrix to form a new vector. We use row-feature matrices: each weight matrix has shape `[Din,2]`. This is the explicit row convention corresponding to the transposed weight orientation of Book II's column-vector notation.
+
+The SAME basis source supplies Q, K and V:
+
+$$
+X[0,:,:]=\begin{pmatrix}1&+0\\+0&1\end{pmatrix}.
+$$
+
+A **basis** row selects one coordinate direction. It makes the arithmetic easy to inspect, but every product is still part of the calculation. The complete fixed weight banks contain four matrices each, including matrices outside the active head/group counts:
+
+<div class="table-scroll" role="region" aria-label="All four fixed query key and value projection matrices" tabindex="0">
+
+| Head or group | WQ: row0; row1 | WK: row0; row1 | WV: row0; row1 |
+| --- | --- | --- | --- |
+| 0 | (1,+0); (1,+0) | (1,+0); (+0,1) | (1,+0); (+0,1) |
+| 1 | (+0,1); (+0,1) | (1,1); (1,−1) | (2,+0); (+0,2) |
+| 2 | (1,1); (1,1) | (1,+0); (−1,1) | (1,2); (2,−1) |
+| 3 | (1,−1); (1,−1) | (+0,1); (1,+0) | (−1,1); (1,1) |
+
+</div>
+
+For ANY one of these matrices W, disclose its rows as `(a,b)` and `(c,d)`. The two source rows give every coordinate explicitly:
+
+| Source row | Coordinate 0: products then direct sum | Coordinate 1: products then direct sum |
+| --- | --- | --- |
+| i=0 | `1*a + (+0)*c = a` | `1*b + (+0)*d = b` |
+| i=1 | `(+0)*a + 1*c = c` | `(+0)*b + 1*d = d` |
+
+These four equations apply separately to every displayed matrix, with its disclosed a,b,c,d. There is no bias and no initial zero added before the two-product sum. Apply a scalar **gain**, meaning a multiplier, AFTER that sum: Q uses qh, K uses kg, V uses vg. For example head1's first query coordinate at either row is `(1*0+0*0)*q1` or `(0*0+1*0)*q1`; its second is `(1*1+0*1)*q1` or `(0*1+1*1)*q1`. Group1's key at row1 is `((0*1+1*1)*k1,(0*1+1*(-1))*k1)=(k1,-k1)` over the reals. Its value there is `((0*2+1*0)*v1,(0*0+1*2)*v1)=(0,2v1)`.
+
+At unit gains the complete projected bank is therefore:
+
+| h or g | Qh at BOTH rows | Kg at key0; key1 | Vg at key0; key1 |
+| --- | --- | --- | --- |
+| 0 | (1,0) | (1,0); (0,1) | (1,0); (0,1) |
+| 1 | (0,1) | (1,1); (1,−1) | (2,0); (0,2) |
+| 2 | (1,1) | (1,0); (−1,1) | (1,2); (2,−1) |
+| 3 | (1,−1) | (0,1); (1,0) | (−1,1); (1,1) |
+
+Only the active Q heads and active K/V groups are projected. Compute Q once per active head, then K once per active group, then V once per active group. At GQA4/2 there are two actual K sequences and two actual V sequences; reading group0 from two heads does not allocate two caches or repeat its projection. The complete weight banks remain disclosed regardless of active dimensions.
+
+The seventeen controls are Hq and Hkv as integers 1 through 4; an analytical storage assumption elementBytes of 2, 4 or 8; twelve gains q0…q3, k0…k3, v0…v3 in [−1,1]; and two key-validity flags key0/key1 equal to 0 or 1. Defaults are 4,2,2, all unit gains, both valid keys. Inactive gains still validate. A gain scales a whole projected matrix; it cannot rotate one query vector or edit just one row.
+
+## Assign heads without copying their caches
+
+Let G=Hq/Hkv be the number of query heads per group. This division must be an integer. Select BOTH K and V with
+
+$$
+g(h)=\lfloor h/G\rfloor.
+$$
+
+The floor symbol means round down to the greatest integer no larger than its argument. At 4/2, G=2 and the mapping is `[0,0,1,1]`.
+
+| Hq / Hkv | Head-to-group map | Description |
+| --- | --- | --- |
+| 1 / 1 | [0] | Single-head case: MHA and MQA endpoints coincide |
+| 2 / 1 | [0,0] | MQA |
+| 2 / 2 | [0,1] | MHA |
+| 3 / 1 | [0,0,0] | MQA |
+| 3 / 3 | [0,1,2] | MHA |
+| 4 / 1 | [0,0,0,0] | MQA |
+| 4 / 2 | [0,0,1,1] | Intermediate GQA |
+| 4 / 4 | [0,1,2,3] | MHA |
+
+These are all eight valid pairs in the bounded domain. An odd head count is legal: 3/1 and 3/3 work. 4/3 and 3/2 do not divide evenly, so they are invalid inputs rather than requests for uneven groups.
+
+<details>
+<summary>Why the contiguous mapping covers every head exactly once</summary>
+
+Integer division writes each head uniquely as `h=g*G+u`, with `0<=u<G`. Thus group g receives precisely `g*G` through `(g+1)*G−1`, exactly G consecutive heads. These intervals cover 0 through Hq−1 without overlap. Since h is below Hq=Hkv*G, its g is below Hkv. Both key and value lookups must use that same g; mixing K from one group with V from another changes the calculation.
+
+</details>
+
+## From a dot product to a causal mixture
+
+A **dot product** multiplies matching coordinates and adds them. For head2/group1, key0 gives `1*1+1*1=2`, while key1 gives `1*1+1*(-1)=0`. A **score** divides each dot by the square root of Dk. The square root of two is the positive number whose square is two; it is reused across all heads. The divisor is not the number of heads or the group width.
+
+Now define `s=1/sqrt(2)`, `r=exp(-s)` and `t=exp(-2s)`, where exp is the exponential function and exp(0)=1. Hence `0<t<r<1`. Also define `A=1+r` and `C=1+t` to shorten the tables. These are exact-real symbols; they are not decimal approximations or a recipe for replacing actual scalar operations.
+
+A **causal mask** permits key j only when `j<=i`. A **padding mask** additionally requires keyj=1; padding flags apply to keys and do not delete query rows or heads. At defaults, row0 permits only key0; row1 permits both keys. **Stable softmax** subtracts the largest ALLOWED score m, exponentiates the allowed differences, and divides each term by their sum Z. A forbidden position gets literal +0 probability; it has no evaluated exponential or shifted argument.
+
+For an allowed key, `Ej=exp(scorej-m)` and `Pj=Ej/Z`. Accumulate Z in ascending key order from +0, including the masked zero contribution in the full-width sum. For each value feature f, calculate BOTH key products `Pj*V[g,j,f]`, adding in ascending j from a separate +0 accumulator. This mixture is the head message O. Its coordinates can be negative or sum to something other than one: the probabilities are normalized, the value vectors are not.
+
+### Default GQA4/2: row1, every head
+
+The raw score pair contains two direct two-product sums, and both keys are allowed here.
+
+<div class="table-scroll" role="region" aria-label="GQA four query heads two groups complete row one scores and probabilities" tabindex="0">
+
+| h,g | Raw dots: key0; key1 | Scaled scores | m; allowed shifts | E0,E1; ordered Z | P0,P1 |
+| --- | --- | --- | --- | --- | --- |
+| 0,0 | `1*1+0*0=1`; `1*0+0*1=0` | s,0 | s; 0,−s | 1,r; `(+0+1)+r=A` | 1/A,r/A |
+| 1,0 | `0*1+1*0=0`; `0*0+1*1=1` | 0,s | s; −s,0 | r,1; `(+0+r)+1=A` | r/A,1/A |
+| 2,1 | `1*1+1*1=2`; `1*1+1*(-1)=0` | 2s,0 | 2s; 0,−2s | 1,t; `(+0+1)+t=C` | 1/C,t/C |
+| 3,1 | `1*1+(-1)*1=0`; `1*1+(-1)*(-1)=2` | 0,2s | 2s; −2s,0 | t,1; `(+0+t)+1=C` | t/C,1/C |
+
+</div>
+
+For clarity each pair below lists feature0 and feature1. R0 is the partial after adding key0's products to the two +0 accumulators. R1 is the partial after key1, and is the final O.
+
+<div class="table-scroll" role="region" aria-label="GQA row one every weighted value product and partial" tabindex="0">
+
+| h,g | Key0 products U0 | R0 | Key1 products U1 | R1 = O |
+| --- | --- | --- | --- | --- |
+| 0,0 | `((1/A)*1,(1/A)*0)=(1/A,0)` | `(+0+1/A,+0+0)=(1/A,0)` | `((r/A)*0,(r/A)*1)=(0,r/A)` | `(1/A+0,0+r/A)=(1/A,r/A)` |
+| 1,0 | `((r/A)*1,(r/A)*0)=(r/A,0)` | `(+0+r/A,+0+0)=(r/A,0)` | `((1/A)*0,(1/A)*1)=(0,1/A)` | `(r/A+0,0+1/A)=(r/A,1/A)` |
+| 2,1 | `((1/C)*2,(1/C)*0)=(2/C,0)` | `(+0+2/C,+0+0)=(2/C,0)` | `((t/C)*0,(t/C)*2)=(0,2t/C)` | `(2/C+0,0+2t/C)=(2/C,2t/C)` |
+| 3,1 | `((t/C)*2,(t/C)*0)=(2t/C,0)` | `(+0+2t/C,+0+0)=(2t/C,0)` | `((1/C)*0,(1/C)*2)=(0,2/C)` | `(2t/C+0,0+2/C)=(2t/C,2/C)` |
+
+</div>
+
+Heads0/1 share a cache but reverse their probabilities; each of their output vectors has coordinate sum one. Heads2/3 also reverse their probabilities, and each of their output vectors has coordinate sum two because group1's value vectors have coordinate sum two. These sums describe value coordinates; each probability row still sums to one over the reals.
+
+<details>
+<summary>Expand every source-by-weight product in the three full banks</summary>
+
+The entries below are the unscaled two-coordinate projection at source rows0 and1. Multiply EACH resulting coordinate by the gain in the last column, after its displayed direct sum. This makes the basis selection explicit for all twelve matrices rather than silently replacing the projection with a lookup. Only active matrices execute; disclosure of an inactive matrix does not make it part of the cache.
+
+<div class="table-scroll" role="region" aria-label="Every coordinate product in all fixed projection banks before post gains" tabindex="0">
+
+| Bank/index | Row0 coordinate0; coordinate1 | Row1 coordinate0; coordinate1 | Post gain |
+| --- | --- | --- | --- |
+| WQ0 | `1*1+0*1=1`; `1*0+0*0=0` | `0*1+1*1=1`; `0*0+1*0=0` | q0 |
+| WQ1 | `1*0+0*0=0`; `1*1+0*1=1` | `0*0+1*0=0`; `0*1+1*1=1` | q1 |
+| WQ2 | `1*1+0*1=1`; `1*1+0*1=1` | `0*1+1*1=1`; `0*1+1*1=1` | q2 |
+| WQ3 | `1*1+0*1=1`; `1*(-1)+0*(-1)=-1` | `0*1+1*1=1`; `0*(-1)+1*(-1)=-1` | q3 |
+| WK0 | `1*1+0*0=1`; `1*0+0*1=0` | `0*1+1*0=0`; `0*0+1*1=1` | k0 |
+| WK1 | `1*1+0*1=1`; `1*1+0*(-1)=1` | `0*1+1*1=1`; `0*1+1*(-1)=-1` | k1 |
+| WK2 | `1*1+0*(-1)=1`; `1*0+0*1=0` | `0*1+1*(-1)=-1`; `0*0+1*1=1` | k2 |
+| WK3 | `1*0+0*1=0`; `1*1+0*0=1` | `0*0+1*1=1`; `0*1+1*0=0` | k3 |
+| WV0 | `1*1+0*0=1`; `1*0+0*1=0` | `0*1+1*0=0`; `0*0+1*1=1` | v0 |
+| WV1 | `1*2+0*0=2`; `1*0+0*2=0` | `0*2+1*0=0`; `0*0+1*2=2` | v1 |
+| WV2 | `1*1+0*2=1`; `1*2+0*(-1)=2` | `0*1+1*2=2`; `0*2+1*(-1)=-1` | v2 |
+| WV3 | `1*(-1)+0*1=-1`; `1*1+0*1=1` | `0*(-1)+1*1=1`; `0*1+1*1=1` | v3 |
+
+</div>
+
+Zeros in this real-algebra table stand for the disclosed +0 source/weight constants; resulting floating-point signs are discussed below. The gain does not move into either product or into the weight bank. At gain1 these give exactly the hand vectors used throughout the worksheets.
+
+</details>
+
+## Compare the two sharing endpoints, keeping all queries
+
+Changing Hkv selects different active projected groups and changes the mapping. It can change the answer. We therefore calculate complete MQA4/1 and MHA4/4 cases, keeping Hq=4, both valid keys and every gain at one. The definitions `s=1/sqrt(2)`, `r=exp(-s)`, `t=exp(-2s)`, `A=1+r`, `C=1+t` remain unchanged.
+
+<details>
+<summary>Complete MQA4/1 row1: one actual KV group, four query paths</summary>
+
+<div class="table-scroll" role="region" aria-label="MQA complete row one dots scores shifts exponentials denominators and probabilities" tabindex="0">
+
+| h,g | Raw dots: key0; key1 | Scores | m; allowed shifts | E0,E1; ordered Z | P0,P1 |
+| --- | --- | --- | --- | --- | --- |
+| 0,0 | `1*1+0*0=1`; `1*0+0*1=0` | s,0 | s; 0,−s | 1,r; `(+0+1)+r=A` | 1/A,r/A |
+| 1,0 | `0*1+1*0=0`; `0*0+1*1=1` | 0,s | s; −s,0 | r,1; `(+0+r)+1=A` | r/A,1/A |
+| 2,0 | `1*1+1*0=1`; `1*0+1*1=1` | s,s | s; 0,0 | 1,1; `(+0+1)+1=2` | 1/2,1/2 |
+| 3,0 | `1*1+(-1)*0=1`; `1*0+(-1)*1=-1` | s,−s | s; 0,−2s | 1,t; `(+0+1)+t=C` | 1/C,t/C |
+
+</div>
+
+<div class="table-scroll" role="region" aria-label="MQA row one full value products and both feature partials" tabindex="0">
+
+| h,g | Key0 products U0 | R0 | Key1 products U1 | R1 = O |
+| --- | --- | --- | --- | --- |
+| 0,0 | `((1/A)*1,(1/A)*0)=(1/A,0)` | `(+0+1/A,+0+0)=(1/A,0)` | `((r/A)*0,(r/A)*1)=(0,r/A)` | `(1/A+0,0+r/A)=(1/A,r/A)` |
+| 1,0 | `((r/A)*1,(r/A)*0)=(r/A,0)` | `(+0+r/A,+0+0)=(r/A,0)` | `((1/A)*0,(1/A)*1)=(0,1/A)` | `(r/A+0,0+1/A)=(r/A,1/A)` |
+| 2,0 | `((1/2)*1,(1/2)*0)=(1/2,0)` | `(+0+1/2,+0+0)=(1/2,0)` | `((1/2)*0,(1/2)*1)=(0,1/2)` | `(1/2+0,0+1/2)=(1/2,1/2)` |
+| 3,0 | `((1/C)*1,(1/C)*0)=(1/C,0)` | `(+0+1/C,+0+0)=(1/C,0)` | `((t/C)*0,(t/C)*1)=(0,t/C)` | `(1/C+0,0+t/C)=(1/C,t/C)` |
+
+</div>
+
+Head2 is uniform because its two scores tie. This is a property of the supplied data, not a requirement of MQA: head3 shares exactly the same K/V and is nonuniform. All four output heads remain present.
+
+</details>
+
+<details>
+<summary>Complete MHA4/4 row1: four separately projected KV groups</summary>
+
+<div class="table-scroll" role="region" aria-label="MHA complete row one dots scores shifts exponentials denominators and probabilities" tabindex="0">
+
+| h,g | Raw dots: key0; key1 | Scores | m; allowed shifts | E0,E1; ordered Z | P0,P1 |
+| --- | --- | --- | --- | --- | --- |
+| 0,0 | `1*1+0*0=1`; `1*0+0*1=0` | s,0 | s; 0,−s | 1,r; `(+0+1)+r=A` | 1/A,r/A |
+| 1,1 | `0*1+1*1=1`; `0*1+1*(-1)=-1` | s,−s | s; 0,−2s | 1,t; `(+0+1)+t=C` | 1/C,t/C |
+| 2,2 | `1*1+1*0=1`; `1*(-1)+1*1=0` | s,0 | s; 0,−s | 1,r; `(+0+1)+r=A` | 1/A,r/A |
+| 3,3 | `1*0+(-1)*1=-1`; `1*1+(-1)*0=1` | −s,s | s; −2s,0 | t,1; `(+0+t)+1=C` | t/C,1/C |
+
+</div>
+
+<div class="table-scroll" role="region" aria-label="MHA row one full value products including negative products and both feature partials" tabindex="0">
+
+| h,g | Key0 products U0 | R0 | Key1 products U1 | R1 = O |
+| --- | --- | --- | --- | --- |
+| 0,0 | `((1/A)*1,(1/A)*0)=(1/A,0)` | `(+0+1/A,+0+0)=(1/A,0)` | `((r/A)*0,(r/A)*1)=(0,r/A)` | `(1/A+0,0+r/A)=(1/A,r/A)` |
+| 1,1 | `((1/C)*2,(1/C)*0)=(2/C,0)` | `(+0+2/C,+0+0)=(2/C,0)` | `((t/C)*0,(t/C)*2)=(0,2t/C)` | `(2/C+0,0+2t/C)=(2/C,2t/C)` |
+| 2,2 | `((1/A)*1,(1/A)*2)=(1/A,2/A)` | `(+0+1/A,+0+2/A)=(1/A,2/A)` | `((r/A)*2,(r/A)*(-1))=(2r/A,-r/A)` | `(1/A+2r/A,2/A-r/A)=((1+2r)/A,(2-r)/A)` |
+| 3,3 | `((t/C)*(-1),(t/C)*1)=(-t/C,t/C)` | `(+0-t/C,+0+t/C)=(-t/C,t/C)` | `((1/C)*1,(1/C)*1)=(1/C,1/C)` | `(-t/C+1/C,t/C+1/C)=((1-t)/C,1)` |
+
+</div>
+
+The last second coordinate is `(t+1)/C=1` over exact reals. That simplification does not assert that a floating-point program's ordered sum produces a particular word. Heads0/2 have equal probabilities but different values and different outputs. A probability map alone is insufficient to identify the message.
+
+</details>
+
+## Row0: causality wins even when the forbidden score is larger
+
+Q is the same at both rows, so the raw dot products below repeat the arithmetic at row1. They still must be calculated at row0, including the forbidden future key1. The allowed maximum uses key0 alone; head1 in GQA is a particularly useful case because key1's score is larger but forbidden.
+
+<details>
+<summary>All twelve row0 score rows across GQA, MQA and MHA</summary>
+
+<div class="table-scroll" role="region" aria-label="All row zero direct dot products scaled scores and singleton allowed maximum" tabindex="0">
+
+| Mode | h,g | Raw dots: key0; key1 | Scores | Allowed maximum m |
+| --- | --- | --- | --- | --- |
+| GQA4/2 | 0,0 | `1*1+0*0=1`; `1*0+0*1=0` | s,0 | s |
+| GQA4/2 | 1,0 | `0*1+1*0=0`; `0*0+1*1=1` | 0,s | 0 |
+| GQA4/2 | 2,1 | `1*1+1*1=2`; `1*1+1*(-1)=0` | 2s,0 | 2s |
+| GQA4/2 | 3,1 | `1*1+(-1)*1=0`; `1*1+(-1)*(-1)=2` | 0,2s | 0 |
+| MQA4/1 | 0,0 | `1*1+0*0=1`; `1*0+0*1=0` | s,0 | s |
+| MQA4/1 | 1,0 | `0*1+1*0=0`; `0*0+1*1=1` | 0,s | 0 |
+| MQA4/1 | 2,0 | `1*1+1*0=1`; `1*0+1*1=1` | s,s | s |
+| MQA4/1 | 3,0 | `1*1+(-1)*0=1`; `1*0+(-1)*1=-1` | s,−s | s |
+| MHA4/4 | 0,0 | `1*1+0*0=1`; `1*0+0*1=0` | s,0 | s |
+| MHA4/4 | 1,1 | `0*1+1*1=1`; `0*1+1*(-1)=-1` | s,−s | s |
+| MHA4/4 | 2,2 | `1*1+1*0=1`; `1*(-1)+1*1=0` | s,0 | s |
+| MHA4/4 | 3,3 | `1*0+(-1)*1=-1`; `1*1+(-1)*0=1` | −s,s | −s |
+
+</div>
+
+For EACH displayed row the allowed shift is `score0-m=0`; E0=exp(0)=1; key1's term is structural +0, not an exponential. The full-width denominator is `(+0+1)+(+0)=1`. Therefore P0=1/1=1 and P1=+0. There is no shifted argument or exponential leaf for key1. In particular the last row uses m=−s even though the forbidden score is +s.
+
+<div class="table-scroll" role="region" aria-label="Every row zero value product partial and output in all three sharing modes" tabindex="0">
+
+| Mode | h,g | U0: both products | R0: separate +0 sums | U1: both masked products | R1 = O |
+| --- | --- | --- | --- | --- | --- |
+| GQA4/2 | 0,0 | `(1*1,1*0)=(1,0)` | `(+0+1,+0+0)=(1,0)` | `(0*0,0*1)=(0,0)` | `(1+0,0+0)=(1,0)` |
+| GQA4/2 | 1,0 | `(1*1,1*0)=(1,0)` | `(+0+1,+0+0)=(1,0)` | `(0*0,0*1)=(0,0)` | `(1+0,0+0)=(1,0)` |
+| GQA4/2 | 2,1 | `(1*2,1*0)=(2,0)` | `(+0+2,+0+0)=(2,0)` | `(0*0,0*2)=(0,0)` | `(2+0,0+0)=(2,0)` |
+| GQA4/2 | 3,1 | `(1*2,1*0)=(2,0)` | `(+0+2,+0+0)=(2,0)` | `(0*0,0*2)=(0,0)` | `(2+0,0+0)=(2,0)` |
+| MQA4/1 | 0,0 | `(1*1,1*0)=(1,0)` | `(+0+1,+0+0)=(1,0)` | `(0*0,0*1)=(0,0)` | `(1+0,0+0)=(1,0)` |
+| MQA4/1 | 1,0 | `(1*1,1*0)=(1,0)` | `(+0+1,+0+0)=(1,0)` | `(0*0,0*1)=(0,0)` | `(1+0,0+0)=(1,0)` |
+| MQA4/1 | 2,0 | `(1*1,1*0)=(1,0)` | `(+0+1,+0+0)=(1,0)` | `(0*0,0*1)=(0,0)` | `(1+0,0+0)=(1,0)` |
+| MQA4/1 | 3,0 | `(1*1,1*0)=(1,0)` | `(+0+1,+0+0)=(1,0)` | `(0*0,0*1)=(0,0)` | `(1+0,0+0)=(1,0)` |
+| MHA4/4 | 0,0 | `(1*1,1*0)=(1,0)` | `(+0+1,+0+0)=(1,0)` | `(0*0,0*1)=(0,0)` | `(1+0,0+0)=(1,0)` |
+| MHA4/4 | 1,1 | `(1*2,1*0)=(2,0)` | `(+0+2,+0+0)=(2,0)` | `(0*0,0*2)=(0,0)` | `(2+0,0+0)=(2,0)` |
+| MHA4/4 | 2,2 | `(1*1,1*2)=(1,2)` | `(+0+1,+0+2)=(1,2)` | `(0*2,0*(-1))=(0,0)` | `(1+0,2+0)=(1,2)` |
+| MHA4/4 | 3,3 | `(1*(-1),1*1)=(-1,1)` | `(+0-1,+0+1)=(-1,1)` | `(0*1,0*1)=(0,0)` | `(-1+0,1+0)=(-1,1)` |
+
+</div>
+
+All shown products and additions are required work even when masked. These are real-number equalities: for instance binary64 `(+0)*(-1)` is −0, although its real contribution is zero. The implementation must retain such actual signed-zero products, not rewrite this table's algebra as a shortcut.
+
+</details>
+
+## Join every head message, preserving its identity
+
+**Concatenation**, also called joining, places feature coordinates beside one another. For each query i, copy head0's two features, then head1's, and so on. The rule is `c=h*Dv+f` and
+
+$$
+J[b,i,c]=OHeads[b,h,i,f].
+$$
+
+No addition, averaging or output projection occurs. A group index never replaces h here. First move the axes from `[B,Hq,Tq,Dv]` to `[B,Tq,Hq,Dv]`, then combine the adjacent head and feature axes. Simply reshaping the original flat list would mix positions and heads.
+
+<div class="table-scroll" role="region" aria-label="Complete joined rows for GQA MQA and MHA at four query heads" tabindex="0">
+
+| Mode | Joined row0 | Joined row1 |
+| --- | --- | --- |
+| GQA4/2 | `(1,0,1,0,2,0,2,0)` | `(1/A,r/A,r/A,1/A,2/C,2t/C,2t/C,2/C)` |
+| MQA4/1 | `(1,0,1,0,1,0,1,0)` | `(1/A,r/A,r/A,1/A,1/2,1/2,1/C,t/C)` |
+| MHA4/4 | `(1,0,2,0,1,2,-1,1)` | `(1/A,r/A,2/C,2t/C,(1+2r)/A,(2-r)/A,(1-t)/C,1)` |
+
+</div>
+
+All three tensors have shape `[1,2,8]`: changing Hkv does not remove query-head outputs. At Hq3 the joined width is six, including MQA3/1. A full transformer would need an additional output matrix of shape `[2Hq,Dout]` to map these features to a chosen output width Dout. No such matrix, residual addition or feed-forward layer is computed here; eight joined coordinates cannot simply be added to the two-feature source.
+
+<details>
+<summary>Invert the join and locate every stored coordinate</summary>
+
+Given any joined coordinate c, integer division uniquely recovers `h=floor(c/Dv)` and `f=c mod Dv`; mod means the nonnegative remainder. This inverse proves every head feature appears exactly once. For Hq4,Dv2 the joined indices0…7 recover `(h,f)=(0,0),(0,1),(1,0),(1,1),(2,0),(2,1),(3,0),(3,1)`.
+
+With B=1,Tq=Tk=2, the zero-based flat offsets are `Q/O=(h*2+i)*2+d`, `K/V=(g*2+j)*2+d`, `score/P=(h*2+i)*2+j`, and `J=(i*Hq+h)*2+d`. Here d means the matching within-vector feature (use f for values). Weighted products and running partials, omitting the fixed batch axis, have shape `[Hq,Tq,Tk,Dv]` and offset `((h*2+i)*2+j)*2+f`.
+
+For example head1,query0,feature0 lives at source O offset4 and destination J offset2 for Hq4. Their values coincide because this is an indexed copy; no sum can explain that relocation. K/V offsets use g rather than h, so two heads in one group read the same original entries rather than expanded per-head storage.
+
+</details>
+
+## A mapping that looks balanced can still be wrong
+
+At GQA4/2 the formula `h mod Hkv` would give `[0,1,0,1]` rather than `[0,0,1,1]`. Each group still receives two heads, but the identities have changed. Hold the query bank and output-head labels fixed and inspect head1:
+
+Correctly `floor(1/2)=0`. Row1 uses dots `(0*1+1*0,0*0+1*1)=(0,1)`, scores `(0,s)`, allowed maximum s, shifts `(−s,0)`, terms `(r,1)`, Z=`(+0+r)+1=A`, P=`(r/A,1/A)`. The value products are `(r/A,0)` and `(0,1/A)`; the two partials give O=`(r/A,1/A)`.
+
+The modulo replacement gives group1. Row1 dots become `(0*1+1*1,0*1+1*(-1))=(1,-1)`, scores `(s,−s)`, maximum s, shifts `(0,−2s)`, terms `(1,t)`, Z=`(+0+1)+t=C`, P=`(1/C,t/C)`. The value products are `(2/C,0)` and `(0,2t/C)`, so O=`(2/C,2t/C)`. Correct coordinates sum to one; wrong coordinates sum to two. Also the correct first coordinate is below one and the wrong one above one, since r,t lie strictly between zero and one.
+
+Already at row0 both P rows are `(1,0)` yet correct O=(1,0) and wrong O=(2,0). At the MQA and MHA endpoints the two mappings coincide, so inspecting only endpoints misses the error. An interleaved convention can describe another architecture with consistently relabelled weights; it does not describe this fixed contiguous architecture.
+
+## Count the retained K and V entries once
+
+A **logical payload** counts just the retained numeric entries under a declared representation assumption. A **byte** contains eight bits; a bit is a binary digit. Let e denote the assumed bytes per scalar, equal to elementBytes. For one layer:
+
+$$
+N_K=B\,Tk\,Hkv\,Dk,\qquad N_V=B\,Tk\,Hkv\,Dv,
+$$
+
+$$
+N_{KV}=N_K+N_V=B\,Tk\,Hkv\,(Dk+Dv),\qquad \mathrm{bytes}=N_{KV}\,e.
+$$
+
+NK and NV count scalars; multiplying by e bytes/scalar gives bytes. With B1,Tk2,Dk=Dv2, K has4Hkv entries and V another4Hkv, giving8Hkv entries. Add K and V ONCE before multiplying. An extra factor of two after Dk+Dv counts both payloads twice.
+
+<div class="table-scroll" role="region" aria-label="K and V scalar counts and logical bytes at every supported KV group count" tabindex="0">
+
+| Hkv | K scalars | V scalars | Total scalars | e=2 bytes/scalar | e=4 bytes/scalar | e=8 bytes/scalar |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 4 | 4 | 8 | 16 bytes | 32 bytes | 64 bytes |
+| 2 | 8 | 8 | 16 | 32 bytes | 64 bytes | 128 bytes |
+| 3 | 12 | 12 | 24 | 48 bytes | 96 bytes | 192 bytes |
+| 4 | 16 | 16 | 32 | 64 bytes | 128 bytes | 256 bytes |
+
+</div>
+
+Hkv3 is available only at Hq3 in this bounded domain. At fixed Hq4 and the same e, GQA4/2 has half the logical KV payload of MHA4/4 and MQA4/1 one quarter. At Hq3, MQA3/1 has one third the payload of MHA3/3. With Hkv fixed, changing Hq changes query/output shapes without changing this payload. All of these are count ratios, with no measured memory or speed result.
+
+The actual scalar arithmetic and cache values remain **binary64**, a 64-bit floating-point representation, for every e choice. Selecting e=2 or4 is an analytical storage assumption. It does not cast values, round them into a smaller format, quantize them or allocate a packed buffer. **Quantization** deliberately maps numbers into a restricted representation; that operation belongs to a separate lesson. Displayed rounding likewise never feeds subsequent arithmetic.
+
+Q contains B*Tq*Hq*Dk=4Hq activation scalars and is excluded from the KV cache. Also exclude the weight banks, scores, probabilities, value products, running partials, head/joined outputs, saved audit copies, object headers, alignment, allocator reservations and temporary workspaces. An **allocator** is the runtime's memory manager. Teaching evidence occupies space beyond the model payload, so process memory cannot be inferred from this table. Additional layers would contribute their own payloads.
+
+Sharing K/V leaves a score path per query head: the full two-row score tensor contains B*Hq*Tq*Tk=4Hq cells. At Hq4 with both valid keys, twelve are allowed and four future-key cells are forbidden, but all sixteen raw scores are calculated. K/V storage scales with Hkv; these score cells scale with Hq. Neither a payload ratio nor a scalar-cell count establishes latency, bandwidth, throughput or kernel efficiency. **Latency** is elapsed time for a request; **throughput** is work completed per unit time. Neither was measured here.
+
+## What a gain or key flag can change
+
+At the default GQA4/2 setting, q1=0 makes ONLY head1's row1 scores tie at zero over the reals. With both keys valid, its exponentials are `(1,1)`, Z=2, P=(1/2,1/2), and the unchanged group0 values give O=(1/2,1/2). Its row0 still has P=(1,0) because only one key is allowed. Both query rows are scaled; this is not a one-row vector rotation. Head0's Q and every K/V entry remain unchanged.
+
+Setting k0=0 instead makes row1 scores tie for BOTH heads mapped to group0. Setting v0=0 leaves probabilities unchanged but makes those heads' value mixtures zero over the reals. None of these gain edits changes logical cache dimensions. Distinct query heads may happen to contain equal vectors without merging their identities.
+
+Setting key1=0 makes every head at both rows select its group's first value with P=(1,0). Key1's raw scores and all masked value products still exist. The two-position cache tensors and their logical payload counts retain their declared shapes; a validity flag does not compact or remove a row. Setting key0=0 makes query0 have no eligible key, even if key1=1, since future keys cannot repair causality.
+
+## Reject an empty row before doing partial work
+
+**Preflight** means deciding whether the complete requested calculation is defined before starting its trace or numerical work. Eligibility is `keyj=1 AND j<=i`. A row with no eligible key returns `Unavailable(FULLY_MASKED_ROW)`. It must not create a uniform row, an all-zero output, a NaN (not-a-number), or a secretly unmasked key. Check all heads and queries before any projection, square root, exponential or appended trace frame, so failure leaves an existing collector unchanged.
+
+The input boundary captures exactly the seventeen declared data fields. It examines all field descriptors before reading their values: a **descriptor** says whether an object's field is ordinary stored data rather than a getter that could execute code. It requires ordinary or null-prototype objects with their own data fields; it does not coerce strings or run accessors. Capture all fields, require ALL values finite before any domain decision, validate domains in declared order, then validate head divisibility, the trace-name prefix, and finally the whole allowed mask. A **prefix** is the text prepended to saved trace identities; its exact accepted spelling belongs to the adopted implementation.
+
+This order matters even if a field is inactive: q3 outside Hq3 or k3/v3 outside Hkv3 cannot hide an invalid gain. Invalid head pairs are withheld rather than rounded, clamped or partially calculated. No result is supplied from a previous successful state. The fixed disclosed source and matrices must also be used faithfully; no invalid V entry could be hidden by a zero probability. Finite intermediates and the declared operation order remain part of the numerical contract. The helper prefix starts with an ASCII letter and contains only ASCII letters, digits or underscores; the chapter uses the literal `grouped`. The chapter's unavailable record contains its status, typed code and reason, with no partial computed views.
+
+<details>
+<summary>Why numerical zeros and native evidence need special care</summary>
+
+The worksheets describe exact REAL numbers. Binary64 additionally distinguishes +0 and −0. They are equal as reals, but their sign bits can matter when an operand is copied, serialized or used by a later operation. Structural masked probabilities are literal +0; products formed using them can be −0. Do not rewrite an actual product's sign or replace masked multiplications/additions with skipped work.
+
+For example q0=−0 multiplies the projected coordinates `(1,+0)` to `(-0,-0)`. Against group0's key0 `(1,+0)`, the two dot products are `(-0,-0)` and their DIRECT sum is −0. Adding an initial +0 before those products would erase that distinction. This is why the signed design uses two products followed by their direct addition for projections AND dots. It still starts each value-feature accumulator at +0, as explicitly shown in the tables. Moving a gain into the weights or reassociating arithmetic would describe a different sequence of rounded operations.
+
+At q2=−0 in GQA4/2, head2's row1 scores are `(-0,+0)`. The signed softmax convention takes the tied maximum as +0; the allowed shifted arguments remain `(-0,+0)` and exponentials are +1. A gain of zero is legal, whereas a zero head count is not. A uniform allowed row is valid; a fully masked row is not. An allowed exponential that rounds to zero in another problem would be numerical underflow, not proof of a mask. No small positive epsilon is added to forbidden probabilities.
+
+A **native operation** here is the platform's square root or exponential evaluation. The signed evidence contract calls for one actual sqrt(2), reused everywhere, followed by exponentials for allowed positions in ascending head/query/key order. There are Hq*(2+key1) exponential leaves for any valid mask here, so the default has one square-root leaf plus twelve exponentials, regardless of Hkv. A **leaf** is one such operation's recorded identity, input and returned output. Forbidden shifted arguments and exponential leaves are absent, while forbidden raw dots and all value-product/addition work remain present.
+
+A **functional witness** reconstructs an exponential's input from the same immutable saved score and maximum and records the actual returned term. It does not physically intercept a call inside a platform function. A **copy binding** checks that later operands and published copies use the same admitted value, including signed-zero bits where required. The saved returned exponential, rather than a second fresh exponential call in a display, must feed subsequent computation.
+
+The disclosed bounds give query/key coordinate magnitudes at most one and value magnitudes at most two. Thus each dot's magnitude is at most two. The separate independent oracle's contract admits sqrt(2) within four adjacent positive binary64 steps while remaining greater than one, giving score magnitudes at most two and allowed shifts in [−4,0]. These sit inside its generic exponential domain [−256,0]. An adjacent step means moving to the next representable binary64 value; it is not a decimal tolerance or a measured machine error. That independent admission budget is at most four such steps, with exp(0) fixed to +1. Native identity, operation kind and exact input word must match before any budget is considered; every downstream rounded operation and copy then needs exact binding within that record. This admission belongs to `oracle/p15/iv61_exact.py`, independently of Python's ordinary native math in the canonical reference.
+
+WORD comparison means retaining the exact binary64 bits, including the sign of zero; VALUE comparison means exact equality of a dimension, index, decision or analytical count. Every float64 tensor cell is WORD except Raw's five choice slots. In particular, fixed bank zeros and masked Terms/Probabilities are +0 WORD: replacing one with −0 is not an acceptable copy. All int32 cells use VALUE. In the native ledger even the fixed sqrt input2 is WORD, while its frame's dimension Dk=2 is VALUE. A computed integer-looking scalar remains WORD. A display showing the same real number is not enough to establish these copy rules.
+
+These are signed proof requirements, not executed evidence. They do not establish whole-platform transcendental word parity, a hardware attestation or real execution timings. RN, when used in later proof notes, means rounding an exact operation to the nearest binary64 value under the specified tie convention. No derivative, loss or parameter update is computed, so a gradient check is not applicable to this forward/cache-count scope. All computational checks remain UNRUN.
+
+</details>
+
+## Sharing is a restriction, not a lossless conversion promise
+
+Starting with a particular grouped model, one could write an MHA-shaped description in which each head's K and V are copies of its selected group. With the same Q and mask, each dot, probability and value sum would then agree over exact reals. Materializing those repeated tensors would waste the physical sharing we are trying to describe; this lesson retains actual group-indexed K/V storage instead.
+
+The converse does not hold for arbitrary MHA. Literal grouping would require BOTH K and V to coincide within each proposed group. Averaging unequal key/value sequences does not satisfy that condition. An accidental matching output for a particular query is also insufficient to prove model equivalence. Our distinct fixed groups deliberately make the outputs change when Hkv changes. No model-quality guarantee, learned adaptation or lossless compression claim follows.
+
+Changing projections, mapping or head configuration also changes what a coherent cache means. The previous cache cannot silently be relabelled as the new architecture's valid cache. <PrerequisiteLink id="IV-50" /> explains the separate reuse-validity problem; this chapter performs no append or reuse acceptance experiment.
+
+## Use the five questions with their stated inputs
+
+The lab above contains the single set of five graded questions. The first reads the **current WHOLE saved root**: all seventeen captured inputs, its complete head-to-group map, K/V counts and bytes, joined shape and both full joined rows. Moving the trace cursor leaves this question's evidence and answer key unchanged, though it clears a chosen radio answer. At 1/1 its description is explicitly the coincident single-head endpoint; with multiple queries it distinguishes MQA, intermediate GQA and MHA. Equal or zero numerical vectors do not change those architectural identities.
+
+The other four questions state fixed worksheet premises. The legal-shape question fixes B=1,Tq=Tk=2,Dk=Dv=2, unit gains and both valid keys. The cache question fixes GQA4/2 with those unit gains and valid keys, then asks about two and four analytical bytes per scalar. The gain question starts at default GQA4/2 with all twelve gains1 and both valid keys, then changes only q1 to zero at BOTH rows. The counterexample fixes default4/2, unit gains, both valid keys and unchanged head/group labels before proposing modulo. Current edits do not replace those written premises. Select any option to receive reasoning that addresses all alternatives; there is no additional grader hidden in these worksheets.
+
+## Read the complete canonical source in dependency order
+
+These three panels import the full repository files directly with `?raw`. Their dependency closure is the new `iv61.py` entry, new `grouped_reference.py` helper and unchanged `decoder_reference.py` support. The canonical files also use the Python standard library and NumPy; NumPy supplies explicitly indexed binary64 storage, while scalar products, additions, divisions and native calls are written out. No program is executed by displaying its source.
+
+Read the shared support first for `NumericalFault`, finite-number capture, freezing, prefix checks, the trace collector and indexed storage. Its full file also contains the earlier decoder's task and checks. The new grouped helper uses the generic pieces; it does not call that older decoder's state, block, attention or task calculation as IV61 mathematics or proof. The unequal head/group projection, contiguous lookup, softmax, contraction and join are the new helper's own scalar graph.
+
+### 1. Readonly IV59 generic support — complete file
+
+<PythonSource source={decoderSupportSource} />
+
+### 2. Grouped-attention helper — complete file
+
+In `_scalar_graph`, follow `_capture_state`, whole-mask preflight, Q then shared K then shared V projections, one square root, every score, allowed softmax rows, all weighted products/partials and the final indexed join. `_store_heads` stores already calculated words. `_serialize` copies saved operands and results into the public frames, tensors and texts; it performs no new floating-point attention calculation or native call. `group_state(value)` captures state, `group_trace()` is the exact generic collector alias, and `evaluate_grouped(value, trace, prefix)` supplies the complete helper record and trace.
+
+The Python helper completes its independent scalar/native capture AND indexed storage before replaying public `trace.add` callbacks. Its private observer replay likewise consumes finished immutable captures. The TypeScript model appends frames during its calculation. Consequently, a Python callback failure occurs after the graph was captured, rather than at the same arithmetic instant as a TypeScript observer failure. Both reject bad raw state, prefix and an empty allowed row before numerical work or any observer append. Callback timing is an explicit limit on what a trace comparison can establish.
+
+<PythonSource source={groupedReferenceSource} />
+
+### 3. IV61 chapter entry and ordinary CLI — complete file
+
+`derive_iv61(value)` accepts one complete raw state, observes that original state once, calls the grouped helper and appends the final summary. It does not merge missing defaults into a supplied state. `DEFAULT_IV61` supplies the disclosed reset state. `run()` takes zero Python arguments and reads its ordinary command-line mode from argv: a full JSON state, stdin selected by `-`, or the explicit local `--self-check` mode. These are source interfaces for later owner execution. Imports and ordinary calculations do not silently invoke self-checks; explicit local checks refuse optimized Python (`-O`), while ordinary input guards remain active.
+
+Canonical native captures record that program's actual sqrt/exp returns and their copies. Local scalar, storage and serializer checks are not independent transcendental authority. The separate oracle owns complete supplied-record verification, helper-selector reports and independently rounded native admission; Python's `math` results are not its RN proof. None of the canonical code, independent oracle or CLI/check paths has been executed for this lesson under the FluxGeo hold. Type, build, browser, accessibility and offline validation are also UNRUN; the panels are source evidence, not a passing validation report.
+
+<PythonSource source={iv61Source} />
+
+## Carry the distinction forward
+
+Keep four takeaways: queries retain their own paths; an explicit map selects one original K/V group for each path; joining preserves every query-head feature; and logical payload adds K and V once under an explicit byte assumption. The next curriculum topic, Mixture-of-Experts Routing, asks which feed-forward experts process a token.
+
+<details>
+<summary>Reading the exact worksheets alongside the saved scalar trace</summary>
+
+The symbols s,r,t,A,C shorten exact-real reasoning. The scalar calculation divides each saved direct dot by the one saved sqrt(2) result; multiplying by a rounded reciprocal instead would change its operation sequence. It calculates allowed shifts by subtracting the saved allowed maximum and uses the actual returned exponential at each allowed key. It does not substitute a positive exponential and reciprocal, compute t by squaring an earlier exponential, or insert the closed-form worksheet ratios in place of those operations. Products, denominators, value partials and indexed copies consume their actual saved operands.
+
+</details>

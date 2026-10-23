@@ -1,0 +1,108 @@
+{
+  "chapter": "IV-61",
+  "status": "SOURCE ONLY — ALL CHECKS UNRUN",
+  "publicBinding": "OWNER ADOPTED — SOURCE BINDING ONLY; ALL CHECKS UNRUN",
+  "scope": "Preserved independent hand anchors plus literal protocol operations; no numerical public baseline.",
+  "faults": [
+    {"state": [], "code": "INVALID_INPUT", "reason": "state must be a plain object."},
+    {"state": {}, "code": "INVALID_INPUT", "reason": "state must have exactly Hq, Hkv, elementBytes, q0, q1, q2, q3, k0, k1, k2, k3, v0, v1, v2, v3, key0, key1 as own fields."},
+    {"edits": {"Hq": 0, "v3": "bad"}, "code": "NONFINITE", "reason": "state.v3 must be an actual finite number."},
+    {"edits": {"Hq": 0}, "code": "INVALID_INPUT", "reason": "Hq must be an integer from 1 to 4."},
+    {"edits": {"elementBytes": 3}, "code": "INVALID_INPUT", "reason": "elementBytes must be exactly 2, 4 or 8."},
+    {"edits": {"q3": 2}, "code": "INVALID_INPUT", "reason": "q3 must be between -1 and 1."},
+    {"edits": {"key1": 0.5}, "code": "INVALID_INPUT", "reason": "key1 must be an integer from 0 to 1."},
+    {"edits": {"Hq": 3, "Hkv": 2, "key0": 0}, "code": "INVALID_INPUT", "reason": "Hq must be divisible by Hkv, with Hkv no greater than Hq."},
+    {"edits": {"key0": 0}, "code": "FULLY_MASKED_ROW", "reason": "This query has no allowed keys; no probability distribution exists."}
+  ],
+  "suppliedBaselineOperations": [
+    "Verify the COMPLETE supplied actual record before deepcopy, traversal or mutation callback.",
+    "For every dict remove each first field, add a fresh field and reverse ordered keys; for arrays remove final item and append null.",
+    "For every finite numeric leaf change zero to one and nonzero to zero; never use relative increments.",
+    "Flip every WORD zero sign and require rejection, including masked Terms/P and native/copy/alias words.",
+    "Flip every VALUE zero sign and require acceptance, including Allowed int32 and Raw key choices.",
+    "Mutate every frame label/equation/explanation, tensor shape/axes/provenance/precision, text literal and native copy.",
+    "Require all eight head pairs, both key1 branches, all byte choices, inactive gains and negative-zero cases from later owner-supplied baselines."
+  ],
+  "anchors": [
+    {
+      "edits": {"Hq": 1, "Hkv": 1},
+      "groups": [0],
+      "joinedRow0": [1, 0],
+      "row1Dots": [[1, 0]],
+      "cache": {"keyElements": 4, "valueElements": 4, "totalElements": 8, "logicalBytes": 16}
+    },
+    {
+      "edits": {"Hq": 2, "Hkv": 1},
+      "groups": [0, 0],
+      "joinedRow0": [1, 0, 1, 0],
+      "row1Dots": [[1, 0], [0, 1]],
+      "cache": {"keyElements": 4, "valueElements": 4, "totalElements": 8, "logicalBytes": 16}
+    },
+    {
+      "edits": {"Hq": 2, "Hkv": 2},
+      "groups": [0, 1],
+      "joinedRow0": [1, 0, 2, 0],
+      "row1Dots": [[1, 0], [1, -1]],
+      "cache": {"keyElements": 8, "valueElements": 8, "totalElements": 16, "logicalBytes": 32}
+    },
+    {
+      "edits": {"Hq": 3, "Hkv": 1},
+      "groups": [0, 0, 0],
+      "joinedRow0": [1, 0, 1, 0, 1, 0],
+      "row1Dots": [[1, 0], [0, 1], [1, 1]],
+      "cache": {"keyElements": 4, "valueElements": 4, "totalElements": 8, "logicalBytes": 16}
+    },
+    {
+      "edits": {"Hq": 3, "Hkv": 3},
+      "groups": [0, 1, 2],
+      "joinedRow0": [1, 0, 2, 0, 1, 2],
+      "row1Dots": [[1, 0], [1, -1], [1, 0]],
+      "cache": {"keyElements": 12, "valueElements": 12, "totalElements": 24, "logicalBytes": 48}
+    },
+    {
+      "edits": {"Hq": 4, "Hkv": 1},
+      "groups": [0, 0, 0, 0],
+      "joinedRow0": [1, 0, 1, 0, 1, 0, 1, 0],
+      "row1Dots": [[1, 0], [0, 1], [1, 1], [1, -1]],
+      "cache": {"keyElements": 4, "valueElements": 4, "totalElements": 8, "logicalBytes": 16}
+    },
+    {
+      "edits": {"Hq": 4, "Hkv": 2},
+      "groups": [0, 0, 1, 1],
+      "joinedRow0": [1, 0, 1, 0, 2, 0, 2, 0],
+      "row1Dots": [[1, 0], [0, 1], [2, 0], [0, 2]],
+      "cache": {"keyElements": 8, "valueElements": 8, "totalElements": 16, "logicalBytes": 32}
+    },
+    {
+      "edits": {"Hq": 4, "Hkv": 4},
+      "groups": [0, 1, 2, 3],
+      "joinedRow0": [1, 0, 2, 0, 1, 2, -1, 1],
+      "row1Dots": [[1, 0], [1, -1], [1, 0], [-1, 1]],
+      "cache": {"keyElements": 16, "valueElements": 16, "totalElements": 32, "logicalBytes": 64}
+    },
+    {
+      "edits": {"key1": 0},
+      "groups": [0, 0, 1, 1],
+      "joinedRow0": [1, 0, 1, 0, 2, 0, 2, 0],
+      "joinedRow1": [1, 0, 1, 0, 2, 0, 2, 0],
+      "row1Dots": [[1, 0], [0, 1], [2, 0], [0, 2]],
+      "cache": {"keyElements": 8, "valueElements": 8, "totalElements": 16, "logicalBytes": 32}
+    },
+    {
+      "edits": {"Hq": 1, "Hkv": 1, "q0": 0},
+      "groups": [0],
+      "joinedRow0": [1, 0],
+      "joinedRow1": [0.5, 0.5],
+      "row1Dots": [[0, 0]],
+      "cache": {"keyElements": 4, "valueElements": 4, "totalElements": 8, "logicalBytes": 16}
+    },
+    {
+      "edits": {"Hq": 1, "Hkv": 1, "q0": 0, "k0": 0, "v0": 0},
+      "groups": [0],
+      "joinedRow0": [0, 0],
+      "joinedRow1": [0, 0],
+      "row1Dots": [[0, 0]],
+      "cache": {"keyElements": 4, "valueElements": 4, "totalElements": 8, "logicalBytes": 16}
+    }
+  ]
+}
