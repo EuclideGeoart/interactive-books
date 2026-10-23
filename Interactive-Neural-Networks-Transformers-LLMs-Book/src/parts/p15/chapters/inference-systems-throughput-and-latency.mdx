@@ -1,0 +1,430 @@
+---
+chapterId: IV-64
+title: "Inference Systems: Throughput and Latency"
+description: "Count a disclosed decoder's weights, cache and matrix work; follow every operation of a fixed tiny MLP; distinguish these counts from later explicit local timing."
+prerequisites: [IV-50, IV-61, IV-63]
+---
+
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import PythonSource from '../../../ui/PythonSource.astro';
+import IV64Lab from '../IV64Lab';
+import decoderSource from '../../../../code/python/p15/decoder_reference.py?raw';
+import systemsSource from '../../../../code/python/p15/systems_reference.py?raw';
+import entrySource from '../../../../code/python/p15/iv64.py?raw';
+
+Two people can ask the same model a question and wait different lengths of time. One supplies a long prompt; the other requests a long answer. A system might also group their requests together. To reason about these choices, first count what a disclosed model would store and calculate, then ask what a clock observation could establish.
+
+**Learning objective:** Reason about prefill, decode, batching and memory-bound tradeoffs.
+
+Start with a small manual anchor: the default hypothetical model has **512 weight bytes**, **48 cache bytes after the prompt**, and **80 cache bytes after two appended passes**. Its matrix-work count is **1568 MACs**. These are hand-derived counts, not printed program outputs, allocated memory, or measured times. Initial measurement status is **NOT_MEASURED**, with no numeric duration or rate.
+
+Review <PrerequisiteLink id="IV-50" /> for cache validity, <PrerequisiteLink id="IV-61" /> for shared keys and values, and <PrerequisiteLink id="IV-63" /> for actual quantization. Book II's <PrerequisiteLink id="II.4" /> and <PrerequisiteLink id="II.10" /> explain dot products and matrix composition; <PrerequisiteLink id="VIII.1" /> explains floating-point storage. Book III's <PrerequisiteLink id="III-02" /> separates samples from features, <PrerequisiteLink id="III-41" /> develops composition, and <PrerequisiteLink id="III-39" /> discusses numerical reliability. Those connections help us distinguish a correct calculation from evidence for a broader claim.
+
+<IV64Lab client:load />
+
+### Explore the saved calculation
+
+Start with **Independent sequences (B)**: change 1 to 2 and compare shared weight bytes with cache and matrix work. The nine number fields advance in integer steps of one; the two payload menus choose exactly 8, 16 or 32 bits per scalar. **Reset example** restores all eleven defaults. The table below gives every domain. M must be divisible by Hq; Hkv must be no greater than Hq; Hq must be divisible by Hkv. The lab reports a violation rather than changing another control for you.
+
+An empty, malformed, nonfinite, fractional or out-of-range draft withholds computed evidence, trace, timing buttons and grading. Individually valid inputs that violate a sharing condition also withhold the whole result with its reason. Correct the inputs or reset; no previous successful plan is presented as the invalid draft's answer. Every raw edit and reset clears answers and invalidates timing, including an edit that leaves the draft invalid.
+
+Use **Previous step**, **Calculation step** or **Next step** to select an immutable saved operation. Editing begins a fresh calculation at its first step. Seeking clears graded answers but preserves the timing revision; opening a disclosure or answering a question preserves that revision too. The selected operation's equation, explanation and all operands are shown together. Selection never replaces the whole planner's totals or the fifth question's current-state premise.
+
+Read the complete analytical summary, the six parameter products, contiguous head-to-group map, separate K/V histories, allowed-query partials, every performed append and the scratch ledger. **AppendTotals** retains two actual increasing-j folds: score cells and total MACs. Each row also saves base, score and message MAC components; their closed-form totals are separate calculations, not three extra loop reductions. At D=0 the append aggregate is computed zero, while **AppendRows** and last-append details are absent with the saved reason.
+
+Open each **Complete 1-row preview** or **Complete 3-row preview** disclosure for every actual input, weight, affine product/partial, hidden value, output and checksum fold. The pure model creates independent fixed workspaces and runs each preset once per derivation. This is untimed correctness work; it performs no measurement warmup or repeated trial. The planner's sizes and bit choices never enlarge or quantize it. **Complete tensor fallback** retains all seven tensor fields and every cell; **Complete frame fallback** retains every field and operand of every operation, marking the selected step. The house **Inspect all stored values, text metadata and tensor storage** disclosure also exposes every root alias and all text policies. These named scrolling tables accept keyboard focus and preserve saved zero signs; display precision never feeds arithmetic.
+
+The separate **Measure one-row MLP** and **Measure three-row MLP** buttons initiate only their stated local workload; **Cancel measurement** applies to an active action. Opening the lesson, editing, seeking, inspecting or grading never starts timing. Under the current source-only resource hold, these actions and all runtime checks remain UNRUN. The timing section below explains the fixed cap, cancellation and clock limitations before any later authorized use.
+
+## Begin with the units and the two different workloads
+
+A **token** is one sequence item, which need not be a whole word. **Prefill** processes the supplied prompt. An **appended forward pass** feeds one further token per sequence through the model, retaining its keys and values for later use. A **logit** is an unnormalized score for a possible next token. Selecting a token from logits is different from forwarding that selected token through the model.
+
+A **batch** groups independent sequences. A **row** is one token position within one sequence; its **features** are numerical coordinates, not extra requests. A **layer** is one repeated transformation with its own parameters. Our hypothetical layers have the same shapes and distinct weights; sequences share those weights. A **tensor** is an array with named axes, and its **shape** lists their lengths. A **parameter** is a stored model number, such as a weight.
+
+**Latency** is elapsed time for a stated unit of work. **Throughput** is completed stated units divided by elapsed time. Batching can share the use of weights while increasing the work and cache across the batch. Whether this improves actual throughput, and what it does to one request's wait, requires execution evidence and a scheduling model.
+
+A **byte** contains eight bits. **Payload** is the represented numerical data; **metadata** describes a representation, such as its quantization scales. Counts below use exact integer bytes, not rounded kilobytes. A **MAC** counts one scalar multiplication term accumulated into a matrix product. The conventional **matrix FLOP** count is twice the MAC count, where FLOP means floating-point operation. This convention excludes other operations.
+
+“**Memory-bound**” describes an execution limited more by moving data than by arithmetic capacity. Stored bytes do not tell us how many bytes cross a memory bus, how often weights are reused, or which resource limits a real machine. We cannot diagnose a bottleneck from this ledger alone.
+
+There are two workloads in this lesson. The **planner** counts a hypothetical decoder without allocating its neural arrays. A separate **fixed tiny MLP**, or multilayer perceptron, evaluates a disclosed matrix–ReLU–matrix computation when its preview is evaluated. **ReLU**, the rectified linear unit, keeps a positive coordinate and otherwise returns +0. That toy has no attention, token generation or cache. The later explicit local timing procedure repeats only that fixed toy. Changing planner dimensions or bits never changes the toy's values or numerical representation.
+
+## Eleven raw inputs, with no silent repairs
+
+The complete raw field order is `B, L, T, D, M, Hq, Hkv, F, V, weightBits, kvBits`. Each value must be a finite number in its own domain; the default is a complete example rather than a rule for filling missing fields.
+
+<div class="table-scroll" role="region" aria-label="All eleven planner inputs with defaults domains and units" tabindex="0">
+
+| Field | Meaning and unit | Default | Domain |
+| --- | --- | --- | --- |
+| B | Independent sequences in the batch | 1 | Integer 1 through 4 |
+| L | Distinct layers | 2 | Integer 1 through 4 |
+| T | Prompt tokens per sequence | 3 | Integer 1 through 16 |
+| D | Appended forward passes per sequence | 2 | Integer 0 through 8 |
+| M | Model features per token | 4 | Integer 2 through 16 |
+| Hq | Query heads per layer | 2 | Integer 1 through 4 |
+| Hkv | Shared key/value groups per layer | 1 | Integer 1 through 4 |
+| F | Hidden feed-forward features | 8 | Integer 1 through 32 |
+| V | Vocabulary entries | 8 | Integer 2 through 32 |
+| weightBits | Hypothetical bits per weight | 16 | Exactly 8, 16 or 32 |
+| kvBits | Hypothetical bits per cached scalar | 16 | Exactly 8, 16 or 32 |
+
+</div>
+
+Here **D counts passes**, not feature width. Other chapters use D for features; this lesson uses M for that axis. Likewise V in the input table is vocabulary size; “values” below means the attention value tensor, a different use of the letter.
+
+After individual domains, require M divisible by Hq, then Hkv no greater than Hq, then Hq divisible by Hkv. Divisible means the quotient is an integer. Do not round a head width, change another input, add padding or clamp a value. For example M=5,Hq=2 fails the first condition; M=6,Hq=3,Hkv=2 fails the last; Hq=2,Hkv=3 fails the middle condition. T=0, D=1/2, numeric strings and unsupported three-bit storage are invalid. Even when D=0, kvBits must remain valid. Allowed D=-0 has the integer value zero in the planner.
+
+The boundary accepts only an ordinary or null-prototype plain record with exactly these eleven own data fields. It rejects arrays, missing/extra/symbol fields, inherited substitutes and accessors. A **descriptor** describes an object's field; a data descriptor contains a stored value, while an accessor could run a getter. Inspect all descriptors before requiring every value finite; require all finite before checking any individual domain in raw order. Sharing checks follow; the ASCII trace-name prefix is checked last. No invalid request gets a partial successful planner result or a previous result relabeled as current.
+
+## Shapes and what is shared
+
+Define head width `d=M/Hq`, total shared KV width `J=Hkv*d`, and heads per sharing group `g=Hq/Hkv`. Head index h starts at zero; it reads both K and V from group `floor(h/g)`, where floor rounds downward to an integer. At Hq=4,Hkv=2 the map is `[0,0,1,1]`. It is not `[0,1,0,1]`.
+
+A **query** compares one position with **keys**; normalized matching scores weight the corresponding **values** to form its message. A **head** is a separate query comparison/message path. **GQA**, grouped-query attention, shares K/V groups among heads. **MQA**, multi-query attention, uses Hkv=1; **MHA**, ordinary multi-head attention, uses Hkv=Hq. The default 2/1 is the MQA endpoint of this sharing scheme. Every query head keeps its own score path even when its K/V storage is shared.
+
+Let q count newly processed rows per sequence, and S count available key positions. Prefill has q=S=T; appended pass j has q=1,S=T+j, for j from 1 through D. Its new token contributes its own K/V before its query attends. Indices b, i, h and f select a sequence, position, head and feature; their counts are the corresponding shape lengths. A layer index selects one of the L distinct layers.
+
+<div class="table-scroll" role="region" aria-label="Hypothetical decoder shapes and explicit row feature orientation" tabindex="0">
+
+| Quantity | Shape | Meaning |
+| --- | --- | --- |
+| Tied embedding E | `[V,M]` | Token lookup table, also used transposed for readout |
+| Input/residual X | `[B,q,M]` | Sequence, new row, model feature |
+| WQ and WO per layer | Each `[M,M]` | Query and joined-message output projections |
+| WK and WV per layer | Each `[M,J]` | Project once into shared key/value width |
+| W1 and W2 per layer | `[M,F]`, `[F,M]` | Ordinary feed-forward expansion and return |
+| Split queries Q | `[B,Hq,q,d]` | Separate query-head paths |
+| Cached K and values per layer | Each `[B,Hkv,S,d]` | Original shared storage, no expanded copies |
+| Scores and probabilities per layer | Each `[B,Hq,q,S]` | Query rows by available keys |
+| Head messages | `[B,Hq,q,d]` | Independent messages before joining |
+| Joined messages | `[B,q,M]` | Head features placed side by side in head order |
+| Readout logits | `[B,q,V]` | Scores for every vocabulary item |
+
+</div>
+
+A projection multiplies an M-feature row by an `[M,J]` matrix, summing over the matching M axis to produce J features. A query/key dot product sums d products. A value mixture sums over S positions. Joining heads is an explicit rearrangement because Hq*d=M, not an implicit broadcast. In Book II's column convention, each row-feature weight matrix here is the transpose of the corresponding column-map matrix.
+
+A **tied embedding** is one parameter array serving two purposes: input lookup and output readout. The readout uses E transposed, with shape `[M,V]`. Store E once, but count its readout multiplication for every processed row, including every prompt row. Merely storing a table once does not eliminate its later work.
+
+This model is **bias-free**: it adds no offset parameters. Its ordinary two-matrix feed-forward network expands features, applies ReLU and returns to the model width. It has no extra activation gate and no mixture-of-experts routing that selects among alternative feed-forward networks. It omits normalization (rescaling a feature vector), positional parameters (representing sequence position), padding, early stopping, queueing and allocator overhead. A **residual** adds a sublayer result back to its input; such additions are outside the matrix MAC subtotal. These assumptions describe this worksheet, not a named production LLM.
+
+## Build the default count from products
+
+All worksheets in this chapter are manual derivations. Their integers are exact at the stated bounds. No program, counter, reference, oracle or timing was run to obtain them.
+
+At defaults, `d=4/2=2`, `J=1*2=2`, `g=2/1=2`. Define A as weights per layer, P as all stored parameters, bw as bytes per weight and bk as bytes per cached scalar. Thus `bw=16/8=2`, `bk=16/8=2`. These symbols carry units: A and P count scalar parameters, bw and bk are bytes per scalar. The fixed activation-accounting factor is four bytes per scalar, independently of those choices.
+
+### Weights and per-token matrix work
+
+<div class="table-scroll" role="region" aria-label="Every default parameter product and ordered layer subtotal" tabindex="0">
+
+| Matrix | Product in scalar parameters | Ordered subtotal |
+| --- | --- | --- |
+| WQ | 4*4=16 | 0+16=16 |
+| WK | 4*2=8 | 16+8=24 |
+| WV | 4*2=8 | 24+8=32 |
+| WO | 4*4=16 | 32+16=48 |
+| W1 | 4*8=32 | 48+32=80 |
+| W2 | 8*4=32 | 80+32=112=A |
+
+</div>
+
+In symbols, `A=2*M*M+2*M*J+2*M*F`. Here Q/O contribute `2*4*4=32`, K/V contribute `2*4*2=16`, and the feed-forward pair contributes `2*4*8=64`; `(32+16)+64=112`. The tied embedding contributes `V*M=8*4=32`. The L distinct layers contribute `2*112=224`; hence `P=32+224=256`, and weight payload is `256*2=512 bytes`.
+
+Metadata is **zero by an explicit fictional uniform-format assumption**. This is not a claim that real quantized weights need no scales, zero points, headers or alignment. An untied readout would add another 32 parameters here; it is a different model.
+
+Define `Cbase=L*A+M*V`, the matrix MACs per processed token before attention score/message contractions. The default is `2*112+4*8=224+32=256 MACs`. The input embedding is a lookup, not a counted matrix multiplication. B does not multiply stored weights because sequences share them; L does because layers have distinct weights.
+
+### Cache: keep K and values separate until the sum
+
+At history S, each cache side contains `B*L*Hkv*S*d` scalars. Add K and values once, then multiply by bk. Thus cache bytes are `2*B*L*Hkv*S*d*bk`. Prefill uses S=T; final history is T+D. One appended pass grows each side by `B*L*Hkv*d` scalars across the batch.
+
+<div class="table-scroll" role="region" aria-label="Every default history cache factor with separate key and value counts" tabindex="0">
+
+| Phase | S | K scalars | Value scalars | Separate bytes, then combined |
+| --- | --- | --- | --- | --- |
+| Prefill | 3 | 1*2*1*3*2=12 | 1*2*1*3*2=12 | K:12*2=24; values:12*2=24; 24+24=48 bytes |
+| Append j=1 | 3+1=4 | 1*2*1*4*2=16 | 1*2*1*4*2=16 | K:16*2=32; values:16*2=32; 32+32=64 bytes |
+| Append j=2 | 3+2=5 | 1*2*1*5*2=20 | 1*2*1*5*2=20 | K:20*2=40; values:20*2=40; 40+40=80 bytes |
+| Growth each pass | One new position per sequence | 1*2*1*2=4 | 1*2*1*2=4 | K:4*2=8; values:4*2=8; 8+8=16 bytes |
+
+</div>
+
+The ordered history ledger is `48+16=64`, then `64+16=80`. Do not multiply by two again after adding both cache sides. Do not substitute Hq for Hkv: stored K/V groups and independent query paths count different things.
+
+### Dense work and allowed pairs
+
+A **causal mask** permits a key only at or before its query position. Default prompt row0 allows one key, row1 two and row2 three: `(1+2)+3=6` pairs per head per layer per sequence. The dense algorithm still computes all `3*3=9` scores and the dense value products including masked zeros. Dense and allowed counts answer different questions.
+
+Let `c=B*L*Hq=1*2*2=4`, the across-layer query-head factor. Prefill dense cells are `c*T*T=4*3*3=36`; allowed cells are `c*T*(T+1)/2=4*3*4/2=24`. Each layer's actual hypothetical score shape is `[1,2,3,3]`, with 18 cells. Summing layers' work does not make all layers' scratch simultaneously live.
+
+Append pass j has one last query with all S=T+j keys allowed: `cells(j)=c*(T+j)`. The complete default ordered accumulation is `0+16=16`, then `16+20=36` cells, from S4 and S5. Independently the closed form is `c*[D*T+D*(D+1)/2]=4*[2*3+2*3/2]=4*(6+3)=36`. A closed form explains a total; it does not replace the individual passes.
+
+### Matrix work for every phase
+
+Each score dot product takes d MACs, and its corresponding weighted-value work takes d more. That accounts for `2*d=4 MACs` per dense score cell in the default. Prefill work is `B*T*Cbase+2*d*denseCells`; each appended pass is `B*Cbase+2*d*cells(j)`.
+
+<div class="table-scroll" role="region" aria-label="Complete default prefill and every appended pass matrix work" tabindex="0">
+
+| Phase | Projection/feed-forward/readout MACs | Score and value MACs | Phase total | Ordered append subtotal |
+| --- | --- | --- | --- | --- |
+| Prefill q3,S3 | 1*3*256=768 | 2*2*36=144 | 768+144=912 | Not an append |
+| Append j1,q1,S4 | 1*256=256 | 2*2*16=64 | 256+64=320 | 0+320=320 |
+| Append j2,q1,S5 | 1*256=256 | 2*2*20=80 | 256+80=336 | 320+336=656 |
+
+</div>
+
+The saved operation graph separates both attention terms before adding them. Prefill is `(768+72)+72=912`; j1 is `(256+32)+32=320`; j2 is `(256+40)+40=336`, where each pair of equal terms counts scores then value messages. The actual increasing-j reductions are `16+20=36` cells and `320+336=656` total MACs. The separately computed closed component totals are base512, scores72 and messages72, giving `(512+72)+72=656`; they are not three additional loop folds.
+
+The independent append expression gives `B*D*Cbase+2*d*appendCells=1*2*256+4*36=512+144=656`. Add prefill once: `912+656=1568 MACs`; double once: `2*1568=3136 matrix FLOPs`.
+
+These FLOPs exclude score scaling, softmax maxima/subtractions/exponentials/divisions, masks, embedding lookup, ReLU decisions, residual additions, cache writes, copying, checksum/control, allocation, token selection, tokenization, validation and display. Normalization, position operations, training and gradients are absent from this model. A MAC convention is not a claim about fused hardware instructions or an elapsed interval.
+
+### Disclosed one-layer scratch and accounted bytes
+
+**Scratch** means temporary numerical arrays for this chosen ledger. Retain five `[B,q,M]` arrays together: input/residual, queries before splitting, joined messages, attention projection and feed-forward output. Retain hidden `[B,q,F]`, logits `[B,q,V]`, and separate score/probability `[B,Hq,q,S]` arrays for one layer. K/V live in the separately counted cache, with no extra projection copies. Do not multiply these scratch arrays by L.
+
+The formula is `scratch(q,S)=4*[B*q*(5*M+F+V)+2*B*Hq*q*S] bytes`. The leading 4 is hypothetical bytes per activation scalar, not a layer count. For defaults `5*M+F+V=(5*4+8)+8=36`.
+
+<div class="table-scroll" role="region" aria-label="All default scratch buffer products and ordered accounted byte sums" tabindex="0">
+
+| Phase | Five model-width arrays; hidden; logits | Scores and probabilities | Scratch scalar sum and bytes | Weight plus cache plus scratch |
+| --- | --- | --- | --- | --- |
+| Prefill q3,S3 | 5*(1*3*4)=60; 1*3*8=24; 1*3*8=24; (60+24)+24=108 | Each 1*2*3*3=18; 18+18=36 | 108+36=144; 4*144=576 bytes | 512+48=560; 560+576=1136 bytes |
+| Append j1,q1,S4 | 5*(1*1*4)=20; 1*1*8=8; 1*1*8=8; (20+8)+8=36 | Each 1*2*1*4=8; 8+8=16 | 36+16=52; 4*52=208 bytes | 512+64=576; 576+208=784 bytes |
+| Append j2,q1,S5 | 5*(1*1*4)=20; 1*1*8=8; 1*1*8=8; (20+8)+8=36 | Each 1*2*1*5=10; 10+10=20 | 36+20=56; 4*56=224 bytes | 512+80=592; 592+224=816 bytes |
+
+</div>
+
+“Accounted” means the sum of these categories at one phase, not their sum across time. This is not measured heap/RAM, physical peak memory, bandwidth or traffic. A backend might fuse buffers or introduce new workspace. Excluded storage includes token IDs, explicit masks, selection buffers, objects/headers/pointers, alignment, allocator reservations, library workspace, trace/inspector copies, device copies, code/JIT and operating-system memory. JIT means just-in-time compilation. An exclusion does not claim a real object costs zero bytes.
+
+## Change one assumption at a time
+
+The following complete changed cases keep every unmentioned field at default. They are count comparisons, with no timing result.
+
+<div class="table-scroll" role="region" aria-label="Batch sharing multi head endpoint and eight bit count counterexamples" tabindex="0">
+
+| Case | Parameters; weight bytes | Cache prefill; j1; j2; growth bytes | Dense/allowed prefill; append cells | Prefill; j1; j2; append sum; total MACs |
+| --- | --- | --- | --- | --- |
+| B=2 | 256; 512 | 96;128;160;32 | 72/48;32+40=72 | 1824;640;672;1312;3136 |
+| Hkv=2, MHA endpoint | 288;576 | 96;128;160;32 | 36/24;16+20=36 | 1008;352;368;720;1728 |
+| weightBits=kvBits=8 | 256;256 | 24;32;40;8 | 36/24;16+20=36 | 912;320;336;656;1568 |
+
+</div>
+
+For B2, `prefill=2*3*256+4*72=1536+288=1824`; j1 is `512+4*32=640`, j2 is `512+4*40=672`; `640+672=1312`, `1824+1312=3136`. Weight storage remains 512 bytes. Scratch doubles to 1152,416,448 bytes; accounted bytes are `512+96+1152=1760`, `512+128+416=1056`, `512+160+448=1120`. Matrix FLOPs are `2*3136=6272`. Doubling rows does not establish a throughput or latency ratio.
+
+For Hkv2, `J=2*2=4`; `A=(32+32)+64=128`, `P=32+2*128=288`, and weight bytes are `288*2=576`. `Cbase=2*128+32=288`; prefill is `3*288+144=1008`, j1 `288+64=352`, j2 `288+80=368`; `(352+368)+1008=1728`, or 3456 matrix FLOPs. Scratch stays 576,208,224 bytes; accounted bytes become 1248,912,960. Default sharing halves cache relative to this MHA case, but not the score counts or total matrix work. It provides no lossless conversion or model-quality guarantee.
+
+For eight-bit assumptions, `bw=bk=8/8=1`. Weight bytes halve to 256, cache bytes halve, and matrix work stays the same. Scratch remains 576,208,224 because activation accounting stays four bytes. Accounted bytes are 856,496,520. Changing only weightBits would halve only weights; changing only kvBits would halve only cache. Neither choice quantizes the actual toy, packs a checkpoint, measures reconstruction error, proves a physical allocation, or demonstrates faster execution. Actual approximation belongs to IV-63.
+
+## A selected token is not necessarily a forwarded token
+
+Let G be the number of requested output selections, with G at least one and no early end-of-sequence token. Stop immediately after the last selection. Prefill's last prompt row already supplies logits for output1; there is no appended pass before that first choice. Consequently **D=G-1**.
+
+<div class="table-scroll" role="region" aria-label="Three output selections with stopping immediately after the last selection" tabindex="0">
+
+| Event at T=3 | Newly forwarded data | Output selected | Cache history |
+| --- | --- | --- | --- |
+| Prefill | Three prompt tokens | output1 | 3 positions, 48 bytes |
+| Append j1 | output1 | output2 | 4 positions, 64 bytes |
+| Append j2 | output2 | output3 | 5 positions, 80 bytes |
+| Stop | No further forward pass | output3 is already selected | Still 5 positions, 80 bytes |
+
+</div>
+
+Thus G3 uses D2 and 1568 MACs. Setting D3 describes a different policy: also forward the final selection. At S6 that adds `1*2*2*6=24` cells and `256+4*24=352 MACs`, giving `1568+352=1920 MACs` and cache `2*1*2*1*6*2*2=96 bytes`. The extra pass even produces logits beyond the requested answer. Naming a selected output count without this policy makes a comparison ambiguous.
+
+For G1, D0: final cache equals prefill's 48 bytes, append cells and work are computed zero, total work is 912 MACs and 1824 matrix FLOPs. There is no append row, last-append scratch table or tensor: the pass did not occur. Report that absence with its reason; do not fill an unperformed pass with zeros. Prefill scratch/accounted bytes remain 576/1136. For G2, D1 gives 64 final cache bytes and `912+320=1232 MACs`. The planner's chosen D is hypothetical scheduled work, not a claim to have observed an EOS decision or generation.
+
+## Hand bounds, without a search program
+
+Consider the valid upper scenario B4,L4,T16,D8,M16,Hq4,Hkv4,F32,V32,weightBits32,kvBits32. Here `d=16/4=4`, `J=4*4=16`; `A=(2*16*16+2*16*16)+2*16*32=(512+512)+1024=2048`. `P=32*16+4*2048=512+8192=8704`; weights `8704*4=34816 bytes`, `Cbase=8192+512=8704`.
+
+Prefill dense cells are `4*4*4*16*16=16384`; allowed cells are `64*16*17/2=8704`. Prefill MACs are `4*16*8704+8*16384=557056+131072=688128`. All eight append histories are needed:
+
+<div class="table-scroll" role="region" aria-label="Every upper scenario append history cell count and ordered work subtotal" tabindex="0">
+
+| j | S | Cells=64*S | Ordered cells | MACs=34816+8*cells | Ordered MACs |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 17 | 1088 | 0+1088=1088 | 34816+8704=43520 | 0+43520=43520 |
+| 2 | 18 | 1152 | 1088+1152=2240 | 34816+9216=44032 | 43520+44032=87552 |
+| 3 | 19 | 1216 | 2240+1216=3456 | 34816+9728=44544 | 87552+44544=132096 |
+| 4 | 20 | 1280 | 3456+1280=4736 | 34816+10240=45056 | 132096+45056=177152 |
+| 5 | 21 | 1344 | 4736+1344=6080 | 34816+10752=45568 | 177152+45568=222720 |
+| 6 | 22 | 1408 | 6080+1408=7488 | 34816+11264=46080 | 222720+46080=268800 |
+| 7 | 23 | 1472 | 7488+1472=8960 | 34816+11776=46592 | 268800+46592=315392 |
+| 8 | 24 | 1536 | 8960+1536=10496 | 34816+12288=47104 | 315392+47104=362496 |
+
+</div>
+
+The history sum is `17+18+19+20+21+22+23+24=164`; closed-form cells are `64*(8*16+8*9/2)=64*(128+36)=10496`. Append MACs also equal `4*8*8704+8*10496=278528+83968=362496`; total is `688128+362496=1050624`, matrix FLOPs `2*1050624=2101248`.
+
+At prefill, each cache side has `4*4*4*16*4=4096` scalars, or 16384 bytes; both give 32768 bytes. At final S24, each has 6144 scalars/24576 bytes, both 49152 bytes. Growth is `(256+256)*4=2048 bytes` per appended batch pass. The scratch width factor is `5*16+32+32=144`; prefill scratch is `4*[4*16*144+2*4*4*16*16]=4*(9216+8192)=69632 bytes`; accounted prefill is `34816+32768+69632=137216 bytes`. Last-append scratch is `4*[4*144+2*4*4*1*24]=4*(576+768)=5376`; accounted last append is `34816+49152+5376=89344 bytes`.
+
+Why do these bound the small planner's totals? Valid sharing gives J no greater than M. Hence A is at most 2048 and P at most 8704. The score-contraction factor simplifies using `d*Hq=M`: fewer, wider heads do not secretly increase that work. Nonnegative counts grow with B,L,T,D,M,F,V and represented bytes. Prefill scratch uses q=S=T; append scratch uses q1,S at most24. The largest scalar total above, 2101248, is below `2^22=4194304`, far below binary64's exact-integer limit `2^53`. This is a manual bound on the disclosed integer graph, not an exhaustive program search or bound on physical RAM.
+
+A final counterexample: reading logits only at the final prompt row would remove `(3-1)*4*8=64` default MACs, giving 848 prefill and 1504 total. That is another declared algorithm. Similarly, replacing 36 dense cells by 24 allowed cells silently assumes a different attention implementation. Counts can expose such assumptions, but cannot choose them or prove their speed.
+
+## The actual fixed toy: every product and partial sum
+
+The tiny network is untrained and has eight hand-set scalar parameters. Here **binary64** means the 64-bit floating-point format used for the actual arithmetic. Choosing eight-bit planner payloads never casts these operands. All displayed nonzero toy anchors are exact binary64 integers. Positive zero `+0` and negative zero `-0` are distinct floating-point words even though both have numeric value zero.
+
+Let n be the chosen number of independent sample rows, either 1 or 3. This n is not the planner's B. The complete matrices are:
+
+- One-row input: `X=[[1,+0]]`, shape `[1,2]`.
+- Three-row input: `X=[[1,+0],[+0,1],[1,1]]`, shape `[3,2]`.
+- First row-feature weights: `W1=[[1,-1],[1,1]]`, shape `[2,2]`.
+- Second row-feature weights: `W2=[[1,2],[-1,1]]`, shape `[2,2]`.
+
+Define hidden linear values Z by the row-feature product X*W1. Define hidden activations H by applying **ReLU**, the rectified linear unit, to each Z coordinate: keep a value if it is greater than zero, otherwise return literal +0. Define outputs Y by H*W2. Every intermediate has shape `[n,2]`; matching inner length 2 makes both products legal. There are zero biases, with no bias additions performed. Coordinate k=0 or1 selects a hidden feature, while o=0 or1 selects an output feature; input feature index f runs 0 then1. These coordinates are dimensionless toy values, not seconds, bytes or probabilities.
+
+For each Z or Y coordinate, the signed source convention begins with its own literal +0, forms the first product, adds it, then forms and adds the second product. Read the following table from left to right. The first hidden row serves the one-row preset and is also row0 of the three-row preset; it is not a shortcut allowing the later preset to skip its computation.
+
+<div class="table-scroll" role="region" aria-label="All first affine products and positive zero partial folds for the fixed toy" tabindex="0">
+
+| Input row r | Hidden coordinate k | First product | First partial from +0 | Second product | Final hidden linear Z[r,k] |
+| --- | --- | --- | --- | --- | --- |
+| 0: [1,+0] | 0 | 1*1=1 | (+0)+1=1 | (+0)*1=+0 | 1+(+0)=1 |
+| 0: [1,+0] | 1 | 1*(-1)=-1 | (+0)+(-1)=-1 | (+0)*1=+0 | -1+(+0)=-1 |
+| 1: [+0,1] | 0 | (+0)*1=+0 | (+0)+(+0)=+0 | 1*1=1 | (+0)+1=1 |
+| 1: [+0,1] | 1 | (+0)*(-1)=-0 | (+0)+(-0)=+0 | 1*1=1 | (+0)+1=1 |
+| 2: [1,1] | 0 | 1*1=1 | (+0)+1=1 | 1*1=1 | 1+1=2 |
+| 2: [1,1] | 1 | 1*(-1)=-1 | (+0)+(-1)=-1 | 1*1=1 | -1+1=+0 |
+
+</div>
+
+Thus the complete three-row hidden linear matrix is `Z=[[1,-1],[1,1],[2,+0]]`. Apply both ReLU decisions in every row: `(1,-1)` becomes `(1,+0)`, `(1,1)` stays `(1,1)`, and `(2,+0)` becomes `(2,+0)`. Even the zero coordinate takes the declared decision. The hidden matrix is `H=[[1,+0],[1,1],[2,+0]]`. The one-row preset has only the first row of each matrix.
+
+<div class="table-scroll" role="region" aria-label="All second affine products and positive zero partial folds for the fixed toy" tabindex="0">
+
+| Hidden row r | Output coordinate o | First product | First partial from +0 | Second product | Final output Y[r,o] |
+| --- | --- | --- | --- | --- | --- |
+| 0: [1,+0] | 0 | 1*1=1 | (+0)+1=1 | (+0)*(-1)=-0 | 1+(-0)=1 |
+| 0: [1,+0] | 1 | 1*2=2 | (+0)+2=2 | (+0)*1=+0 | 2+(+0)=2 |
+| 1: [1,1] | 0 | 1*1=1 | (+0)+1=1 | 1*(-1)=-1 | 1+(-1)=+0 |
+| 1: [1,1] | 1 | 1*2=2 | (+0)+2=2 | 1*1=1 | 2+1=3 |
+| 2: [2,+0] | 0 | 2*1=2 | (+0)+2=2 | (+0)*(-1)=-0 | 2+(-0)=2 |
+| 2: [2,+0] | 1 | 2*2=4 | (+0)+4=4 | (+0)*1=+0 | 4+(+0)=4 |
+
+</div>
+
+The complete outputs are `Y=[[1,2]]` or `Y=[[1,2],[+0,3],[2,4]]`. A **checksum** is a small summary that consumes every output in a specified order; it is not a replacement for inspecting those outputs. Initialize one checksum to +0, then visit rows in order and output coordinate 0 before1:
+
+<div class="table-scroll" role="region" aria-label="Every saved output contribution and ordered checksum partial for one and three row presets" tabindex="0">
+
+| Output consumed | Three-row running checksum | One-row running checksum |
+| --- | --- | --- |
+| Y[0,0]=1 | (+0)+1=1 | (+0)+1=1 |
+| Y[0,1]=2 | 1+2=3 | 1+2=3, final |
+| Y[1,0]=+0 | 3+(+0)=3 | No row1 in this preset |
+| Y[1,1]=3 | 3+3=6 | No row1 in this preset |
+| Y[2,0]=2 | 6+2=8 | No row2 in this preset |
+| Y[2,1]=4 | 8+4=12, final | No row2 in this preset |
+
+</div>
+
+Each row has four affine coordinates, each with two products and two additions from +0: **eight products and eight additions**, plus two ReLU decisions. The three-row batch has 24 products, 24 affine additions and six ReLU decisions. Checksum additions, buffer stores and loop/control work are additional. The signed +0 fold refines the preparation paper's direct-two-term expression: `p0+p1` has one written addition, while `(+0+p0)+p1` executes two. No zero product is skipped, no precomputed output is substituted, and no fused multiply-add or reassociation changes the order. A fused multiply-add combines a product and addition with one rounding; it is not this source convention.
+
+The pure model uses two independent tiny workspaces, one per preset, each run once and then inspected. A **workspace** owns prepared inputs, weights and reusable buffers. Inspection retains operands, products, partial sums, hidden values, outputs and checksum from completed work; it does not recompute floating-point results. Inspection before a completed run is unavailable. Immutable detached evidence means the learner cannot change the workspace by editing an inspection copy. This chapter's hand worksheet does not claim those previews were executed during authoring.
+
+Source evidence uses **VALUE** roles for counts, indices and shapes, meaning their numeric value is compared, and **WORD** roles for actual floating-point operands/results, including integral-looking values and signed zeros. The distinction preserves the `-0` products above; integer-looking toy results do not become planner counters. Display rounding never feeds a later calculation. Preview correctness and hypothetical resource counts remain separate from timing evidence.
+
+## What a later explicit timing action would measure
+
+Initial state is **NOT_MEASURED**: there is no numeric milliseconds field, rate or placeholder checksum. Here **ms** means milliseconds, one thousandth of a second. Opening or importing the lesson, mounting a widget, editing analytical inputs, deriving counts, inspecting the toy or running a reference/oracle must not start the repeated workload or read a clock. Under the present resource hold, no timing action is executed at all.
+
+The pure numerical record's `texts.timingStatus` **always remains NOT_MEASURED**, even if the separate timing panel later reports COMPLETE. It describes the clock-free planner and preview witness. Local observations have their own revision, work identity and provenance; they are never spliced into that record's outputs, tensors, frames, Python witness or mathematical authority.
+
+The later controller reuses the same actual fixed-work computation. The fixed workload unit is **one complete chosen batch**, with either one or three independent rows. A unit is not a generated token, a transformer layer or a request to a server.
+
+The bounded procedure has two untimed actual units, each checksum-checked, followed by a yield and three measured trials of 128 units each. A **yield** lets the event loop handle other work before continuation. A full successful action therefore performs `2+3*128=386` units, or 386 row evaluations with the one-row preset and `386*3=1158` with the three-row preset. Early failure can stop sooner. The measured part has 384 units; each individual trial's ordered checksum must be `128*3=384` or `128*12=1536`. These are hand-derived correctness witnesses, not elapsed observations. Two warm-up calls do not prove the machine has reached a stable performance regime.
+
+Prepare private reusable buffers outside the intervals. Initialize a trial checksum to +0 before its beginning clock sample. Inside one interval, do exactly 128 synchronous real unit calls, adding each returned checksum in order, then immediately obtain the ending sample. There is no await, render, trace construction, inspection, serialization, validation or yield between those two samples. The interval includes real toy arithmetic, saved buffer stores, calls, loops and checksum accumulation. Verification, publication and yields occur outside the interval. No per-unit allocation or expanding workload is intended; no setup/render time is included in the stated trial duration.
+
+A **revision** identifies the current settings; a private run identity distinguishes one attempt from another. Snapshot the revision and chosen preset at start. Check both, as well as cancellation, before and after each bounded trial and before publication. An input edit makes previous reports stale even though planner settings never alter this fixed neural kernel. Selecting only a read-only explanation cursor need not invalidate the observation.
+
+<div class="table-scroll" role="region" aria-label="Measurement states and limits on what timing evidence may be shown" tabindex="0">
+
+| State | Meaning and evidence boundary |
+| --- | --- |
+| NOT_MEASURED | No admitted observation; no numeric duration or rate |
+| RUNNING | One accepted action is in progress; no completed aggregate yet |
+| COMPLETE | All three trials admitted; timing data retain work identity and provenance |
+| CANCELLED | Run identity invalidated; an old continuation cannot publish success |
+| STALE | Settings changed; prior reports are not current evidence |
+| UNAVAILABLE | A required condition failed; show its reason, no numeric fallback |
+
+</div>
+
+At most one run is active. A repeated start while active is refused or disabled, not allowed to create overlapping loops. At most two completed current-revision observations are retained, one per preset. Edit, cancel, unmount or disposal invalidates the relevant run identity; an old continuation must neither publish nor clear a newer run. Disposal means ending this controller's lifetime, after which it cannot start, sample a clock or publish.
+
+In this lab, every raw edit or **Reset example** publishes STALE, drops both prior reports and invalidates active work, including when the new draft is invalid. During another action, completed reports from the same revision may remain visible with the label **prior completed observation at this same settings revision**. A report labeled **current completed action** belongs to the selected preset's COMPLETE action. A prior report is not proof that a running, cancelled or unavailable new action completed; older-revision values are not displayed as current evidence.
+
+Cancellation is cooperative. A synchronous 128-unit interval finishes before JavaScript can observe a cancel action; cancellation takes effect at the next yield, with the surrounding identity checks. Promise neither immediate preemption nor background continuation.
+
+Use the ordinary browser `performance.now` path only after an explicit action. **Provenance** says where the evidence came from. Any injected clock or scheduling environment is automatically a **SYNTHETIC_HARNESS**, even if it returns plausible numbers. A synthetic harness can exercise cancellation, staleness and clock rejection; it cannot label itself a real local observation. Ordinary source provenance is descriptive, not trusted hardware attestation against arbitrary changes to the JavaScript environment.
+
+Require actual finite, nonnegative clock samples and nondecreasing samples across the whole run. Require each end strictly greater than its begin. Equal samples mean insufficient clock resolution, the smallest distinction the clock can reveal: no zero-duration success, epsilon adjustment, infinite rate, retry, calibration or automatically increased work. Descending, nonnumeric or nonfinite samples are unavailable; there is no Date/wall-clock fallback or absolute-value repair. A checksum mismatch or failed trial withholds the entire aggregate. Finite means an ordinary number excluding not-a-number and positive/negative infinity.
+
+Unknown thrown clock, yield, callback, programmer or resource errors must retain their identity. Cleanup must leave a terminal outcome rather than stranding RUNNING, and must never invent COMPLETE. An oracle can establish arithmetic facts, not the truth of elapsed time. Synthetic state-machine evidence, deterministic toy correctness, analytical counts and real local observations are four different kinds of evidence.
+
+Only after three admitted positive finite durations may the controller choose the **median**, the middle duration after sorting. Let m denote that median trial duration in milliseconds, n the rows per unit and R=128 the units per trial. Then the possible reports are `R*1000/m` complete batch units per second, `n*R*1000/m` row evaluations per second, and `m/R` amortized milliseconds per complete unit. **Amortized** means an interval total divided among its units, not a directly observed latency of one isolated request. Every derived rate must itself be positive and finite. No numerical m or rate is asserted here.
+
+Even a successful real run describes only this fixed local JavaScript toy, with its actual work identity, all three trial durations and admitted checksums. Comparing the one-row and three-row presets must disclose both row counts and intervals. A raw duration ratio is not a same-work speedup. No tokens/second, time to first token, LLM prefill/decode latency, network/server latency, peak hardware performance, training performance or production model-quality conclusion follows. Do not fit milliseconds per planner MAC, extrapolate using its bit counts, or infer memory-boundness from this different workload.
+
+## Read the lab's five graded questions
+
+Use the five radio questions in the lab above; this walkthrough explains that same set and adds no second grader. Feedback appears after a choice. Questions 1 through 4 name fixed premises, even after controls change. Question 5 reads all eleven current saved raw inputs, all 27 saved analytical fields and the saved absence reason from the whole result. It never uses only the selected operation or substitutes the default worksheet. Invalid or unavailable inputs withhold all five graders.
+
+1. **Counts versus time.** The first option is correct: declared logical bytes and matrix-operation counts, plus separate deterministic toy correctness. A byte or MAC is not a clock sample; a correct checksum supplies neither transformer latency nor production quality. Pure-record timingStatus remains NOT_MEASURED even if a later separate timing action completes.
+
+2. **Dense, allowed and shape.** In the named fixed default, choose the second option: 36 dense cells, 24 causal-allowed cells and one-layer score shape `[1,2,3,3]` with axes `[B,Hq,query,key]`. Hq counts score paths. L contributes to the work total, not a fifth live tensor axis. Masking does not establish that forbidden dense products were skipped.
+
+3. **Batching and shared weights.** For the named default changed only to B2, choose the third option: weights stay 512 bytes, final KV becomes 160 bytes and total work becomes 3136 MACs. Counting two copies of the weights confuses shared parameters with separate histories. Keeping all counts unchanged omits the second sequence. Neither count choice supplies a throughput claim.
+
+4. **Three selections, two appended passes.** Choose the first option: D2, final history5, cache80 bytes, total1568 MACs. Prefill selects output1; forwarding output1 selects output2; forwarding output2 selects output3, then selection stops. D3/cache96/total1920 additionally forwards output3. D0 produces the first selection only under this policy.
+
+5. **Your current whole planner.** Read the complete saved numbers printed in this question. Choose the first option when D=0: final cache copies prefill, append work is a real zero aggregate, and AppendRows is absent. Otherwise choose the second option when `Hkv < Hq`: appended passes retain shared K/V while every query-head score path remains. Choose the third when `Hkv = Hq`: each query head has a stored K/V group, including the one-head endpoint. D0 takes precedence even when heads share K/V. The default uses the second option; after edits, follow the current whole record. Fictional payload bits never quantize the actual binary64 toy, and none of these branches proves timing, speedup or model quality.
+
+## Read the actual Python computation in dependency order
+
+These three panels display the complete adjacent canonical files as repository text, without excerpts or rewritten examples. Opening a panel does not run Python. Keep all three files together for later authorized execution: the project-source closure is `iv64.py → systems_reference.py → decoder_reference.py`. The support file imports ordinary NumPy; this lesson adds no dependency or installation step. Its older decoder tasks and their checks are not called by IV64.
+
+Start in `systems_state`, which captures all eleven raw values, requires every value finite before any domain, checks divisibility/sharing in order and rejects a huge integer before binary64 conversion. `_first` validates the prefix last and captures the independent integer planner plus both scalar MLP previews. `_planner` retains the two increasing-j append totals; `_planner_details` saves the additional factors, partials and separate base/score/message components before public projection. No hypothetical model-sized array is allocated.
+
+`_affine` starts every coordinate at literal +0 and evaluates both products and additions in feature order. `_toy` applies ReLU, computes Y, writes it through ordinary indexed NumPy storage, then reads **all** Y words at `[0,row,column]` into ordinary output operands before the checksum fold. Storage shapes are `[1,1,2]` and `[1,3,2]`; public Y shapes are `[1,2]` and `[3,2]`. NumPy supplies real indexed storage here, not a matrix contraction or a substitute for the scalar arithmetic. Zeros, including computed -0 products, retain their WORD roles.
+
+On success, the entire private planner capture and both stored-output previews exist before public collector callbacks. `_count_binding`, `_inspection` and `_preview_binding` copy saved numerical evidence into the adopted frame/tensor/text metadata; they do not replay floating-point products, ReLU or checksum arithmetic. Indices and shapes still need ordinary bookkeeping. This callback-after-private-capture order describes saved semantic operations, not physical interception of every machine instruction. An unknown callback exception propagates unchanged and can leave the supplied collector's actual partial history.
+
+`toy_inspection(rows)` gives one completed selected preview's immutable saved inspection. It is not the JavaScript factory capability with callable run/inspect methods. `derive_iv64(value)` assembles the complete result and all actual frame-output aliases, refusing collisions. Known admitted faults produce only status, code and reason; foreign/subtype/unknown failures retain their identity. Neither Python nor its checks sample a clock, measure this browser workload or attest hardware execution.
+
+For later owner-cleared execution, the entry's `run()` takes **zero function arguments** and reads process arguments. With no command-line argument it produces the complete default record. One JSON argument supplies a **full replacement** raw11 record; it is never merged with defaults, so `{}` is invalid. A sole `-` reads that JSON from standard input. The strict parser rejects duplicate fields at every level, nonfinite/overflowing numbers, malformed or trailing values and integers beyond its local 309-digit limit. It retains signed-zero input spellings; planner D still has VALUE semantics. Only errors from the admitted parser origin become input faults.
+
+Known parse or semantic faults print their JSON unavailable record with exit status 0; inspect the record's status rather than treating exit 0 as numerical success. Misuse, multiple arguments or an unknown option exits 2. This canonical entry has no `--verify` mode. Only explicit `--self-check` invokes its aggregate; imports, normal helpers and default/replacement/stdin queries never invoke checks. Every newly named check/helper/hook immediately refuses optimized Python `-O`; production validation remains active. All these paths and every executable check are **UNRUN**, and source availability grants no execution clearance.
+
+### 1. Generic support: decoder_reference.py
+
+IV64 uses its fault, immutable-copy, prefix, trace and ordinary indexed-storage facilities. The complete file also contains earlier decoder mathematics, not invoked by this planner.
+
+<PythonSource source={decoderSource} />
+
+### 2. Independent scalar/integer planner and saved toy evidence: systems_reference.py
+
+<PythonSource source={systemsSource} />
+
+### 3. Canonical entry, strict input and explicit checks: iv64.py
+
+<PythonSource source={entrySource} />
+
+## Recap and bridge
+
+- Keep weights, K/V payload and the disclosed one-layer scratch separate; their accounted sum is not physical peak memory.
+- Keep query paths separate from shared K/V groups, and dense work separate from allowed pairs.
+- Count forwarded tokens according to the stopping policy: G selections can require D=G-1 appended passes.
+- Read the fixed toy's actual arithmetic independently of hypothetical planner dimensions and bits.
+- Require explicit current, correctly sourced clock evidence before quoting a local duration or rate; respect what that workload cannot establish.
+
+IV-65, Evaluating LLMs, Leakage and Reliability, will extend this habit of asking what evidence supports a claim.

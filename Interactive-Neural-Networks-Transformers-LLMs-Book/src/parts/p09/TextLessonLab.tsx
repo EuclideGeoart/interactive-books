@@ -13,11 +13,12 @@ interface Props {
   textControls?: { key: string; label: string }[]; byteBound?: number;
   intro?: ComponentChildren; textHelp?: string;
   children?: ComponentChildren;
+  onRevision?: () => void;
 }
 // Preserve the sign of saved zero in every numerical presentation.
 const display = (value: unknown) => Object.is(value, -0) ? '-0' : String(value);
 const draftsFrom = (state: TextState): Record<string, string> => Object.fromEntries(Object.entries(state).map(([key, value]) => [key, display(value)]));
-export default function TextLessonLab({ id, title, initial, controls, derive, exercises, projection, textControls = [{ key: 'text', label: 'Input text' }], byteBound = 32, intro, textHelp, children }: Props) {
+export default function TextLessonLab({ id, title, initial, controls, derive, exercises, projection, textControls = [{ key: 'text', label: 'Input text' }], byteBound = 32, intro, textHelp, children, onRevision }: Props) {
   const [state, setState] = useState(() => snapshot(initial));
   const [drafts, setDrafts] = useState(() => draftsFrom(initial));
   const [invalid, setInvalid] = useState('');
@@ -35,6 +36,7 @@ export default function TextLessonLab({ id, title, initial, controls, derive, ex
   const questions = useMemo(() => defined ? exercises(defined) : [], [defined, exercises]);
   const error = result.status === 'unavailable' ? `${result.code}: ${result.reason}` : '';
   function edit(key: string, raw: string) {
+    onRevision?.();
     const next = { ...drafts, [key]: raw }; setDrafts(next); setCursor(0); setAnswers({});
     const values: TextState = Object.fromEntries(textControls.map(control => [control.key, next[control.key]]));
     for (const control of controls) {
@@ -53,7 +55,7 @@ export default function TextLessonLab({ id, title, initial, controls, derive, ex
     if (!defined || !Number.isInteger(index) || index < 0 || index >= defined.steps.length) return;
     setCursor(index); setAnswers({});
   }
-  function reset() { setState(snapshot(initial)); setDrafts(draftsFrom(initial)); setInvalid(''); setCursor(0); setAnswers({}); }
+  function reset() { onRevision?.(); setState(snapshot(initial)); setDrafts(draftsFrom(initial)); setInvalid(''); setCursor(0); setAnswers({}); }
   const hasGeneralTensorStorage = controls.some(control => !control.choices) || !!defined?.tensors.some(record => record.dtype !== 'int32' || record.shape.length !== 1);
   const ungroupedControls = controls.filter(control => !control.group);
   const controlGroups = [...new Set(controls.flatMap(control => control.group ? [control.group] : []))];

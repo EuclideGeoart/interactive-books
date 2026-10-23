@@ -1,0 +1,134 @@
+{
+  "chapter": "IV-64",
+  "scope": "preserved hand-derived independent FIRST plus literal adopted boundary/trace examples; no generated producer baseline",
+  "execution": "UNRUN",
+  "harnessRejections": [
+    {"state":{"helper":"systemsTrace","calls":1},"record":{"error":{"code":"INVALID_REQUEST","reason":"Trace calls must be a list."},"trace":{"outputs":{},"steps":[]}}},
+    {"state":{"helper":"systemsTrace","calls":[{"label":"","id":"bad","equation":"","explanation":"","inputs":{},"outputs":{}}]},"record":{"error":{"code":"INVALID_REQUEST","reason":"Each trace call requires ordered id,label,equation,explanation,inputs,outputs."},"trace":{"outputs":{},"steps":[]}}}
+  ],
+  "plannerCases": [
+    {
+      "name": "default; G3 selections stop after final selection means D2",
+      "changes": {},
+      "expected": {
+        "d": 2, "J": 2, "sharing": 2, "groups": [0, 0],
+        "layerWeights": [16, 16, 8, 8, 32, 32],
+        "layerParameters": 112, "parameters": 256, "weightBytes": 512,
+        "assumedMetadataBytes": 0, "baseMAC": 256,
+        "prefillDenseCells": 36, "prefillAllowedCells": 24,
+        "prefill": {"q": 3, "history": 3, "scoreCells": 36, "K": 24, "V": 24, "cache": 48,
+          "tokenMAC": 768, "attentionMAC": 144, "MAC": 912,
+          "scratchRows": 108, "scratchScores": 36, "scratch": 576, "accounted": 1136},
+        "append": [
+          {"q": 1, "history": 4, "scoreCells": 16, "K": 32, "V": 32, "cache": 64,
+            "tokenMAC": 256, "attentionMAC": 64, "MAC": 320, "scratchRows": 36,
+            "scratchScores": 16, "scratch": 208, "accounted": 784},
+          {"q": 1, "history": 5, "scoreCells": 20, "K": 40, "V": 40, "cache": 80,
+            "tokenMAC": 256, "attentionMAC": 80, "MAC": 336, "scratchRows": 36,
+            "scratchScores": 20, "scratch": 224, "accounted": 816}
+        ],
+        "appendScoreTotal": 36, "appendMAC": 656, "appendScoreClosed": 36, "appendMACClosed": 656,
+        "totalMAC": 1568, "matrixFLOPs": 3136, "cacheGrowth": 16, "finalHistory": 5,
+        "finalCache": 80, "appendAbsence": null
+      }
+    },
+    {
+      "name": "B2 shares weights",
+      "changes": {"B": 2},
+      "expected": {"parameters": 256, "weightBytes": 512, "prefillDenseCells": 72, "prefillAllowedCells": 48,
+        "prefill": {"cache": 96, "MAC": 1824, "scratch": 1152, "accounted": 1760},
+        "appendMAC": 1312, "totalMAC": 3136, "matrixFLOPs": 6272, "finalCache": 160, "cacheGrowth": 32,
+        "append": [{"MAC": 640, "cache": 128, "scratch": 416, "accounted": 1056},
+                   {"MAC": 672, "cache": 160, "scratch": 448, "accounted": 1120}]}
+    },
+    {
+      "name": "MHA endpoint changes KV, not query score paths",
+      "changes": {"Hkv": 2},
+      "expected": {"J": 4, "groups": [0, 1], "layerParameters": 128, "parameters": 288,
+        "weightBytes": 576, "baseMAC": 288, "prefillDenseCells": 36, "prefillAllowedCells": 24,
+        "prefill": {"cache": 96, "MAC": 1008, "scratch": 576, "accounted": 1248},
+        "appendMAC": 720, "totalMAC": 1728, "matrixFLOPs": 3456, "finalCache": 160, "cacheGrowth": 32,
+        "append": [{"MAC": 352, "cache": 128, "scratch": 208, "accounted": 912},
+                   {"MAC": 368, "cache": 160, "scratch": 224, "accounted": 960}]}
+    },
+    {
+      "name": "8bit assumed payload; actual toy remains binary64",
+      "changes": {"weightBits": 8, "kvBits": 8},
+      "expected": {"weightBytes": 256, "prefill": {"cache": 24, "scratch": 576, "accounted": 856},
+        "appendMAC": 656, "totalMAC": 1568, "matrixFLOPs": 3136, "finalCache": 40, "cacheGrowth": 8,
+        "append": [{"cache": 32, "scratch": 208, "accounted": 496},
+                   {"cache": 40, "scratch": 224, "accounted": 520}]}
+    },
+    {
+      "name": "D negative zero is VALUE zero, no append snapshot",
+      "changes": {"D": -0.0},
+      "expected": {"prefill": {"MAC": 912, "cache": 48}, "append": [], "appendScoreTotal": 0,
+        "appendMAC": 0, "appendScoreClosed": 0, "appendMACClosed": 0, "totalMAC": 912,
+        "matrixFLOPs": 1824, "finalHistory": 3, "finalCache": 48,
+        "appendAbsence": "D=0: no appended forward pass or last-append snapshot."}
+    },
+    {
+      "name": "D3 also materializes final G3 selection",
+      "changes": {"D": 3},
+      "expected": {"appendScoreTotal": 60, "appendMAC": 1008, "totalMAC": 1920,
+        "matrixFLOPs": 3840, "finalHistory": 6, "finalCache": 96,
+        "append": [{"history": 4, "MAC": 320}, {"history": 5, "MAC": 336},
+                   {"history": 6, "scoreCells": 24, "MAC": 352, "cache": 96, "scratch": 240, "accounted": 848}]}
+    },
+    {
+      "name": "simultaneous upper scenario, manual, no enumerator",
+      "changes": {"B": 4, "L": 4, "T": 16, "D": 8, "M": 16, "Hq": 4, "Hkv": 4,
+                  "F": 32, "V": 32, "weightBits": 32, "kvBits": 32},
+      "expected": {"d": 4, "J": 16, "layerParameters": 2048, "parameters": 8704, "weightBytes": 34816,
+        "baseMAC": 8704, "prefillDenseCells": 16384, "prefillAllowedCells": 8704,
+        "prefill": {"MAC": 688128, "cache": 32768, "scratch": 69632, "accounted": 137216},
+        "appendScoreTotal": 10496, "appendMAC": 362496, "totalMAC": 1050624,
+        "matrixFLOPs": 2101248, "cacheGrowth": 2048, "finalHistory": 24, "finalCache": 49152},
+      "lastAppend": {"history": 24, "scoreCells": 1536, "MAC": 47104, "cache": 49152,
+                     "scratch": 5376, "accounted": 89344}
+    }
+  ],
+  "orderedCountAnchors": [
+    {"kind":"parameter","index":0,"outputs":{"product":16,"partial":16}},
+    {"kind":"parameter","index":1,"outputs":{"product":8,"partial":24}},
+    {"kind":"parameter","index":2,"outputs":{"product":8,"partial":32}},
+    {"kind":"parameter","index":3,"outputs":{"product":16,"partial":48}},
+    {"kind":"parameter","index":4,"outputs":{"product":32,"partial":80}},
+    {"kind":"parameter","index":5,"outputs":{"product":32,"partial":112}},
+    {"kind":"cache","index":"prefill","outputs":{"history":3,"kBL":2,"kGroups":2,"kRows":6,"KElements":12,"KBytes":24,"vBL":2,"vGroups":2,"vRows":6,"VElements":12,"VBytes":24,"totalElements":24,"totalBytes":48}},
+    {"kind":"scratch","index":"prefill","outputs":{"q":3,"history":3,"Bq":3,"fiveM":20,"plusF":28,"width":36,"featureElements":108,"BHq":2,"headQueries":6,"scoreElements":18,"probabilityElements":18,"scorePair":36,"totalElements":144,"scratchBytes":576,"weightAndCache":560,"accountedBytes":1136}},
+    {"kind":"prefill","index":null,"outputs":{"prefillRows":3,"prefillBaseMAC":768,"prefillScoreMAC":72,"prefillMessageMAC":72,"prefillBaseAndScores":840,"prefillMAC":912}},
+    {"kind":"append","index":1,"outputs":{"history":4,"scoreCells":16,"baseMAC":256,"scoreMAC":32,"messageMAC":32,"baseAndScores":288,"matrixMAC":320,"appendScoreCells":16,"appendMAC":320}},
+    {"kind":"append","index":2,"outputs":{"history":5,"scoreCells":20,"baseMAC":256,"scoreMAC":40,"messageMAC":40,"baseAndScores":296,"matrixMAC":336,"appendScoreCells":36,"appendMAC":656}},
+    {"kind":"appendClosed","index":null,"outputs":{"DT":6,"nextD":3,"appendTriangleProduct":6,"appendTriangle":3,"historySum":9,"closedAppendCells":36,"batchAppends":2,"appendBaseMAC":512,"appendScoreMAC":72,"appendMessageMAC":72,"appendBaseAndScores":584,"closedAppendMAC":656}}
+  ],
+  "publicCases": [
+    {"state":{"helper":"DEFAULT_IV64"},"record":{"B":1,"L":2,"T":3,"D":2,"M":4,"Hq":2,"Hkv":1,"F":8,"V":8,"weightBits":16,"kvBits":16},"status":"verified-helper"},
+    {"state":{"value":{"B":1,"L":2,"T":3,"D":-0.0,"M":4,"Hq":2,"Hkv":1,"F":8,"V":8,"weightBits":16,"kvBits":16},"helper":"systemsState"},"record":{"B":1,"L":2,"T":3,"D":0,"M":4,"Hq":2,"Hkv":1,"F":8,"V":8,"weightBits":16,"kvBits":16},"status":"verified-helper"},
+    {"state":{},"record":{"status":"unavailable","code":"INVALID_INPUT","reason":"state must have exactly B, L, T, D, M, Hq, Hkv, F, V, weightBits, kvBits as own fields."},"status":"verified-expected-fault"},
+    {"state":{"helper":"systemsState","value":[]},"record":{"error":{"code":"INVALID_INPUT","reason":"state must be a plain object."}},"status":"verified-expected-helper-fault"},
+    {"state":{"helper":"evaluateSystems","value":{"B":1,"L":2,"T":3,"D":2,"M":4,"Hq":2,"Hkv":1,"F":8,"V":8,"weightBits":16,"kvBits":16},"prefix":"!"},"record":{"error":{"code":"INVALID_INPUT","reason":"prefix must start with an ASCII letter and contain only ASCII letters, digits or underscores."},"trace":{"outputs":{},"steps":[]}},"status":"verified-expected-helper-fault"},
+    {"state":{"helper":"createToyWork","rows":2},"record":{"error":{"code":"INVALID_INPUT","reason":"rows must be exactly 1 or 3."}},"status":"verified-expected-helper-fault"},
+    {"state":{"helper":"createToyWork","rows":"1"},"record":{"error":{"code":"NONFINITE","reason":"rows must be an actual finite number."}},"status":"verified-expected-helper-fault"},
+    {"state":{"helper":"systemsTrace","calls":[]},"record":{"outputs":{},"steps":[]},"status":"verified-helper"},
+    {"state":{"helper":"systemsTrace","calls":[{"id":"keep","label":"label","equation":"equation","explanation":"explanation","inputs":{"2":-0.0,"1":1},"outputs":{"z":-0.0,"big":1000000000000000100}}]},"record":{"outputs":{"keep_z":-0.0,"keep_big":1000000000000000100},"steps":[{"id":"keep","label":"label","equation":"equation","explanation":"explanation","inputs":{"1":1,"2":-0.0},"outputs":{"z":-0.0,"big":1000000000000000100}}]},"status":"verified-helper"},
+    {"state":{"helper":"systemsTrace","calls":[{"id":"__proto","label":"","equation":"","explanation":"","inputs":{},"outputs":{"_":1}},{"id":"a_b","label":"","equation":"","explanation":"","inputs":{},"outputs":{"c":1}},{"id":"a","label":"","equation":"","explanation":"","inputs":{},"outputs":{"b_c":2}}]},"record":{"outputs":{"a_b_c":2},"steps":[{"id":"__proto","label":"","equation":"","explanation":"","inputs":{},"outputs":{"_":1}},{"id":"a_b","label":"","equation":"","explanation":"","inputs":{},"outputs":{"c":1}},{"id":"a","label":"","equation":"","explanation":"","inputs":{},"outputs":{"b_c":2}}]},"status":"verified-helper"},
+    {"state":{"helper":"systemsTrace","calls":[{"id":"keep","label":"label","equation":"","explanation":"","inputs":{},"outputs":{"x":-0.0}},{"id":"keep","label":"","equation":"","explanation":"","inputs":{"x":"invalid"},"outputs":{}}]},"record":{"error":{"code":"INVALID_INPUT","reason":"Trace IDs must be nonempty and unique."},"trace":{"outputs":{"keep_x":-0.0},"steps":[{"id":"keep","label":"label","equation":"","explanation":"","inputs":{},"outputs":{"x":-0.0}}]}},"status":"verified-expected-helper-fault"}
+  ],
+  "toyCases": [
+    {"rows": 1, "Y": [[1.0, 2.0]], "checksumPartials": [1.0, 3.0], "checksum": 3.0,
+     "hiddenLinear": [[1.0, -1.0]], "hidden": [[1.0, 0.0]],
+     "hiddenProducts": [[[1.0, 0.0], [-1.0, 0.0]]],
+     "hiddenPartials": [[[1.0, 1.0], [-1.0, -1.0]]],
+     "outputProducts": [[[1.0, -0.0], [2.0, 0.0]]],
+     "outputPartials": [[[1.0, 1.0], [2.0, 2.0]]]},
+    {"rows": 3, "Y": [[1.0, 2.0], [0.0, 3.0], [2.0, 4.0]],
+     "checksumPartials": [1.0, 3.0, 3.0, 6.0, 8.0, 12.0], "checksum": 12.0,
+     "hiddenLinear": [[1.0, -1.0], [1.0, 1.0], [2.0, 0.0]],
+     "hidden": [[1.0, 0.0], [1.0, 1.0], [2.0, 0.0]],
+     "hiddenProducts": [[[1.0, 0.0], [-1.0, 0.0]], [[0.0, 1.0], [-0.0, 1.0]], [[1.0, 1.0], [-1.0, 1.0]]],
+     "hiddenPartials": [[[1.0, 1.0], [-1.0, -1.0]], [[0.0, 1.0], [0.0, 1.0]], [[1.0, 2.0], [-1.0, 0.0]]],
+     "outputProducts": [[[1.0, -0.0], [2.0, 0.0]], [[1.0, -1.0], [2.0, 1.0]], [[2.0, -0.0], [4.0, 0.0]]],
+     "outputPartials": [[[1.0, 1.0], [2.0, 2.0]], [[1.0, 0.0], [2.0, 3.0]], [[2.0, 2.0], [4.0, 4.0]]]}
+  ]
+}
