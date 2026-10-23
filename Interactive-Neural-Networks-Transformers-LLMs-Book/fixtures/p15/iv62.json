@@ -1,0 +1,117 @@
+{
+  "chapter": "IV-62",
+  "status": "SOURCE ONLY — ADOPTED PUBLIC BINDING AUTHORED — ALL CHECKS UNRUN",
+  "authority": "Signed owner M3/raw17; independent manual real worksheet, not public captured records",
+  "symbols": {"q": "exp(-1) over the reals", "d": "1+q"},
+  "baseState": {
+    "topK": 2, "capacity": 2,
+    "x00": 1, "x01": 0, "x10": 0, "x11": 1, "x20": 1, "x21": 1,
+    "r0": 1, "r1": 1, "r2": 1,
+    "b0": 0, "b1": 0, "b2": 0, "e0": 1, "e1": 1, "e2": 1
+  },
+  "interpretation": "Each edits object describes a manual intervention on baseState, not a partial producer input. RN gates must use saved full probabilities and selected sums. No real expression is a native WORD assertion or public mutation baseline.",
+  "router": {
+    "weightsRowFeature": [[1, 0, -1], [0, 1, -1]],
+    "defaultLogits": [[1, 0, -1], [0, 1, -1], [1, 1, -2]],
+    "defaultShifts": [[0, -1, -2], [-1, 0, -2], [0, 0, -3]],
+    "realFullTerms": [["1", "q", "exp(-2)"], ["q", "1", "exp(-2)"], ["1", "1", "exp(-3)"]],
+    "defaultRankings": [[0, 1, 2], [1, 0, 2], [0, 1, 2]],
+    "realTopTwoGates": [["1/d", "q/d"], ["1/d", "q/d"], ["1/2", "1/2"]],
+    "nativeOccurrencesEveryValidState": {"exp": 9, "sqrt": 0}
+  },
+  "expertBanks": {
+    "W1": [[[1, 0, 1], [0, 1, -1]], [[1, 0, 1], [0, 1, -1]], [[1, -1, 1], [1, 1, 0]]],
+    "hiddenBiases": [[0, 0, 0], [0, 0, 0], [0, 0, 0]],
+    "W2": [[[1, 0], [0, 1], [1, 1]], [[-1, 0], [0, 2], [0.5, -0.5]], [[0.5, 0.5], [1, -1], [0, 1]]],
+    "outputBiases": [[0, 0], [0, 0], [0, 0]],
+    "defaultTokenHiddenByExpert": [[[1, 0, 1], [0, 1, 0], [1, 1, 0]], [[1, 0, 1], [0, 1, 0], [1, 1, 0]], [[1, 0, 1], [1, 1, 0], [2, 0, 1]]],
+    "defaultTokenOutputsByExpert": [[[2, 1], [0, 1], [1, 1]], [[-0.5, -0.5], [0, 2], [-1, 2]], [[0.5, 1.5], [1.5, -0.5], [1, 2]]],
+    "counterfactualDisclosure": "Every table cell is a manual expert calculation. Unselected or rejected assignments do not execute these MLPs. All matrix/bias zeros are +0; computed signs follow exact RN."
+  },
+  "cases": [
+    {
+      "name": "default-capacity-two", "edits": {},
+      "selected": [[0, 1], [1, 0], [0, 1]], "slots": [0, 0, 1, 1, -1, -1],
+      "loads": [2, 2, 0], "accepted": 4, "dropped": 2, "fullyLostTokens": [2], "partialTokens": [],
+      "realY": [["(2-q/2)/d", "(1-q/2)/d"], ["0", "(2+q)/d"], ["0", "0"]]
+    },
+    {
+      "name": "no-overflow-cancellation", "edits": {"capacity": 3},
+      "slots": [0, 0, 1, 1, 2, 2], "loads": [3, 3, 0], "accepted": 6, "dropped": 0,
+      "fullyLostTokens": [], "partialTokens": [], "realLastY": ["0", "3/2"]
+    },
+    {
+      "name": "top-one-overflow", "edits": {"topK": 1, "capacity": 1},
+      "selected": [[0], [1], [0]], "slots": [0, 0, -1], "loads": [1, 1, 0],
+      "accepted": 2, "dropped": 1, "fullyLostTokens": [2], "partialTokens": [],
+      "binaryExactY": [[2, 1], [0, 2], [0, 0]]
+    },
+    {
+      "name": "top-one-two-slots", "edits": {"topK": 1},
+      "slots": [0, 0, 1], "loads": [2, 1, 0], "accepted": 3, "dropped": 0,
+      "fullyLostTokens": [], "partialTokens": [], "binaryExactY": [[2, 1], [0, 2], [1, 1]]
+    },
+    {
+      "name": "zero-capacity", "edits": {"capacity": 0},
+      "loads": [0, 0, 0], "accepted": 0, "dropped": 6, "fullyLostTokens": [0, 1, 2],
+      "partialTokens": [], "expertInvocations": 0, "nativeExp": 9,
+      "structuralPlusZeroY": [[0, 0], [0, 0], [0, 0]]
+    },
+    {
+      "name": "surviving-second-rank", "edits": {"r2": -1},
+      "logits": [[1, 0, 1], [0, 1, 1], [1, 1, 2]], "selected": [[0, 2], [1, 2], [2, 0]],
+      "slots": [0, 0, 0, 1, -1, 1], "loads": [2, 1, 2], "accepted": 5, "dropped": 1,
+      "fullyLostTokens": [], "partialTokens": [2], "realLastY": ["q/d", "q/d"],
+      "forbiddenPostdropRedistributionY": [1, 1]
+    },
+    {
+      "name": "zero-gains-still-execute", "edits": {"e0": 0, "e1": 0, "e2": 0},
+      "expertInvocations": 4, "loads": [2, 2, 0], "fullyLostTokens": [2], "partialTokens": [],
+      "numericY": [[0, 0], [0, 0], [0, 0]],
+      "warning": "Numeric zeros here make no WORD sign assertion. Tokens 0 and 1 are admitted despite zero output."
+    },
+    {
+      "name": "all-router-ties", "edits": {"r0": 0, "r1": 0, "r2": 0, "capacity": 3},
+      "selected": [[0, 1], [0, 1], [0, 1]], "loads": [3, 3, 0],
+      "realGates": [["1/2", "1/2"], ["1/2", "1/2"], ["1/2", "1/2"]],
+      "binaryExactY": [[0.75, 0.25], [0, 1.5], [0, 1.5]]
+    }
+  ],
+  "sourceProbes": [
+    "Both +10**400 and -10**400 in EACH raw field: NONFINITE/finite-number before topK=0 domain failure, including capacity=0; no int-to-float conversion first.",
+    "Finite +/-sys.float_info.max at x00: numeric-domain failure, not finite-number failure.",
+    "Capacity -0 is VALUE zero; floating x00=-0 retains its WORD sign.",
+    "b1=minimum-positive-subnormal, r0=r1=r2=0, b0=0,b2=-1: equal rounded P0/P1 still rank computed logit1 first.",
+    "Native id/kind/WORD argument before positive-finite/CAP4; exp(+0 or -0) output exact +1.",
+    "Actual public baseline verified before any deepcopy/callback; distinct finite numeric mutation, separate WORD sign and VALUE-zero probes.",
+    "Every explicit new check/hook/aggregate refuses -O immediately; ordinary require/queries remain active."
+  ],
+  "publicBinding": "Authored after independent FIRST and actual D_OWNER_ADOPTION/D_AUTHOR_NOTES/moe.ts/iv62.ts text reads. Serializer copies saved independent RN operands only; all nine native identities/kinds/WORD arguments precede CAP4 admission. Complete ordered root/helper/fault/partial trace/metadata/copies/roles bind before a report. No canonical62 read or generated numeric public baseline.",
+  "adoptedInventory": {
+    "rootFields": ["status", "outputs", "steps", "tensors", "texts"],
+    "faultFields": ["status", "code", "reason"],
+    "helperFields": ["state", "output", "natives", "tensors", "texts"],
+    "frameFields": ["id", "label", "equation", "explanation", "inputs", "outputs"],
+    "tensorFields": ["id", "shape", "axes", "dtype", "values", "provenance", "precision"],
+    "nativeFields": ["id", "kind", "input", "output"],
+    "defaultRoot": {"frames": 90, "tensors": 76, "cells": 433, "outputs": 323, "texts": 24, "exp": 9, "sqrt": 0},
+    "variableCounts": {"rootFrames": "16+15K+11A", "helperFrames": "15+15K+11A", "tensors": "36+10A", "cells": "247+21K+36A", "rootOutputs": "117+33K+35A", "helperAliases": "87+33K+35A", "outputTensorIndex": "32+10A"},
+    "roles": "Declared expected operand roles: floats WORD, explicit structural integers VALUE; Raw cells 0/1 VALUE; all other float64 cells WORD, all int32 cells VALUE; external moeTrace numeric leaves WORD regardless of integer spelling. Separate WORD signed-zero rejection and VALUE zero-sign acceptance.",
+    "provenance": "Literal manual inventory only, not executable evidence or a public baseline. Parent owns actual producer/canonical baseline harnesses and source acceptance."
+  },
+  "reportFields": {
+    "verifiedRoot": ["status", "chapter", "scope", "frames", "tensors", "outputs", "texts"],
+    "expectedFault": ["status", "chapter", "scope", "code"],
+    "verifiedHelper": ["status", "chapter", "scope", "helper"],
+    "capturedHelperFault": ["status", "chapter", "scope", "code"],
+    "failure": ["status", "chapter", "code", "reason"]
+  },
+  "syntheticAdmission": {
+    "rawPremise": "b1=epsilon=minimum positive subnormal; b0=b2=0; r0=r1=r2=0; topK=1; capacity=0",
+    "nativePremise": "Each exp(-epsilon)=1+2^-51, two ordered word steps above reference 1; exp(0)=exact +1",
+    "manualFold": "((+0+(1+2^-51))+1)+(1+2^-51)=3+2^-50, strictly greater than 3 and less than 4",
+    "ranking": "Admitted P0>P1 still selects expert1 by actual computed logits; no exp<=1 restriction. All nine exp leaves remain, zero expert invocations.",
+    "precedenceProbe": "First output NaN plus ninth ID wrong must reject NATIVE_BINDING before any positive-finite/CAP4 output check."
+  },
+  "pending": "Parent actual-baseline full mutation/parity harnesses, independent final reviews, integration/curriculum/source gate/Git and every execution after explicit FluxGeo clearance. Source acceptance remains61/66,305 exercises,14 whole Parts."
+}

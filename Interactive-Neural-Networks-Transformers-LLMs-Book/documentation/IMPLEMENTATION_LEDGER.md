@@ -1,6 +1,6 @@
 # Book IV implementation ledger
 
-Updated: 2026-10-22 (Europe/Berlin). Source implementation active. Runtime validation deferred until the user confirms FluxGeo M4/M5 completion AND authorizes Book IV machine use. Heavy validation campaigns executed: **0**. No publication authorization.
+Updated: 2026-10-23 (Europe/Berlin). Source implementation active. Runtime validation deferred until the user confirms FluxGeo M4/M5 completion AND authorizes Book IV machine use. Heavy validation campaigns executed: **0**. No publication authorization.
 
 Branch: feature/book-iv-implementation. Baseline: 1e2f2ba48b86a12033e1c16e2cb8bb2c4b2c46ae. One locked durable linked worktree: ../interactive-books-worktrees/book-iv-development. Canonical main initially clean; protected Book I/II/III tree IDs match original dossier. Read-only remote-tip lookup initially failed DNS, then succeeded with authorized network access: remote main remains 1e2f2ba.
 
@@ -22,11 +22,11 @@ Branch: feature/book-iv-implementation. Baseline: 1e2f2ba48b86a12033e1c16e2cb8bb
 | p12 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Three complete cache chapters; both packets and all authors closed |
 | p13 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Four chapters/twenty corrective exercises; whole Part source integrated |
 | p14 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Four chapters/twenty corrective exercises; whole Part source integrated |
-| p15 | Not started | DEFERRED | After wholeXIV source commit |
+| p15 | IV-59–62 SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED; IV-63–66 pending | DEFERRED | Four chapter source checkpoints; Part XV in progress |
 
-Substantive chapter sources authored and source-reviewed: **58/66** (IV-01–IV-58). Part source checkpoints complete: **14/15**. Planned registrations do not count as lessons.
+Substantive chapter sources authored and source-reviewed: **62/66** (IV-01–IV-62). Part source checkpoints complete: **14/15**. Planned registrations do not count as lessons.
 
-Current integrated source:58/66 chapters,290 corrective exercises,14/15 whole Parts. Part XIV source gate COMPLETE after final IV58 independent mathematical and teaching/UI reviews; all15 chapter workers and prior Parfit preparation CLOSED. Whole-XIV local commit is next before Part XV. Every runtime check remains UNRUN; IV08/25 source-protected, not runtime-frozen.
+Current integrated source:62/66 chapters,310 corrective exercises,14/15 whole Parts. IV62 source gate COMPLETE; local chapter checkpoint next. Part XV remains IN_PROGRESS through IV62. All16 IV62 contributors CLOSED; later unsigned papers do not count. Every runtime check remains UNRUN; IV08/25 source-protected, not runtime-frozen.
 
 Validation evidence: none. No tests, oracle programs, fixture generators, typechecks, builds, installations, browsers, scans, benchmarks or training executed. Static source reading is not runtime evidence.
 
@@ -278,3 +278,11 @@ IV60 local source checkpoint **1858e6ebf507d060f77bdbad7cb20c52a61182c4**:41file
 
 
 IV61 SOURCE GATE COMPLETE: actualshared projectedK/V/query-head-to-groupmapping/all8validpairs/completecausalattention/join/logicalpayload;17controls/5correctivegraders[branch,1,1,0,0],beginnerfullhandworks/oneisland/THREEFULLPythonpanels,canonical3/independent4completepublichelper/root/native/RN/copy/fixture/test SOURCES incl14browserdeclarations. All17boundedcontributors CLOSED. Canonicalownedloaderrepair/ONExcaptureandunrequestedduplicateverifiercleanup; eager_entriesdirect-Oguard; exactREAL<=2vsCAP4admitted<3evidencebound/controlledbackendsourcecase independentlyclosedbyF2/I2. H/F/Jactualfullrereadscomplete,no concrete sourceblocker. Source61/66,305exercises,14/15wholeParts; allruntime0/validationUNRUN. Local61checkpoint BEFORE62application; onlyunsignedfuturepaper64active. Detailspartsp15/C_OWNER_INTEGRATION.md.
+
+
+IV61 local sourcecheckpoint **f38df78036afcde78c8537f52de94ad732ef05bf**,39files/9904insertions/13deletions; whitespace no diagnostics/allpathsBookIV/protectedtreeIDsunchanged/canonicalmainclean/onefeatureWTlocked/hooksdisabled. No validationexecution. Source61/305/14; next62SIGNED afterclosedindependentpaper/fullownerreconciliation. Futureunsignedpapersnotapplication.
+
+IV62 p15d IN PROGRESS after actual61checkpointf38df78036afcde78c8537f52de94ad732ef05bf. A numericalsourceFINAL+CLOSED/actualinventory OWNERADOPTED; independentE numerical-source reviewCOMPLETE+CLOSED no concreteTSblocker. ActualMoEraw17/genuineM3router9exp/computed-logit topK/pre-dropgates/token-rankcapacity/noafterdropredistribution/defaultlosttoken/fullpartialcases; defaultroot90frames76tensors433cells323outputs24texts. LeadUI17controls/5graders[branch,1,0,2,1] andfullbeginnerworksheet/oneactualisland/THREEFULLrawPythonpanels saved; parentboundary/mechanism/exercise/own-nativeparity testSOURCEwritten. B/D independentFIRST established BEFOREproducerreads+CLOSED; freshB2/D2 finalpublicbindingsactive, G14browserSOURCE active. Canonicalindexedstorageconsumption/ownedloaderrollback corrections pendingfinalreread; finalcanonical/independentharnesses/F/J/sourcegate/registration/checkpoint remain. Sourceacceptance **61/66,305exercises,14/15wholeParts**,runtime0 unchanged; allchecksUNRUN. Detailspartsp15/D_OWNER_INTEGRATION.md andD_OWNER_ADOPTION.md. Future63/64/65paperonlyunsigned; no furtherchapterapplicationbefore62checkpoint/signature.
+
+
+IV62 SOURCE GATE COMPLETE: meaningfulM3/raw17 router/top-k/pre-drop-gates/token-rank capacity/accepted-only actualMLPs/postgain/Y, default90frames76tensors433cells323outputs24texts9exp0sqrt; exact17-control/five-grader UI[branch,1,0,2,1], beginner complete worksheets/13focusable scroll regions/oneisland/THREEFULLPythonpanels; canonical3/independent4 complete public/helper/fault/native/RN/copy/fixture and seven meaningful unit/platform/browser SOURCE suites (14browser declarations). All16 bounded contributors CLOSED. F-1 prestage loader-incumbent repair independently source-closed byF2/I2; J-1 table wrappers and G-1 native-witness distinction source-closed byJ2. Parent FULL final canonical/authority/fixture/harness and repair reads complete. No concrete pending source blocker within reviewed scope. Source62/66,310exercises,14/15wholeParts; ALL runtimeUNRUN. Local62checkpoint required before signed63application. Details parts/p15/D_OWNER_INTEGRATION.md; later unsigned papers excluded from this checkpoint.

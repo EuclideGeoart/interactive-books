@@ -1,0 +1,393 @@
+---
+chapterId: IV-62
+title: Mixture-of-Experts Routing
+description: Follow all router products, selected gates, real three-hidden-unit expert networks, and the consequences of partial or full capacity drops.
+prerequisites: [IV-33]
+---
+
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import IV62Lab from '../IV62Lab';
+import PythonSource from '../../../ui/PythonSource.astro';
+import decoderSupportSource from '../../../../code/python/p15/decoder_reference.py?raw';
+import moeReferenceSource from '../../../../code/python/p15/moe_reference.py?raw';
+import iv62Source from '../../../../code/python/p15/iv62.py?raw';
+
+A feed-forward network applies the same small network to every token. A **mixture of experts**, or MoE, keeps several networks and routes each token to a few of them. We will follow three two-number token vectors from router multiplication through the chosen networks to their combined output. The weights are hand-set: “expert” names a network's role, not evidence that it has learned a skill.
+
+**Learning objective:** Compute router scores, top-k dispatch and gated expert outputs.
+
+The lab computes the actual router and every admitted expert from your current inputs. The worksheets below derive its starting numbers over exact reals; the saved trace retains the binary64 operations, returned exponential values and intermediate copies. The models and checks are authored source; runtime validation remains deferred.
+
+<IV62Lab client:load />
+
+### Begin with one capacity change
+
+At **Reset example**, read the three rows in **Every original token**. The default selects experts (0,1), (1,0), and (0,1). In **Admitted flags**, the last two assignments are zero, and the corresponding slots are -1. The saved counts show four admissions, two drops and one fully lost token. Its row remains in Y as the explicit zero branch output; the input row is still present.
+
+Change **Admitted assignments per expert (capacity)** to3. The final token now has two real expert calls, and Y2 becomes [0,3/2]: its first feature cancels, although neither assignment was lost. Reset, open **Router gains**, and change only r2 to -1. The final token now keeps its expert0 route after expert2 fills: its two output coordinates equal that surviving original gate, rather than being redistributed to one. The full hand derivation appears below.
+
+All seventeen inputs are editable. The two menus choose topK and capacity; the feature, router-gain, router-bias and expert-output-gain groups reveal the fifteen continuous numerical operands. Those fields accept finite fractional values within their stated ranges, including -0. Even an unused expert gain is validated. A blank, nonfinite or out-of-range draft withholds output tables and grading until corrected; reset restores the entire starting state.
+
+Use **Calculation step**, **Previous step** and **Next step** to inspect a saved operation, including its equation, explanation and every operand. The cursor changes which step is explained; it does not create a different numerical result. Edits, reset and trace changes clear chosen exercise answers, while opening a disclosure preserves them. **Every actual saved tensor** includes all fixed banks and the true per-invocation storage. **Every saved operation** is a text fallback for all products and combine branches. The nine-occurrence native ledger distinguishes functional argument witnesses from a physical instruction trace. Focus a labelled table region to scroll wide storage tables with the keyboard. Browser, layout and accessibility behavior still await the deferred checks.
+
+Review <PrerequisiteLink id="IV-33" /> for the position-wise feed-forward network. Book II's <PrerequisiteLink id="II.4" /> develops dot products, <PrerequisiteLink id="II.10" /> explains matrix composition, and <PrerequisiteLink id="VIII.2" /> explains numerical rounding. Book III's <PrerequisiteLink id="III-16" /> connects scores with softmax, and <PrerequisiteLink id="III-41" /> develops composition of neural calculations. Those earlier calculations provide the ingredients; here the new step is deciding which networks receive which tokens.
+
+## What is being routed?
+
+A **token** here is an already embedded input position represented by two **features**, its numerical coordinates. It is not a vocabulary ID or a generated word. A **batch** groups inputs processed together. A **tensor** is an array with named axes. Input X has shape [B=1,T=3,D=2]: one batch, three token positions, two features per token. Its default rows are t0=(1,0), t1=(0,1), and t2=(1,1). Output Y keeps shape [1,3,2], including a row whose routes were all dropped.
+
+There are E=3 experts, numbered 0, 1, and 2. Each is a real **MLP**, a multilayer perceptron: an affine layer, a ReLU, and another affine layer. **Affine** means multiply and then add a bias. A **bias** is a parameter added after the products. **ReLU**, rectified linear unit, keeps a positive number and replaces a negative number with zero; at zero its output is zero. Every expert has M=3 hidden coordinates. “Hidden” means intermediate, and we will show all of them.
+
+The **router** produces a **logit**, an unrestricted preference score, for each expert. **Softmax** converts the three scores into positive normalized weights. **Top-k** selects k distinct expert IDs, with k equal to 1 or 2. A token paired with a selected expert is an **assignment**: top-2 makes two assignments per token, each carrying the entire two-coordinate vector. A **gate** multiplies an expert's output. It is not a hidden activation or a probability of the next word.
+
+**Dispatch** visits assignments and decides whether to admit them. **Capacity** C is the maximum number of admitted assignments per expert in this batch. A **slot** is an admitted assignment's zero-based position inside that expert. **Overflow** drops an assignment when its expert is full. A **partially dropped** token retains at least one admitted route and loses another; a **fully lost** token has no admitted route. The word “lost” refers to this isolated branch: the original input row is still present.
+
+The pipeline has separate jobs: scores express preferences; softmax and selected normalization form gates; admission decides which assignments exist; admitted MLPs compute feature vectors; combine adds gated vectors. A spare slot in an unselected expert does not create permission to reroute.
+
+## The complete bounded input and its units
+
+The seventeen raw fields are topK, capacity, x00, x01, x10, x11, x20, x21, r0, r1, r2, b0, b1, b2, e0, e1, e2, in that order. topK is k and capacity is C. xij is coordinate j of original token i. The three r fields scale router projections; the three b fields are router biases; the three e fields scale completed expert outputs. An expert ID is an integer identity, whereas e0 is a numerical gain for expert 0.
+
+<div class="table-scroll" role="region" aria-label="All seventeen raw inputs with defaults, domains and units" tabindex="0">
+
+| Fields | Default | Domain | Meaning / units |
+| --- | --- | --- | --- |
+| topK | 2 | integer 1 or 2 | assignments selected per token |
+| capacity | 2 | integer 0 through 3 | admitted assignments per expert per batch |
+| x00,x01,x10,x11,x20,x21 | 1,0,0,1,1,1 | each in [-2,2] | dimensionless feature coordinates |
+| r0,r1,r2 | 1,1,1 | each in [-1,1] | dimensionless router postprojection gains |
+| b0,b1,b2 | 0,0,0 | each in [-2,2] | additive score offsets, in logit units |
+| e0,e1,e2 | 1,1,1 | each in [-1,1] | dimensionless expert post-output gains |
+
+</div>
+
+All numbers must be finite. These toy features have no physical unit such as seconds or bytes. Gates and their sums are dimensionless; loads count assignments. A kept gate mass of one half is not half a token or a measured quality score.
+
+The input boundary examines all own data-field descriptors before reading their values. A **descriptor** distinguishes stored data from a getter that could execute code. Only a complete ordinary or null-prototype data record with exactly these fields is accepted. All seventeen values must be finite before domain decisions are made in the listed order; trace-prefix validation follows. There is no coercion of strings, clamping, or merging a partial supplied state with defaults. Even at C=0, unused e2 or a coordinate of a later dropped token must be valid. Invalid input withholds the result rather than showing an old success.
+
+## Shapes explain why the products are legal
+
+For one mathematical column token v=(x,y), v has shape [2,1]. The router column matrix is the transpose of the stored row-feature W_R, so W_R transpose has shape [3,2] and maps v to three scores. Expert input matrices in column form have shape [3,2]; their output matrices have shape [2,3]. A **transpose** interchanges a matrix's row and column axes. It changes storage orientation without changing the intended linear map when used consistently.
+
+In feature-last row storage, use these shapes:
+
+<div class="table-scroll" role="region" aria-label="Actual tensor shapes and named axes" tabindex="0">
+
+| Quantity | Shape and axes | Interpretation |
+| --- | --- | --- |
+| X and Y | [1,3,2], B,T,D | original input and combined output |
+| W_R | [2,3], D,Expert | router matrix |
+| full score/softmax rows | [1,3,3], B,T,Expert | all three experts for each token |
+| selected assignment metadata | [3,k], T,Rank | expert ID, decision, slot or drop marker |
+| each expert W1 | [2,3], D,HiddenFeature | two inputs to three hidden coordinates |
+| each expert hidden bias | [3], HiddenFeature | added to that expert's hidden row |
+| each expert W2 | [3,2], HiddenFeature,D | three hidden values to two output values |
+| each expert output bias | [2], D | added last to its output row |
+| admitted call input | [1,1,2], B,T,D (T is local) | one original token sent to one expert |
+| admitted call hidden and output | [1,1,3] and [1,1,2] | actual per-call intermediate and result |
+
+</div>
+
+In these stored axis names B means batch, T token position, D the two feature coordinates, and HiddenFeature the three intermediate coordinates. An admitted call has its own local T axis; its separate context identifies the original token. The full fixed banks add an outer Expert axis: W1 [3,2,3], hidden biases [3,3], W2 [3,3,2], output biases [3,2]. These shapes describe the actual saved banks; the inspector names them ExpertW1, ExpertB1, ExpertW2 and ExpertB2 under the moe prefix. Bias addition broadcasts the [3] or [2] bias to the single call's hidden or output row. No implicit transpose or broadcast across expert identities is intended.
+
+An admitted call uses local token index 0 even when it came from original t2. Its context must retain original token, selected rank, expert, slot, and source offset. The final Y assembles messages in original token order; it does not concatenate expert queues. A dropped or unselected call has no hidden/output tensor. An empty queue is metadata, not a tensor with an empty axis.
+
+## All nine router logits
+
+The fixed row-feature router bank is W_R=[[1,0,-1],[0,1,-1]]. For original token t and expert j, compute two products `p0=X[t,0]*W_R[0,j]` and `p1=X[t,1]*W_R[1,j]`. Add them directly to get u=p0+p1, multiply by rj, and add bj last: `score=(u*rj)+bj`. Do not move rj into the matrix coefficients. Even zero products remain part of the stated operation sequence.
+
+With the default gains and biases:
+
+<div class="table-scroll" role="region" aria-label="Every default router product and score" tabindex="0">
+
+| Token | Expert 0 | Expert 1 | Expert 2 |
+| --- | --- | --- | --- |
+| t0=(1,0) | `p=(1*1,0*0)=(1,0); u=1+0=1; 1*1+0=1` | `p=(1*0,0*1)=(0,0); u=0+0=0; 0*1+0=0` | `p=(1*(-1),0*(-1))=(-1,0); u=-1+0=-1; -1*1+0=-1` |
+| t1=(0,1) | `p=(0*1,1*0)=(0,0); u=0+0=0; 0*1+0=0` | `p=(0*0,1*1)=(0,1); u=0+1=1; 1*1+0=1` | `p=(0*(-1),1*(-1))=(0,-1); u=0-1=-1; -1*1+0=-1` |
+| t2=(1,1) | `p=(1*1,1*0)=(1,0); u=1+0=1; 1*1+0=1` | `p=(1*0,1*1)=(0,1); u=0+1=1; 1*1+0=1` | `p=(1*(-1),1*(-1))=(-1,-1); u=-1-1=-2; -2*1+0=-2` |
+
+</div>
+
+The third base score is -x-y. It is not -x. All tables in this lesson use the disclosed three-hidden-unit expert family and this router.
+
+## Full softmax first, selected gates second
+
+Let m be a row's largest computed score, a_j=score_j-m its **shift**, and u_j=exp(a_j) its exponential term. Here exp is the real exponential function, with exp(0)=1. Stable softmax subtracts m so every shift is nonpositive. Subtracting the same number from all scores preserves real softmax probabilities because the common exponential factor cancels.
+
+Start the full denominator at +0 and add terms in expert-ID order: Z=((+0+u0)+u1)+u2. Full probability Pj=uj/Z includes all three experts, even an expert that will not be selected. For the exact-real worksheet define q=exp(-1), d=1+q, Z0=1+q+exp(-2), Z1=q+1+exp(-2), and Z2=2+exp(-3). Subscripts on Z identify tokens.
+
+<div class="table-scroll" role="region" aria-label="All default softmax rows and full rankings" tabindex="0">
+
+| Token | Maximum; shifts | Exponential terms; ordered denominator | Full P in expert order | Full expert ranking |
+| --- | --- | --- | --- | --- |
+| t0 | 1; (0,-1,-2) | (1,q,exp(-2)); ((0+1)+q)+exp(-2)=Z0 | (1/Z0,q/Z0,exp(-2)/Z0) | (0,1,2) |
+| t1 | 1; (-1,0,-2) | (q,1,exp(-2)); ((0+q)+1)+exp(-2)=Z1 | (q/Z1,1/Z1,exp(-2)/Z1) | (1,0,2) |
+| t2 | 1; (0,0,-3) | (1,1,exp(-3)); ((0+1)+1)+exp(-3)=Z2 | (1/Z2,1/Z2,exp(-3)/Z2) | (0,1,2) |
+
+</div>
+
+Rank the actual finite logits descending, using lower expert ID only for exact computed-score ties. Selected rank 0 means first choice, not expert 0. At t1, rank 0 is expert 1. At t2, expert 0 wins the exact tie with expert 1.
+
+For k=2, add the saved selected full probabilities in rank order, starting at +0, to obtain S. Then each gate g=Pselected/S. Thus t0 has S=(0+1/Z0)+q/Z0=d/Z0; t1 has S=(0+1/Z1)+q/Z1=d/Z1; t2 has S=(0+1/Z2)+1/Z2=2/Z2. Over exact reals the selected gate pairs are (1/d,q/d), (1/d,q/d), and (1/2,1/2). For k=1, S equals the one selected positive P and g=P/P=1. Using the winner's full P as its gate would be a different policy.
+
+These cancellations explain the numbers; they do not replace the native sequence. Binary64 is the finite floating-point format used by the source implementation. It uses saved returned exponential terms, full probabilities, the ordered selected sum, and gate divisions. It does not compute exp(-2) by squaring a rounded exp(-1), or substitute the simplified real gate ratios. Display rounding never feeds arithmetic, and a rounded gate sum need not equal one exactly.
+
+### Why sorting rounded probabilities is a trap
+
+A monotone real softmax preserves score order, but finite returned probabilities can coincide after rounding. Set router gains to zero, b0=0, b1=epsilon, and b2=-1, where epsilon is the smallest positive binary64 number. The computed logits distinguish expert 1 from expert 0. Their shifted exponentials and probabilities can round equal. Sorting those equal-looking P values and choosing the lower ID could incorrectly choose expert 0 for top-1. The specified comparator selects expert 1 from the unequal logits. A displayed tie is not an exact score tie; no tolerance or extra epsilon is added to the comparator.
+
+## Admission spends per-expert capacity
+
+Reset all expert admitted counts to zero on each recomputation. Visit original tokens t0,t1,t2, and within each visit selected ranks 0 then 1. If the target expert's count is less than C, its current count becomes the slot, then that count increments. A rejection leaves the count unchanged. This is first-come token/rank order, not a global priority sort by gate size.
+
+At default k=2,C=2:
+
+<div class="table-scroll" role="region" aria-label="Default token and rank admission ledger" tabindex="0">
+
+| Visit | Token,rank,expert | Target count before | Decision / slot | Counts after (E0,E1,E2) |
+| --- | --- | --- | --- | --- |
+| 0 | t0,0,0 | 0 | admit / 0 | (1,0,0) |
+| 1 | t0,1,1 | 0 | admit / 0 | (1,1,0) |
+| 2 | t1,0,1 | 1 | admit / 1 | (1,2,0) |
+| 3 | t1,1,0 | 1 | admit / 1 | (2,2,0) |
+| 4 | t2,0,0 | 2 | drop / no slot | (2,2,0) |
+| 5 | t2,1,1 | 2 | drop / no slot | (2,2,0) |
+
+</div>
+
+There are six selected assignments, four admitted, two dropped, and one fully lost token. Loads (2,2,0) count assignments, not hidden units. Expert 2's unused capacity does not rescue t2. Metadata can use the declared integer drop marker -1; that marker is not a real slot or a feature value.
+
+Selected gates are fixed **before** capacity. Keep a sum of admitted gates and a separate sum of dropped gates, each starting at +0 in rank order. Over reals they sum to one per token. Do not compute lost mass as 1 minus kept mass, clip a rounded residual, or renormalize surviving gates. Default kept masses are (1,1,0) and lost masses (0,0,1) over the reals. Unselected full-P mass is not dropped selected-gate mass.
+
+## The full fixed expert banks
+
+For expert j, W1_j maps the two features to three hidden coordinates; W2_j maps those three values back to two output features. Let beta_j be its hidden bias and gamma_j its output bias, distinguishing them from router biases b0,b1,b2. Every beta is (0,0,0) and every gamma is (0,0). All listed matrix zeros are literal +0 in the fixed bank.
+
+<div class="table-scroll" role="region" aria-label="All three fixed expert parameter banks" tabindex="0">
+
+| Expert | W1, rows InputFeature and columns Hidden | W2, rows Hidden and columns OutputFeature | beta; gamma |
+| --- | --- | --- | --- |
+| E0 | [[1,0,1],[0,1,-1]] | [[1,0],[0,1],[1,1]] | (0,0,0); (0,0) |
+| E1 | [[1,0,1],[0,1,-1]] | [[-1,0],[0,2],[1/2,-1/2]] | (0,0,0); (0,0) |
+| E2 | [[1,-1,1],[1,1,0]] | [[1/2,1/2],[1,-1],[0,1]] | (0,0,0); (0,0) |
+
+</div>
+
+For hidden coordinate m=0,1,2, form `p0=x*W1[0,m]`, `p1=y*W1[1,m]`, their **direct sum** p0+p1, then z_m=(p0+p1)+beta_m. Apply h_m=max(+0,z_m). For output feature f=0,1, form all three products `h0*W2[0,f]`, `h1*W2[1,f]`, `h2*W2[2,f]`. Start a running sum at +0, add those products in hidden-coordinate order, then add gamma_f last. Call this completed output F_j. There is no second ReLU after F_j, so a negative output is legal.
+
+Only after both affine layers and ReLU compute the expert postgain vector `V_j=(F_j[0]*e_j,F_j[1]*e_j)`. Moving this gain inside ReLU would change the network, particularly when the gain is negative. A zero gain still follows a fully evaluated admitted MLP; it does not remove a route or refund a slot.
+
+<details>
+<summary>Every hidden product, direct sum, bias, and ReLU for all three tokens</summary>
+
+These are exact-real hand worksheets, including counterfactual pairs. In the default C=2 run, E0 and E1 on t0/t1 are admitted; E0/E1 on t2 are selected but dropped and therefore **not computed**. Every E2 pair is unselected and **not computed** in that default. At C=3, the E0/E1 t2 rows become real admitted work. In the later r2=-1,C=2 case, E2 t0/t1 become real admitted work, while E2 t2 is dropped. The tables do not claim that a sparse run evaluates all nine pairs.
+
+E0 and E1 have the same input-to-hidden bank, so this table spells out their shared arithmetic once for each token. Each occurrence is independently evaluated when that expert is admitted.
+
+<div class="table-scroll" role="region" aria-label="Every hidden product for experts zero and one" tabindex="0">
+
+| Token | Hidden 0: products, direct sum, bias, ReLU | Hidden 1: products, direct sum, bias, ReLU | Hidden 2: products, direct sum, bias, ReLU |
+| --- | --- | --- | --- |
+| t0=(1,0) | `(1*1,0*0)=(1,0); 1+0=1; z0=1+0=1; h0=max(0,1)=1` | `(1*0,0*1)=(0,0); 0+0=0; z1=0+0=0; h1=max(0,0)=0` | `(1*1,0*(-1))=(1,0); 1+0=1; z2=1+0=1; h2=max(0,1)=1` |
+| t1=(0,1) | `(0*1,1*0)=(0,0); 0+0=0; z0=0+0=0; h0=max(0,0)=0` | `(0*0,1*1)=(0,1); 0+1=1; z1=1+0=1; h1=max(0,1)=1` | `(0*1,1*(-1))=(0,-1); 0-1=-1; z2=-1+0=-1; h2=max(0,-1)=0` |
+| t2=(1,1) | `(1*1,1*0)=(1,0); 1+0=1; z0=1+0=1; h0=max(0,1)=1` | `(1*0,1*1)=(0,1); 0+1=1; z1=1+0=1; h1=max(0,1)=1` | `(1*1,1*(-1))=(1,-1); 1-1=0; z2=0+0=0; h2=max(0,0)=0` |
+
+</div>
+
+The hidden vectors are (1,0,1), (0,1,0), and (1,1,0). The third coordinate is meaningful: for t0 it contributes to both E0 outputs and both E1 outputs. It is not padding introduced to fit a helper.
+
+<div class="table-scroll" role="region" aria-label="Every hidden product for expert two" tabindex="0">
+
+| Token | Hidden 0 | Hidden 1 | Hidden 2 |
+| --- | --- | --- | --- |
+| t0=(1,0) | `(1*1,0*1)=(1,0); 1+0=1; z0=1+0=1; h0=max(0,1)=1` | `(1*(-1),0*1)=(-1,0); -1+0=-1; z1=-1+0=-1; h1=max(0,-1)=0` | `(1*1,0*0)=(1,0); 1+0=1; z2=1+0=1; h2=max(0,1)=1` |
+| t1=(0,1) | `(0*1,1*1)=(0,1); 0+1=1; z0=1+0=1; h0=max(0,1)=1` | `(0*(-1),1*1)=(0,1); 0+1=1; z1=1+0=1; h1=max(0,1)=1` | `(0*1,1*0)=(0,0); 0+0=0; z2=0+0=0; h2=max(0,0)=0` |
+| t2=(1,1) | `(1*1,1*1)=(1,1); 1+1=2; z0=2+0=2; h0=max(0,2)=2` | `(1*(-1),1*1)=(-1,1); -1+1=0; z1=0+0=0; h1=max(0,0)=0` | `(1*1,1*0)=(1,0); 1+0=1; z2=1+0=1; h2=max(0,1)=1` |
+
+</div>
+
+E2's hidden vectors are (1,0,1), (1,1,0), and (2,0,1). Its second hidden unit contributes on t1; its third contributes on t0 and t2. ReLU suppresses an actual negative preactivation on t0. Showing only two hidden coordinates would describe a different model.
+
+</details>
+
+<details>
+<summary>Every three-product output fold, output bias, and postgain</summary>
+
+For each output column, the product tuple is ordered (hidden0,hidden1,hidden2). In these tables F0 and F1 name output coordinates 0 and 1 of the expert named in that row. The following running sums explicitly start at +0, include all three products even when zero, and add the output bias last. Every zero in the real worksheet denotes the real number zero; signed native products are discussed separately below. An asterisk inside a literal arithmetic span means multiplication, not executable Python source.
+
+<div class="table-scroll" role="region" aria-label="Every output product and ordered sum for experts zero and one" tabindex="0">
+
+| Expert/token; hidden vector | Feature 0 products and running sums | Feature 1 products and running sums |
+| --- | --- | --- |
+| E0,t0; (1,0,1) | `(1*1,0*0,1*1)=(1,0,1); 0+1=1; 1+0=1; 1+1=2; F0=2+0=2` | `(1*0,0*1,1*1)=(0,0,1); 0+0=0; 0+0=0; 0+1=1; F1=1+0=1` |
+| E0,t1; (0,1,0) | `(0*1,1*0,0*1)=(0,0,0); 0+0=0; 0+0=0; 0+0=0; F0=0+0=0` | `(0*0,1*1,0*1)=(0,1,0); 0+0=0; 0+1=1; 1+0=1; F1=1+0=1` |
+| E0,t2; (1,1,0), default dropped | `(1*1,1*0,0*1)=(1,0,0); 0+1=1; 1+0=1; 1+0=1; F0=1+0=1` | `(1*0,1*1,0*1)=(0,1,0); 0+0=0; 0+1=1; 1+0=1; F1=1+0=1` |
+| E1,t0; (1,0,1) | `(1*(-1),0*0,1*(1/2))=(-1,0,1/2); 0-1=-1; -1+0=-1; -1+1/2=-1/2; F0=-1/2+0=-1/2` | `(1*0,0*2,1*(-1/2))=(0,0,-1/2); 0+0=0; 0+0=0; 0-1/2=-1/2; F1=-1/2+0=-1/2` |
+| E1,t1; (0,1,0) | `(0*(-1),1*0,0*(1/2))=(0,0,0); 0+0=0; 0+0=0; 0+0=0; F0=0+0=0` | `(0*0,1*2,0*(-1/2))=(0,2,0); 0+0=0; 0+2=2; 2+0=2; F1=2+0=2` |
+| E1,t2; (1,1,0), default dropped | `(1*(-1),1*0,0*(1/2))=(-1,0,0); 0-1=-1; -1+0=-1; -1+0=-1; F0=-1+0=-1` | `(1*0,1*2,0*(-1/2))=(0,2,0); 0+0=0; 0+2=2; 2+0=2; F1=2+0=2` |
+
+</div>
+
+The E0/E1 t2 rows above are counterfactual at default capacity 2. They become admitted computations when only capacity increases to 3. Their presence in a worksheet never authorizes evaluating a rejected expert in the producer.
+
+<div class="table-scroll" role="region" aria-label="Every output product and ordered sum for expert two, counterfactual in the default" tabindex="0">
+
+| Expert/token; hidden vector | Feature 0 products and running sums | Feature 1 products and running sums |
+| --- | --- | --- |
+| E2,t0; (1,0,1) | `(1*(1/2),0*1,1*0)=(1/2,0,0); 0+1/2=1/2; 1/2+0=1/2; 1/2+0=1/2; F0=1/2+0=1/2` | `(1*(1/2),0*(-1),1*1)=(1/2,0,1); 0+1/2=1/2; 1/2+0=1/2; 1/2+1=3/2; F1=3/2+0=3/2` |
+| E2,t1; (1,1,0) | `(1*(1/2),1*1,0*0)=(1/2,1,0); 0+1/2=1/2; 1/2+1=3/2; 3/2+0=3/2; F0=3/2+0=3/2` | `(1*(1/2),1*(-1),0*1)=(1/2,-1,0); 0+1/2=1/2; 1/2-1=-1/2; -1/2+0=-1/2; F1=-1/2+0=-1/2` |
+| E2,t2; (2,0,1) | `(2*(1/2),0*1,1*0)=(1,0,0); 0+1=1; 1+0=1; 1+0=1; F0=1+0=1` | `(2*(1/2),0*(-1),1*1)=(1,0,1); 0+1=1; 1+0=1; 1+1=2; F1=2+0=2` |
+
+</div>
+
+All three E2 rows are unselected, noncomputed counterfactuals in the default. The later r2 edit admits the first two, not the third.
+
+With default unit postgains, the separate coordinate multiplications are:
+
+<div class="table-scroll" role="region" aria-label="Every expert postgain worksheet and execution status" tabindex="0">
+
+| Expert/token | Postgain vector `V=(e*F0,e*F1)` | Default execution status |
+| --- | --- | --- |
+| E0,t0 | `(1*2,1*1)=(2,1)` | admitted |
+| E1,t0 | `(1*(-1/2),1*(-1/2))=(-1/2,-1/2)` | admitted |
+| E1,t1 | `(1*0,1*2)=(0,2)` | admitted |
+| E0,t1 | `(1*0,1*1)=(0,1)` | admitted |
+| E0,t2 | `(1*1,1*1)=(1,1)` | dropped: worksheet only |
+| E1,t2 | `(1*(-1),1*2)=(-1,2)` | dropped: worksheet only |
+| E2,t0 | `(1*(1/2),1*(3/2))=(1/2,3/2)` | unselected: worksheet only |
+| E2,t1 | `(1*(3/2),1*(-1/2))=(3/2,-1/2)` | unselected: worksheet only |
+| E2,t2 | `(1*1,1*2)=(1,2)` | unselected: worksheet only |
+
+</div>
+
+The short real formulas E0=(h0+h2,h1+h2), E1=(-h0+h2/2,2h1-h2/2), E2=(h0/2+h1,h0/2-h1+h2) help interpret the matrices. They are not alternate kernels: the source must retain the three products, initial +0, all additions and final output bias.
+
+</details>
+
+## Combine the default admitted messages
+
+For every original token and output feature, start Y at +0 and visit selected ranks ascending. An admitted assignment contributes g×V, using its postgain output. A dropped assignment contributes literal policy +0, which is then added; there is no multiplication by an imaginary expert result. This distinction preserves the record of work that actually occurred.
+
+For t0 the rank-0 E0 message is (2/d,1/d), and the rank-1 E1 message is (-q/(2d),-q/(2d)). Therefore:
+
+- Y[t0,0]=(0+2/d)+(-q/(2d))=(2-q/2)/d.
+- Y[t0,1]=(0+1/d)+(-q/(2d))=(1-q/2)/d.
+
+For t1 the rank-0 E1 message is (0,2/d), and rank-1 E0 is (0,q/d). Thus Y[t1,0]=(0+0)+0=0 and Y[t1,1]=(0+2/d)+q/d=(2+q)/d. For t2 both assignments drop. Each coordinate is (0+0)+0=0 by the branch's explicit policy, without evaluating either MLP.
+
+The default exact-real output is consequently Y=(((2-q/2)/d,(1-q/2)/d),(0,(2+q)/d),(0,0)). This notation lists token rows inside the one batch. The first row contains cancellation: E1's negative message subtracts from E0's positive one. A gate is positive while an expert's output can be negative, so a gated combination need not behave like a probability vector.
+
+## Change capacity without changing the router
+
+With k fixed at 2, raising C from 2 to 3 preserves all scores, full P, selected gates and the first four admission decisions. The last two visits now admit E0 and E1 on t2 into their respective slot 2. Their hidden and output products are the t2 worksheet rows above. Its messages are (1/2)×(1,1)=(1/2,1/2) and (1/2)×(-1,2)=(-1/2,1). Hence Y2=((0+1/2)-1/2,(0+1/2)+1)=(0,3/2). The first feature cancels exactly over reals although both routes are admitted. Counts become (3,3,0), with six admissions and no drops.
+
+Lower C to 1 instead. Only t0's E0 and E1 assignments admit, at slot 0. Both t1 routes and both t2 routes reject without incrementing counts. Loads are (1,1,0), admissions 2, drops 4, fully lost tokens 2. Y0 retains its default expression; Y1=Y2=(0,0). The per-token real kept/lost masses are (1,0), (0,1), and (0,1).
+
+At C=0 every visit rejects because a zero count is not less than zero. All three tokens are fully lost; loads are (0,0,0). There are six drops at top-2 or three at top-1, and no expert invocation. The router still computes all nine logits, nine exponentials, full P, ranks and selected gates. A zero-capacity calculation is not an empty or invalid softmax, and it does not excuse invalid inactive raw fields.
+
+Now change only topK to 1. The default winning experts are E0 for t0, E1 for t1, E0 for t2. Each selected gate is exactly P/P=1, rather than the winning full probability. At C=1, t0/E0 slot0 and t1/E1 slot0 admit, then t2/E0 rejects: loads (1,1,0), two admissions, one drop, Y=((2,1),(0,2),(0,0)). At C=2, t2/E0 admits into slot1, making loads (2,1,0) and Y2=(1,1). C=3 gives that same top-1 admission pattern; no expert can be selected more than once per original token, so three slots always suffice here.
+
+## One router gain exposes a partial drop
+
+Return to default X,k=2,C=2 and all default gains/biases, then change **only r2 from 1 to -1**. Expert 2's three base projections remain -1,-1,-2, but scaling and bias now give (-1)×(-1)+0=1, (-1)×(-1)+0=1, (-2)×(-1)+0=2. Other logits are unchanged.
+
+<div class="table-scroll" role="region" aria-label="Changed router r2: all logits, softmax rows and selected gates" tabindex="0">
+
+| Token | All logits; maximum; shifts | Full exp terms; full P | Selected IDs; real gates |
+| --- | --- | --- | --- |
+| t0 | (1,0,1); 1; (0,-1,0) | (1,q,1); (1,q,1)/(2+q) | (0,2); (1/2,1/2) |
+| t1 | (0,1,1); 1; (-1,0,0) | (q,1,1); (q,1,1)/(2+q) | (1,2); (1/2,1/2) |
+| t2 | (1,1,2); 2; (-1,-1,0) | (q,q,1); (q,q,1)/(1+2q) | (2,0); (1/d,q/d) |
+
+</div>
+
+Each full denominator still folds from +0 in expert order: ((0+1)+q)+1, ((0+q)+1)+1, and ((0+q)+q)+1. For t0/t1 the two equal selected probabilities sum to 2/(2+q), giving equal gates. For t2 the selected sum is (0+1/(1+2q))+q/(1+2q)=d/(1+2q), giving the displayed gates over reals. These are full softmax rows followed by selected normalization, not a direct two-expert softmax substitute.
+
+<div class="table-scroll" role="region" aria-label="Changed router r2: token and rank admission ledger" tabindex="0">
+
+| Visit | Token,rank,expert | Count before | Decision / slot | Counts after |
+| --- | --- | --- | --- | --- |
+| 0 | t0,0,0 | 0 | admit / 0 | (1,0,0) |
+| 1 | t0,1,2 | 0 | admit / 0 | (1,0,1) |
+| 2 | t1,0,1 | 0 | admit / 0 | (1,1,1) |
+| 3 | t1,1,2 | 1 | admit / 1 | (1,1,2) |
+| 4 | t2,0,2 | 2 | drop / no slot | (1,1,2) |
+| 5 | t2,1,0 | 1 | admit / 1 | (2,1,2) |
+
+</div>
+
+Now E2 really runs on t0 and t1, using the complete products above. The real coordinate folds are:
+
+- `Y0=((0+(1/2)*2)+(1/2)*(1/2),(0+(1/2)*1)+(1/2)*(3/2))=(5/4,5/4)`.
+- `Y1=((0+(1/2)*0)+(1/2)*(3/2),(0+(1/2)*2)+(1/2)*(-1/2))=(3/4,3/4)`.
+- `Y2=((0+0)+(q/d)*1,(0+0)+(q/d)*1)=(q/d,q/d)`.
+
+E2's t2 hidden/output values remain **not computed**: its rank-0 assignment dropped. E0's t2 call is admitted and computes (1,1), but retains its original gate q/d. Y2=(1,1) would silently renormalize after the drop and violate this policy. Final loads are (2,1,2): five admitted assignments, one dropped assignment, zero fully lost tokens, and one partially dropped token. For t2, real kept mass is q/d and lost mass is 1/d. Dropping rank 0 does not imply dropping the whole token.
+
+## Zero output does not diagnose a fully lost token
+
+A token is fully lost exactly when it has no admitted assignments. Inspect decisions, not the norm or appearance of Y. Three distinct mechanisms can produce zeros:
+
+- Capacity 0 gives policy zeros without any MLP work.
+- At default capacity 3, t2's first feature is zero by cancellation while both experts are admitted and its second feature is 3/2.
+- Set e0=e1=e2=0 at default capacity 2. All four previously admitted MLPs still run and consume slots, then postgain products vanish. Y0 and Y1 are zero vectors with admitted routes; only t2 is fully lost. Kept mass for the first two remains one over reals.
+
+All-zero input is another distinction. With all six X coordinates zero and default router settings, every score is zero, terms are (1,1,1), Z=3, full P=(1/3,1/3,1/3), and top-2 selects (0,1) with gates (1/2,1/2). Because this specific expert bank has zero biases, its hidden values and expert outputs are zero. At C=3 all six assignments admit and all three output vectors are zero, with no fully lost token. Networks with nonzero biases need not have that zero-input property; it follows from the disclosed bank, not the phrase “MLP.”
+
+Zero router gains are different again. With default nonzero X and r0=r1=r2=0, all router biases zero, every token ties and chooses IDs (0,1) at top-2. At C=3 the unchanged expert products combine to Y0=(3/4,1/4), Y1=(0,3/2), Y2=(0,3/2), using half-gates. At C=1 only t0 admits both routes. Exact low-ID tie-breaking concentrates traffic here; it does not balance the load.
+
+More capacity is not a theorem that every coordinate magnitude increases. In the r2=-1 case, lower C from 2 to 1. t0 still admits E0 and E2 into slot0. t1 admits E1 into slot0 but now drops E2; both t2 routes drop. Loads become (1,1,1), with three admissions, three drops, one partial token (t1) and one fully lost token (t2). t1 retains its E1 half-gate and Y1=(0,1), rather than (3/4,3/4) at C=2. Its second coordinate increased from 3/4 to 1 because dropping E2 removed the negative contribution (1/2)×(-1/2)=-1/4. Its kept mass nevertheless fell from one to one half. Lost gate mass describes routing mass, not a quality score or an output-norm guarantee.
+
+First-come capacity also couples token decisions: an earlier token can fill a slot needed later. Reordering tokens can change which input survives even though each expert's MLP is position-wise. Counts reset on edits; slots do not persist from one recomputation into the next. There is no fallback network, global fairness rule, implicit identity output, or residual addition in this isolated branch.
+
+## Finite arithmetic, native evidence, and honest limits
+
+A **native operation** here is the platform's exponential evaluation. There are exactly nine actual router exponential leaves, three per token in expert-ID order, even at C=0; there is no square root. A **leaf** records a native call's identity, operation, exact input, and returned value. A **functional witness** reconstructs the input from the same immutable saved score and maximum and saves the actual return; it is not physical interception of hardware or a timing measurement. Later arithmetic and display copies must consume that saved value rather than call exp again.
+
+The input bounds give base-projection magnitude at most 4, logit magnitude at most 6, and shifts in [-12,0]. Real exponential terms are positive, with one maximum shift zero giving exp(0)=1. The exact-real full denominator is at most 3. For the separately specified native-admission policy, use the conservative bound below 4 rather than assuming that exact-real ceiling also constrains every admitted rounded term. Finite intermediate and positive-denominator guards remain necessary.
+
+The independent authority's signed policy first binds each native ID, operation kind, and exact input word. Only then may it consider the four-adjacent-binary64-step positive-finite admission allowance; exp(0) must be exactly +1. An **adjacent step** means the next representable value, not a decimal tolerance. The authority's separately rounded real reference is independent of the canonical program's native math library. These are required source semantics, not an executed error certification, a universal accuracy guarantee for a native library, or TS/Python word parity.
+
+The maximum-score expert is always selected, so the selected sum is positive. Each gate is positive and at most one; do not infer that rounded gates sum to exactly one. Conservative hidden bounds are E0/E1 at most (2,2,4) and E2 at most (4,4,2). A loose expert-coordinate magnitude bound of 8, postgain magnitude at most 1, and at most two gated messages give a loose combined-coordinate bound of 16. This safety argument does not use an exact rounded gate sum. Tiny representable inputs may still round or underflow during products; these small shapes and bounds are not permission to discard finite guards.
+
+Binary64 distinguishes +0 and -0 even though both are the real number zero. **WORD** comparison retains every binary64 bit, including a zero sign; **VALUE** comparison handles discrete choices, IDs, decisions, and counts. The fifteen floating raw cells and computed floating operands/copies retain WORD semantics. topK and capacity use VALUE semantics, so capacity=-0 means zero capacity. Fixed bank zeros and dropped policy zeros are +0 WORD. Actual products may be -0, and must not be globally rewritten to +0. Hidden ReLU uses max(+0,z). The router and hidden affine sums directly add two products; output folds deliberately begin at +0. Reassociation or moving a gain changes that operation sequence even when real algebra looks identical.
+
+This branch has no mask, attention, training update, loss, load-balancing objective, router-gradient experiment, distributed communication, or measured performance. Top-k and admission are discrete, and ReLU has no unique derivative at zero; no gradient claim follows from the forward worksheet. All weights and dimensions are disclosed toy choices. An admission count is not a speed benchmark, and a gate is not evidence of learned expertise or language-model quality. Books I–III and the earlier mathematical kernels remain unchanged; IV08 and IV25 are source-protected, not runtime-frozen.
+
+## Use the single five-question set with its stated inputs
+
+The lab contains exactly five graded questions, each with corrective reasoning after a selection. Its first question reads the **current WHOLE saved root**: all seventeen raw values, every selected ID/gate/admission/slot, loads, loss flags and all three Y rows. It distinguishes no drops, partial drops with every token still represented, and at least one fully lost token. Zero Y is not the criterion. Moving the trace cursor clears a chosen radio answer but does not change that question's evidence or answer key.
+
+The other four prompts explicitly fix their inputs. The hidden-vector question uses default token0 and expert0 to obtain all three coordinates [1,0,1]. The top-one question fixes positive full probabilities and asks why the selected gate is P/P=1 **before** capacity. The partial-drop question changes only r2=-1 at default topK2/capacity2, follows expert2's rejection and expert0's surviving original gate, and asks for [g,g]. The rounding question fixes zero X/router gains and biases [0,epsilon,-1]; it asks why computed-logit expert1 wins even when two probabilities round equal. Current edits do not silently replace these written premises. There is no second grader in the worksheets below or in the Python panels.
+
+## Read the three complete canonical files in dependency order
+
+These panels import full repository source with `?raw`. Displaying them executes no program. The new IV62 entry and MoE helper use the unchanged IV59 support for generic fault identity, freezing, trace capture, prefix validation and indexed NumPy storage. That complete support file also contains the earlier decoder's task and checks; those older task calculations are not the MoE mechanism or its mathematical proof.
+
+### 1. Readonly IV59 generic support — complete file
+
+<PythonSource source={decoderSupportSource} />
+
+### 2. Independent scalar MoE helper — complete file
+
+Follow the helper's own scalar router: two products, direct sum, gain, bias; all three full softmax terms; computed-logit ranking; selected-P normalization; first-come expert slots; each admitted three-hidden-coordinate MLP; its post-output gain; then the original-token/rank combine. Fixed banks and unused raw operands remain captured, whereas rejected or unselected expert computations remain absent. NumPy supplies indexed storage of already computed numbers, rather than a hidden BLAS product or altered reduction order.
+
+Public `moe_state(value)`, `moe_trace()` and `evaluate_moe(value, trace, prefix)` correspond to the admitted state, exact generic trace factory alias and complete helper result. The Python scalar/native capture completes before its public trace callbacks; serialization copies saved operands and returns, without another exponential or a floating-point reconstruction of the mechanism. TypeScript appends frames during its own calculation. Consequently a callback failure is not a claim of the same physical arithmetic instant in both languages. Both enforce input/domain/prefix preflight before numerical work and expose the original-token context separately from local FFN token0.
+
+<PythonSource source={moeReferenceSource} />
+
+### 3. IV62 entry and ordinary command line — complete file
+
+`derive_iv62(value)` accepts one complete state; it does not merge a supplied partial state with defaults. `DEFAULT_IV62` provides the reset worksheet. The zero-argument `run()` reads process arguments: no arguments selects that default, a JSON argument supplies a full replacement, `-` reads one full state from stdin, and `--self-check` is explicit local checking. Known input faults have a typed unavailable record; unsupported command-line modes are usage errors. Unknown exceptions are not a fabricated successful numerical result.
+
+Imports and ordinary calculations do not invoke self-checks. Explicit checks refuse optimized Python (`-O`); ordinary input guards remain active. These canonical checks are local regressions, not a second RN authority. The separate independent oracle owns complete captured-record/native admission and exact copy/WORD/VALUE verification. A native return recorded by Python is not proof that its library agrees word-for-word with TypeScript or an exact-real exponential.
+
+<PythonSource source={iv62Source} />
+
+The panels are provided for later execution. Canonical parity, independent numerical admission, types/builds, browser rendering, accessibility and offline checks all remain UNRUN under the FluxGeo hold.
+
+## Carry the policy forward
+
+Keep five concrete ideas: router scores choose distinct experts; full softmax and selected gates are different quantities; capacity counts admitted assignments in a declared order; each admitted expert computes a complete three-hidden-unit MLP; combining retains original gates after drops. Inspect decisions to distinguish full loss from zero or cancelling messages. The next curriculum topic, Quantization and Numerical Approximation, asks what changes when numerical representations themselves are restricted; it is a later lesson, not an implemented continuation claimed here.
+
+All computational checks, canonical parity, source-schema/type/build checks, browser rendering, accessibility, offline behavior, and grading checks remain **UNRUN** under the FluxGeo hold. This worksheet does not advance the owner source-acceptance gate.
