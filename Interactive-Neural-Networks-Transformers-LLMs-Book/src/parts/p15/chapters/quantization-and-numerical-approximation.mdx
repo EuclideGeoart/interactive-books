@@ -1,0 +1,354 @@
+---
+chapterId: IV-63
+title: "Quantization and Numerical Approximation"
+description: "Reconstruct six weights from small integer codes, follow every output contribution, and distinguish clipping, rounding, saturation and independently measured squared errors."
+prerequisites: [IV-59, VIII.1]
+---
+
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import PythonSource from '../../../ui/PythonSource.astro';
+import IV63Lab from '../IV63Lab';
+import decoderSource from '../../../../code/python/p15/decoder_reference.py?raw';
+import quantizationSource from '../../../../code/python/p15/quantization_reference.py?raw';
+import entrySource from '../../../../code/python/p15/iv63.py?raw';
+
+A weight tells us how much one input contributes to an answer. Suppose we keep a small integer label for each weight, then reconstruct an approximate weight when we need it. How much does the answer change? We can answer that question with six weights and three inputs, without hiding the arithmetic inside a large language model.
+
+**Learning objective:** Quantize small weight tensors and measure reconstructed output error.
+
+The numbers here are hand-set teaching inputs, not learned parameters or measurements. The worksheets below are manual derivations, not printed program results. The lab computes the original, clipped and reconstructed answers from the same three inputs. All runtime and browser checks remain UNRUN.
+
+<IV63Lab client:load />
+
+### Explore the saved calculation
+
+Start with the two menus: choose 2, 3, 4 or 8 bits, then one scale for the whole tensor or a separate scale for each output column. The clipping threshold accepts any finite value from 1/4 to 4. Open the weight and input groups to edit all six weights and three inputs, each from -4 to 4. These ten number fields are continuous; weights and inputs also admit signed zero. **Reset example** restores all twelve defaults. Changing an input changes the answer even when the weight codes stay the same.
+
+An empty, malformed, nonfinite or out-of-range draft withholds all computed outputs, trace, inspectors and graded questions; correct it or reset. A valid draft can instead reach a model boundary: if a nonzero calibration span produces a stored scale of zero, the whole result is unavailable with its reason. The lab hides all computed evidence and grades in that case too. It does not display the helper's retained partial collector as a successful calculation.
+
+Use **Previous step**, **Calculation step** or **Next step** to seek through immutable saved operations. Selection highlights the chosen frame; it does not change the complete current outputs or the fifth question's premise. Editing starts a fresh calculation at the first step. Editing, reset and seeking clear answers; opening an inspection disclosure preserves them. The lab's five radio questions give corrective explanations immediately after a selection. Their first four worksheets name fixed inputs; only the fifth follows your current complete saved calculation.
+
+Read the saved group bounds, span, scale and zero point beside their policy. Open a group's details for every fit operand, fit partial and computed code stage. An all-zero group omits four arithmetic tensors—ZeroPointOperands, RoundedZero, Scaled and IntegerStages—and gives the saved reasons under **Arithmetic not performed**. Its policy values remain visible. A mixed pair of output groups keeps the nonzero group's actual arithmetic.
+
+The three affine tables retain every product and partial sum. Each of the six error disclosures retains direct residuals, squares, absolute values, underflow flags and both reduction partials. If SSE is zero, compare maxAbs and the squared-underflow flags before calling the outputs equal. The **Complete tensor fallback** shows every saved cell with its shape, axes, dtype, provenance and declared precision; the **Complete operation fallback** shows every field and operand of every frame. The house inspector also exposes all scalar aliases and text evidence. These views read saved values; display precision never changes a later operand.
+
+## Start with the weights and their meanings
+
+A **tensor** is an array with named axes. A matrix is a two-axis tensor. Our weight matrix has three **input-feature rows** and two **output-feature columns**:
+
+$$
+W=\begin{bmatrix}-1&1/4\\0&1/2\\2&3/4\end{bmatrix},
+\qquad x=(1,2,-1),\qquad y=xW.
+$$
+
+A feature is one numerical coordinate. The input storage has shape `[3]`, the weights `[3,2]`, and the output `[2]`. Index i selects input feature 0, 1 or 2; index j selects output feature 0 or 1. Thus W[i,j] connects input i to output j. Written with an explicit sample axis, `[1,3]` times `[3,2]` gives `[1,2]`: the two lengths 3 match because we sum over input features.
+
+This is **row-feature storage**. In the column-vector convention of earlier books, the same operation is W transposed times the input column: `[2,3]` times `[3,1]` gives `[2,1]`. An output **channel** here means a column of W, not a row. No bias or activation is added.
+
+Review <PrerequisiteLink id="IV-59">IV-59, Decoder-Only Transformer Anatomy</PrerequisiteLink> for row-feature products and the place of weights in a decoder. Review <PrerequisiteLink id="VIII.1">Book II VIII.1, Floating-point representation</PrerequisiteLink> for stored binary numbers. VIII.1 refers to Book II, not Book IV's positional-information Part. This lesson isolates one small multiplication; it does not quantize that decoder.
+
+All toy values are dimensionless, but keep their roles separate. A scale has weight units per code step. Weight differences have weight units; output differences have input-times-weight units. Squaring a difference squares those units.
+
+The selected input contract has twelve fields, in order:
+
+<div class="table-scroll" role="region" aria-label="Twelve selected quantization inputs and their bounds" tabindex="0">
+
+| Field | Meaning | Selected default | Allowed values |
+| --- | --- | --- | --- |
+| bits | Logical code width b | 2 | 2, 3, 4 or 8 |
+| mode | Scale grouping | 0 | 0: whole tensor; 1: each output column |
+| clip | Symmetric threshold c | 2 | 1/4 through 4 |
+| w00, w01 | Input-feature 0 weights | -1, 1/4 | Each -4 through 4 |
+| w10, w11 | Input-feature 1 weights | 0, 1/2 | Each -4 through 4 |
+| w20, w21 | Input-feature 2 weights | 2, 3/4 | Each -4 through 4 |
+| x0, x1, x2 | Input features | 1, 2, -1 | Each -4 through 4 |
+
+</div>
+
+All operands must be actual finite numbers. An all-zero weight group does not make an invalid input acceptable. Changing bits changes the available integer labels; changing mode changes which weights share calibration. Changing c can change both clipping and calibration. Changing x changes output contributions without changing the weight codes.
+
+## Turn weights into codes, then back into weights
+
+**Quantization** replaces weights by a limited set of representable choices. A **code** q is an integer label. With b bits, there are 2 to the power b labels; write their largest value as Q, so Q equals that number minus one. At b=2 the codes are 0, 1, 2 and 3.
+
+First **clip** every original weight to the interval from -c to c. Call the resulting matrix C. Clipping selects the nearer endpoint for a weight outside the interval; equality with an endpoint is not clipping. Keep W as well as C, so the original calculation remains a separate reference.
+
+**Calibration** fits a range to a group of clipped weights. Per-tensor mode uses all six cells, in row order. Per-output-channel mode fits column 0 using rows 0, 1, 2, then column 1 in that same row order. Always include zero: a is the smallest of zero and the group cells, d is the largest, and h is d minus a. Including zero ensures that a constant positive group still has positive span; it does not get mistaken for an all-zero group.
+
+Two rounding operations need different names. **RN** rounds one arithmetic result to the binary64 floating-point format, using nearest/even. **RNE** rounds an already stored number to an integer, with halfway ties choosing the even integer. Display formatting is neither operation and must never feed back into the calculation.
+
+For a nonzero span, follow these stages. After computing s, require it to be strictly positive; if it rounded to zero, stop before computing t or any cell quotient.
+
+$$
+h=\operatorname{RN}(d-a),\quad s=\operatorname{RN}(h/Q),\quad
+ t=\operatorname{RN}((-a)/s),\quad z=\operatorname{clamp}(\operatorname{RNE}(t),0,Q).
+$$
+
+Here clamp means restrict to the indicated interval. The positive **scale** s is the weight increment for one code step. The integer **zero point** z is the code that reconstructs zero. For each clipped weight C[i,j], compute:
+
+$$
+v=\operatorname{RN}(C[i,j]/s),\quad r=\operatorname{RNE}(v),\quad u=r+z,\quad
+q=\operatorname{clamp}(u,0,Q),\quad k=q-z,\quad R[i,j]=\operatorname{RN}(ks).
+$$
+
+R is the reconstructed weight matrix. **Dequantization** is this reconstruction, not recovery of discarded information. The additions and subtractions between these bounded integers are exact. The zero point is subtracted from each code before multiplication by s; it is not an output bias. Unsigned code 0 can therefore represent a negative weight.
+
+Why fit groups separately? A column whose weights occupy a narrow interval can use a finer grid than a whole matrix whose other column has a large span. This uses two scale/zero-point pairs instead of one. It creates a useful choice to investigate, not a universal quality guarantee.
+
+### Halfway means exactly halfway, including for negative numbers
+
+Let n be the greatest integer no larger than the stored quotient v, and let f=v-n. Choose n when f is below 1/2, n+1 when it is above 1/2, and the even neighbor when f equals 1/2. Floor is not truncation toward zero: for v=-3/2, n=-2 and f=1/2.
+
+<div class="table-scroll" role="region" aria-label="Nearest-even decisions at negative and positive halfway values" tabindex="0">
+
+| Stored quotient v | -5/2 | -3/2 | -1/2 | 1/2 | 3/2 | 5/2 |
+| --- | --- | --- | --- | --- | --- | --- |
+| RNE(v) | -2 | -2 | 0 | 0 | 2 | 2 |
+
+</div>
+
+Integer zero is canonical positive zero. Floating-point operands retain their zero signs. Do not use a near-half tolerance or round a displayed decimal first. JavaScript's Math.round uses a different halfway convention.
+
+**Round before adding z.** With v=1/2 and z=1, the selected stages give RNE(1/2)+1=1. Moving the addition inside gives RNE(3/2)=2. At v=-1/2, the selected stages give 1, while RNE(-1/2+1)=0. Both changes select a different code. This stage order is part of this lesson's policy; other quantizers need their own disclosed rules.
+
+## Every default cell, product and partial sum
+
+For the default c=2, clipping changes nothing: C=W. At b=2, per-tensor calibration gives a=-1, d=2, h=3, s=1, t=1 and z=1. The reconstruction endpoints are -1 and 2.
+
+<div class="table-scroll" role="region" aria-label="Every default weight through clipping quantization and reconstruction" tabindex="0">
+
+| Cell [i,j] | Original W | Clipped C | v=C/s | r | Candidate u | Code q | Centered k | Reconstructed R |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| [0,0] | -1 | -1 | -1 | -1 | 0 | 0 | -1 | -1 |
+| [0,1] | 1/4 | 1/4 | 1/4 | 0 | 1 | 1 | 0 | 0 |
+| [1,0] | 0 | 0 | 0 | 0 | 1 | 1 | 0 | 0 |
+| [1,1] | 1/2 | 1/2 | 1/2 | 0 | 1 | 1 | 0 | 0 |
+| [2,0] | 2 | 2 | 2 | 2 | 3 | 3 | 2 | 2 |
+| [2,1] | 3/4 | 3/4 | 3/4 | 1 | 2 | 2 | 1 | 1 |
+
+</div>
+
+The reconstructed rows are (-1,0), (0,0), (2,1). Every clipping flag is zero, and every saturation flag is zero. Two cells occupy endpoint codes, yet neither needed a code clamp. Three cells use code z=1 and reconstruct zero.
+
+Compute three separate outputs: y=xW, yC=xC and yR=xR. For each path, visit output column 0 then 1. Start a fresh running sum at literal +0. For input rows 0, 1, 2, first round the product, then round its addition to the previous partial sum. Retain zero products; do not combine multiplication and addition into one fused operation or reorder a reduction.
+
+<div class="table-scroll" role="region" aria-label="Complete default original clipped and reconstructed products and partial sums" tabindex="0">
+
+| Path / output column | Product for i=0 | Product for i=1 | Product for i=2 | Three partial sums from +0 | Output |
+| --- | --- | --- | --- | --- | --- |
+| Original / 0 | 1 times -1 = -1 | 2 times 0 = 0 | -1 times 2 = -2 | -1, -1, -3 | -3 |
+| Original / 1 | 1 times 1/4 = 1/4 | 2 times 1/2 = 1 | -1 times 3/4 = -3/4 | 1/4, 5/4, 1/2 | 1/2 |
+| Clipped / 0 | -1 | 0 | -2 | -1, -1, -3 | -3 |
+| Clipped / 1 | 1/4 | 1 | -3/4 | 1/4, 5/4, 1/2 | 1/2 |
+| Reconstructed / 0 | 1 times -1 = -1 | 2 times 0 = 0 | -1 times 2 = -2 | -1, -1, -3 | -3 |
+| Reconstructed / 1 | 1 times 0 = 0 | 2 times 0 = 0 | -1 times 1 = -1 | 0, 0, -1 | -1 |
+
+</div>
+
+All these values are dyadic fractions, meaning their denominators are powers of two, and these small operations are exactly representable in binary64. The table suppresses floating zero signs for readability; it makes no assertion that all zero products have the same word. Fractions here express a manual calculation, not a machine run.
+
+### Three error families, each with its own reference
+
+An error means computed minus reference. Compute clipping differences C-W, quantization differences R-C and total differences R-W independently. For outputs, independently subtract yC-y, yR-yC and yR-y. Even though their signed decomposition holds over exact real numbers, rounded component differences must not be added to manufacture a direct total difference.
+
+**SSE**, sum of squared errors, is obtained by squaring every difference and adding from +0 in declared order. **maxAbs** is the greatest absolute difference, starting its comparison fold at +0. SSE has squared units; maxAbs has the original units. The Euclidean norm would take a square root of a vector SSE, and the Frobenius norm would do so for a matrix. We report SSE, not either norm, and do not perform a square root.
+
+In row-major cell order [0,0], [0,1], [1,0], [1,1], [2,0], [2,1]:
+
+<div class="table-scroll" role="region" aria-label="Default weight errors and ordered squared-error reductions" tabindex="0">
+
+| Default weight family | Six differences | Six squares | Six SSE partial sums | SSE; maxAbs |
+| --- | --- | --- | --- | --- |
+| Clipping | 0, 0, 0, 0, 0, 0 | 0, 0, 0, 0, 0, 0 | 0, 0, 0, 0, 0, 0 | 0; 0 |
+| Quantization | 0, -1/4, 0, -1/2, 0, 1/4 | 0, 1/16, 0, 1/4, 0, 1/16 | 0, 1/16, 1/16, 5/16, 5/16, 3/8 | 3/8; 1/2 |
+| Total | 0, -1/4, 0, -1/2, 0, 1/4 | 0, 1/16, 0, 1/4, 0, 1/16 | 0, 1/16, 1/16, 5/16, 5/16, 3/8 | 3/8; 1/2 |
+
+</div>
+
+The quantization and total absolute differences are 0, 1/4, 0, 1/2, 0, 1/4; their maxAbs partial values are 0, 1/4, 1/4, 1/2, 1/2, 1/2. The clipping absolute values and maxima are all zero.
+
+<div class="table-scroll" role="region" aria-label="Default output errors with distinct reference paths" tabindex="0">
+
+| Default output family | Differences in columns 0, 1 | Squares | SSE partial sums | SSE; maxAbs |
+| --- | --- | --- | --- | --- |
+| Clipping | 0, 0 | 0, 0 | 0, 0 | 0; 0 |
+| Quantization | 0, -3/2 | 0, 9/4 | 0, 9/4 | 9/4; 3/2 |
+| Total | 0, -3/2 | 0, 9/4 | 0, 9/4 | 9/4; 3/2 |
+
+</div>
+
+For the last two rows the absolute differences and running maxima are 0, 3/2. Weight SSE 3/8 and output SSE 9/4 measure different things. An input of magnitude 2 doubles its weight error contribution before output errors are squared.
+
+### Fit each output column instead
+
+Keep every default number, but use mode 1. Column 0 has a=-1, d=2, h=3, s=1, t=1, z=1; its v values are -1,0,2, its r values -1,0,2, codes 0,1,3, centered values -1,0,2 and reconstructed values -1,0,2. Column 1 has a=0, d=3/4, h=3/4, s=1/4, t=0, z=0; its v and r values are 1,2,3, codes 1,2,3, centered values 1,2,3 and reconstructed values 1/4,1/2,3/4. No candidate is clamped.
+
+Every numerical weight is reconstructed exactly in this default. The reconstructed products for column 0 are -1,0,-2, with partial sums -1,-1,-3. For column 1 they are 1/4,1,-3/4, with partial sums 1/4,5/4,1/2. Original and clipped paths remain as above. All three weight-error families and all three output-error families have zero differences, squares, SSE and maxAbs. This is a property of these values; edited signed zeros still require a separate word comparison.
+
+## Clipping, endpoint occupancy and saturation are different events
+
+Use the original default matrix, bits 2 and global mode, but change c to 3/4. This is a separate manual intervention with a dyadic scale. The clipped rows become (-3/4,1/4), (0,1/2), (3/4,3/4). Only W[0,0] and W[2,0] are clipped. W[2,1] equals c and is not clipped.
+
+Now a=-3/4, d=3/4, h=3/2, s=1/2, t=3/2 and z=2. The grid endpoints are -1 and 1/2: a reconstructed endpoint can lie outside the fitted interval after the zero point is rounded.
+
+<div class="table-scroll" role="region" aria-label="Every cell in the symmetric clipping intervention" tabindex="0">
+
+| Cell | W | C | v | r | u | q | k | R | Clipped? | Saturated? |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| [0,0] | -1 | -3/4 | -3/2 | -2 | 0 | 0 | -2 | -1 | yes | no |
+| [0,1] | 1/4 | 1/4 | 1/2 | 0 | 2 | 2 | 0 | 0 | no | no |
+| [1,0] | 0 | 0 | 0 | 0 | 2 | 2 | 0 | 0 | no | no |
+| [1,1] | 1/2 | 1/2 | 1 | 1 | 3 | 3 | 1 | 1/2 | no | no |
+| [2,0] | 2 | 3/4 | 3/2 | 2 | 4 | 3 | 1 | 1/2 | yes | yes |
+| [2,1] | 3/4 | 3/4 | 3/2 | 2 | 4 | 3 | 1 | 1/2 | no | yes |
+
+</div>
+
+**Saturation** means the candidate u is strictly below 0 or above Q, so the integer clamp changes it. **Endpoint occupancy** only means the final q is 0 or Q. Here four cells occupy endpoints; two saturate. One clipped cell does not saturate, and one saturating cell was never clipped. Neither flag can be inferred from the other.
+
+Original products and partial sums remain those in the default worksheet; y=(-3,1/2). Compute the other two paths afresh:
+
+<div class="table-scroll" role="region" aria-label="Clipping intervention output products and partial sums" tabindex="0">
+
+| Path / column | Three products in input order | Three partial sums | Output |
+| --- | --- | --- | --- |
+| Clipped / 0 | -3/4, 0, -3/4 | -3/4, -3/4, -3/2 | -3/2 |
+| Clipped / 1 | 1/4, 1, -3/4 | 1/4, 5/4, 1/2 | 1/2 |
+| Reconstructed / 0 | -1, 0, -1/2 | -1, -1, -3/2 | -3/2 |
+| Reconstructed / 1 | 0, 1, -1/2 | 0, 1, 1/2 | 1/2 |
+
+</div>
+
+<div class="table-scroll" role="region" aria-label="Clipping intervention direct weight errors and squared units" tabindex="0">
+
+| Weight family | Row-major differences | Row-major squares | SSE; maxAbs |
+| --- | --- | --- | --- |
+| Clipping | 1/4, 0, 0, 0, -5/4, 0 | 1/16, 0, 0, 0, 25/16, 0 | 13/8; 5/4 |
+| Quantization | -1/4, -1/4, 0, 0, -1/4, -1/4 | 1/16, 1/16, 0, 0, 1/16, 1/16 | 1/4; 1/4 |
+| Total | 0, -1/4, 0, 0, -3/2, -1/4 | 0, 1/16, 0, 0, 9/4, 1/16 | 19/8; 3/2 |
+
+</div>
+
+Clipping output difference is (3/2,0), with squares (9/4,0), SSE 9/4 and maxAbs 3/2. Quantization output difference is (0,0), with zero squares, SSE and maxAbs. Total output difference is (3/2,0), with squares (9/4,0), SSE 9/4 and maxAbs 3/2. Zero output error relative to C conceals the error relative to W if we show only one reference. Weight SSEs do not add: 13/8+1/4 differs from 19/8 because squaring a sum includes cross terms.
+
+## A valid zero-group policy is different from scale underflow
+
+If all clipped cells in a group are numerically zero, its span is zero. Choose the explicit policy s=1, z=0, every code 0 and every reconstructed weight +0. Scale 1 is a convention, not an estimated resolution. Save the fitted bounds and policy decision. There was no division for a zero-point ratio or cell quotient, no integer rounding of such a quotient, and no arithmetic reconstruction to pretend happened. Those stages are uncomputed, rather than fabricated rows of arithmetic zeros. A zero column can coexist with a nonzero column in mode 1.
+
+For contrast, set column 0 to (0,0,m), where m is the smallest positive binary64 subnormal, 2 to the power -1074, and column 1 to zero. Use mode 1, bits 2 and c=2. The positive span of column 0 is m, but RN(m/3)=0. This is a nonzero group whose scale underflowed. Stop before dividing by that zero scale, with the selected unavailable reason: **A nonzero calibration span produced a zero scale; choose a larger span or fewer bits.** This particular minimum-subnormal example fails even at the smallest allowed bit width; increasing its span is necessary within this lesson's choices. An epsilon or substituting scale 1 changes the computation. The valid zero column cannot repair the other column's failure.
+
+**Underflow** means a result is too tiny for its ordinary representation; gradual underflow permits subnormal numbers, and some operations round to zero. There is a second place to notice it: a nonzero error e can have RN(e times e)=0. Keep e, its absolute value and an explicit squared-error-underflow indicator, true exactly when e is nonzero and its computed square is zero. A zero SSE can therefore hide a nonzero residual.
+
+For a concrete manual example, retain the default first column (-1,0,2), replace the second column by (2 to the power -600,0,0), and use global mode, bits 2 and c=2. The span is 3 and scale is 1, so this is not scale underflow. The tiny positive weight rounds to integer 0 and reconstructs 0. Its difference is negative 2 to the power -600, but its square, 2 to the power -1200, rounds to +0. All other weights reconstruct exactly. Weight SSE is numerically zero while maxAbs is positive, 2 to the power -600, and that cell's squared-error-underflow indicator is true. Preserve the residual rather than replacing it with the square's zero.
+
+Binary64 also distinguishes +0 and -0 words. Clipping can retain an original -0, while the zero-group reconstruction policy assigns +0. Their arithmetic difference can be zero although their words differ. Hence zero SSE is neither a proof of word identity nor, by itself, a proof that every residual was zero. Codes, indices and integer choices have value semantics; floating operands and copies retain their words.
+
+## Why the stored scale can change an integer code
+
+This counterexample concerns actual rounding stages, not a decimal display. Replace W by rows (0,0), (1 minus 2 to the power -53,0), (2,0); choose x=(0,1,0), bits 2, global mode and c=2. All input weights are exactly representable. The lower bound is 0, upper bound 2, span 2 and zero point 0.
+
+With an ideal, unrounded scale s*=2/3, the middle quotient is:
+
+$$
+(1-2^{-53})/(2/3)=3/2-3\,2^{-54}.
+$$
+
+It is strictly below 3/2, so ideal integer RNE chooses code 1. But the stored scale is different. Let D=6004799503160661, so 3D equals 2 to the power 54 minus one. Then:
+
+$$
+s=\operatorname{RN}(2/3)=D/2^{53},\qquad
+(1-2^{-53})/s=(2^{53}-1)/D=3/2-1/(2D).
+$$
+
+Why is that the stored scale? Its distance below 2/3 is 1 divided by (3 times 2 to the power 53). The binary64 spacing at this scale is 2 to the power -53. The exact 2/3 is one third of a spacing above s and two thirds below the next stored number, so RN chooses s.
+
+The second quotient is still below 3/2 before division rounding. Binary64 spacing around 3/2 is 2 to the power -52, so half a spacing is 2 to the power -53. Because D is greater than 2 to the power 52, the distance 1/(2D) is smaller than that half spacing. **RN of the division is exactly 3/2. Integer RNE then chooses 2.** Rounding the scale and rounding the quotient both matter.
+
+The complete ideal code rows are (0,0), (1,0), (3,0). The actual-RN graph's code rows are (0,0), (2,0), (3,0). For the last weight, the exact quotient 2/s is 3+1/D, close enough that RN returns 3. Also 3s is 2 minus 2 to the power -53, a midpoint, so RN(3s)=2 by ties/even. Reconstruction rows are therefore (0,0), (2s,0), (2,0).
+
+Only the middle input feature is active. For original column 0 the products are 0, 1 minus 2 to the power -53, 0, and the partial sums are 0, that middle value, that middle value. The clipped path is identical. Reconstructed column 0 has products 0,2s,0 and partial sums 0,2s,2s. Column 1 has zero products and partial sums on all paths. The directly subtracted first output difference is exactly representable as:
+
+$$
+2s-(1-2^{-53})=(D+1)/2^{54}.
+$$
+
+An ideal rational quantizer would predict a different integer code. A reference for this machine operation graph must round each primitive before making its next decision. An output tolerance cannot turn a wrong integer code into a correct one. These conclusions are symbolic manual proofs; no numerical program was run.
+
+## Smaller weight SSE can give larger output SSE
+
+Return to dyadic numbers, but use this explicitly changed matrix and the default input:
+
+$$
+W=\begin{bmatrix}-1&-1/2\\1/2&1/4\\2&1\end{bmatrix},\qquad x=(1,2,-1).
+$$
+
+Use bits 2 and c=2, so C=W. Original column 0 products are -1,1,-2, with partial sums -1,0,-2; column 1 products are -1/2,1/2,-1, with partial sums -1/2,0,-1. Thus y=yC=(-2,-1).
+
+Global calibration gives a=-1, d=2, s=1, z=1. Its row-major quotients are -1,-1/2,1/2,1/4,2,1; integer rounding gives -1,0,0,0,2,1; codes are 0,1,1,1,3,2. Reconstructed rows are (-1,0), (0,0), (2,1). Column 0 products -1,0,-2 have partial sums -1,-1,-3. Column 1 products 0,0,-1 have partial sums 0,0,-1. Its output is (-3,-1).
+
+Per-output calibration retains s=1,z=1 for column 0 and uses a=-1/2,d=1,h=3/2,s=1/2,t=1,z=1 for column 1. That column's quotients are -1,1/2,2, rounded integers -1,0,2 and codes 0,1,3. Reconstructed rows are (-1,-1/2), (0,0), (2,1). Column 0 products/partials remain -1,0,-2 / -1,-1,-3. Column 1 products are -1/2,0,-1, with partial sums -1/2,-1/2,-3/2. Its output is (-3,-3/2).
+
+<div class="table-scroll" role="region" aria-label="Cancellation counterexample comparing weight and output errors" tabindex="0">
+
+| Quantity | Global scaling | Per-output scaling |
+| --- | --- | --- |
+| Row-major total weight differences | 0, 1/2, -1/2, -1/4, 0, 0 | 0, 0, -1/2, -1/4, 0, 0 |
+| Weight squares | 0, 1/4, 1/4, 1/16, 0, 0 | 0, 0, 1/4, 1/16, 0, 0 |
+| Weight SSE | 9/16 | 5/16 |
+| Output differences | -1, 0 | -1, -1/2 |
+| Output squares | 1, 0 | 1, 1/4 |
+| Output SSE | 1 | 5/4 |
+
+</div>
+
+Clipping differences are zero; quantization differences equal total differences in this intervention. Global second-column weight errors contribute (1/2) times 1 and (-1/4) times 2, which cancel. Per-output scaling removes the first contribution and leaves the second. It reduces weight SSE while increasing this input's output SSE. At x=(1,0,0), per-output scaling instead has zero output error, while global scaling has second-coordinate error 1/2. At x=(0,0,0), both have zero output error despite changed weights. Output error depends on the input and on cancellation, not just a weight summary.
+
+## Reading the five graded questions
+
+Answer the five questions in the lab above. The guide below explains that same set; it adds no second grader. The first four keys use their explicitly named fixed worksheets even after you edit the controls. The fifth reads all twelve saved inputs, all three saved outputs, total output SSE/maxAbs and squared-underflow flags from the current whole result, independently of the selected trace frame.
+
+1. **Vocabulary: what does a zero point do?** In the named default global example, explain how unsigned code 0 represents -1. Answer: s(q-z)=1(0-1)=-1. If you answered that unsigned codes imply nonnegative weights, subtract z before interpreting the weight. If you called z an output bias, revisit its application to each weight.
+
+2. **Shape and arithmetic: follow one connection.** In the named default, find the code and reconstruction of W[1,1]=1/2, then the three products for output column 1. Answer: v=1/2, r=0, u=q=1, k=0 and reconstructed weight 0; products are 0,0,-1 and the output is -1. An answer of code 2 rounded after adding the odd zero point. An answer with three output coordinates confused the summed input axis with the two output columns.
+
+3. **Two references: what did clipping change?** For the named c=3/4 intervention, give the clipping, quantization and total output differences. Answer: (3/2,0), (0,0), (3/2,0). Zero error relative to the clipped matrix does not remove the change relative to the original. Use the three independently accumulated outputs rather than adding SSEs.
+
+4. **Prediction: does per-output scaling always improve the answer?** For the disclosed cancellation matrix at x=(1,2,-1), compare both SSEs. Answer: weight SSE falls from 9/16 to 5/16, while output SSE rises from 1 to 5/4. If you predicted that both improve, account for the lost cancellation in column 1. A smaller weight SSE is not a promise for every input.
+
+5. **Transfer to the CURRENT whole saved calculation.** Classify its saved total output error. Choose the first option when maxAbs is zero: the outputs agree numerically for this input. Choose the second when SSE is zero but maxAbs is positive: a nonzero residual's square underflowed. Choose the third when SSE is positive: the stored squared-error aggregate is nonzero. Read the displayed actual SSE and underflow flags even in that third case. For the named default global root the manual anchor is 9/4 and the third option applies, but that constant is not an edited-state key. None of these conclusions proves identical weight words or model quality: signed zero, squared-error underflow and input cancellation are distinct concerns. If scale underflow makes the whole root unavailable, the lab offers no numeric answer or grader. A valid all-zero group still has its explicit saved policy.
+
+## Read the actual Python computation in dependency order
+
+The three complete source panels below show the adjacent files used by the canonical producer. They are imported directly as text, with no excerpt or rewritten demonstration. Opening a panel does not run Python. Start with the helper's quantization_state, _round_details and _capture_quantization functions when tracing the equations, then follow evaluate_quantization into the saved projection and the entry's derive_iv63 into the complete result.
+
+The helper first captures and validates all twelve inputs and the prefix. Its scalar loops clip and fit the groups, round stored quotients, assign codes and reconstruct weights. _affine independently evaluates original, clipped and reconstructed products and sums; _error_family computes the six direct error families. The reconstructed output is actually written through generic support's indexed NumPy storage and read back into the ordinary two-coordinate Y before it is used by the output-error calculations. Its logical public shape is [2]; the storage helper's internal array is [1,1,2]. NumPy performs storage here, not a matrix contraction.
+
+On success, every private scalar capture and storage-derived copy is completed before _project_frames and _project_success copy saved values into public records. Only then does _flush call the supplied collector. The public callbacks therefore describe saved operations after private computation; they are not callbacks interleaved with each multiplication. The helper's output is the very same saved reconstructed_Y tensor present in its tensors list. Projection performs no floating-point recomputation or native elementary calls.
+
+On the known nonzero-span/zero-scale failure, the current source retains the stopped private captures, projects only that actual prefix, flushes it and rethrows the same owned fault. No reconstructed output, NumPy storage or later error work is invented. An unknown observer exception can interrupt the flush and propagates unchanged. This trusted helper-collector behavior is distinct from the chapter's whole-result boundary: derive_iv63 and the browser's deriveIV63 return only unavailable status, code and reason for a known fault, so the lab exposes no private prefix, numeric fallback or grades.
+
+The entry supplies the default or a full replacement input, strict finite JSON parsing and the complete saved result. Its explicit self-check path is source for later owner execution; imports and ordinary production queries do not invoke checks. No Python, parity, self-check or browser result is claimed here.
+
+### 1. Generic support: decoder_reference.py
+
+Only the generic fault, immutable-copy, prefix, trace and indexed-storage facilities support this quantizer. This complete support file also contains IV-59 decoder mathematics and its checks; those tasks are not invoked by IV-63.
+
+<PythonSource source={decoderSource} />
+
+### 2. Scalar quantizer and saved projection: quantization_reference.py
+
+<PythonSource source={quantizationSource} />
+
+### 3. Canonical entry and explicit checks: iv63.py
+
+<PythonSource source={entrySource} />
+
+## What this experiment can establish
+
+A logical b-bit code alphabet is not a packed allocation. Six codes nominally carry 6b payload bits before scale/zero-point and other metadata. Ordinary integer arrays, binary64 reconstructed weights and scalar arithmetic do not establish actual memory use, native low-bit multiplication, throughput, latency, energy savings or language-model quality. More labels and finer per-column scales are choices to evaluate with actual outputs, not reasons to invent benchmark results.
+
+Connect this limit to <PrerequisiteLink id="III-35">Book III III-35, Cross-Validation and Hyperparameter Tuning</PrerequisiteLink>. When evaluating a real system, use separate examples to assess settings such as bit width, grouping and clipping. An example used to choose a setting is not independent evidence for that choice. This one-input worksheet exposes arithmetic and cancellation; it does not estimate performance on new examples.
+
+Keep four takeaways: reconstruct weights using scale and zero point before multiplying; distinguish clipping, endpoint occupancy and saturation; compute all three output paths and all three error families independently; and inspect residuals and rounding stages before interpreting a zero or a smaller SSE.
+
+The next chapter, IV-64, Inference Systems: Throughput and Latency, asks how prefill, decoding, batching and memory affect systems costs. This arithmetic lesson supplies numerical tradeoffs; systems measurements require their own evidence.

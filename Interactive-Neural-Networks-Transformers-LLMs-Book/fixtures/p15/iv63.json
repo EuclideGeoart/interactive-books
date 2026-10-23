@@ -1,0 +1,198 @@
+{
+  "chapter": "IV-63",
+  "status": "HAND-DERIVED SOURCE ONLY — ALL CHECKS UNRUN",
+  "publicBinding": "OWNER_ADOPTED_COMPLETE_SOURCE_BINDING",
+  "orientation": "W[InputFeature=3,OutputFeature=2], row-major; x[InputFeature=3]",
+  "cases": [
+    {
+      "id": "owner-default-global",
+      "state": {"bits":2,"mode":0,"clip":2,"w00":-1,"w01":0.25,"w10":0,"w11":0.5,"w20":2,"w21":0.75,"x0":1,"x1":2,"x2":-1},
+      "expectations": [
+        {"path":["groups",0,"lower"],"role":"WORD","value":-1},
+        {"path":["groups",0,"upper"],"role":"WORD","value":2},
+        {"path":["groups",0,"span"],"role":"WORD","value":3},
+        {"path":["groups",0,"scale"],"role":"WORD","value":1},
+        {"path":["groups",0,"zeroPoint"],"role":"VALUE","value":1},
+        {"path":["codes"],"role":"VALUE","value":[0,1,1,1,3,2]},
+        {"path":["reconstructed"],"role":"WORD","value":[-1,0,0,0,2,1]},
+        {"path":["clipping"],"role":"VALUE","value":[0,0,0,0,0,0]},
+        {"path":["paths","original","products"],"role":"WORD","value":[-1,0.25,0,1,-2,-0.75]},
+        {"path":["paths","original","partials"],"role":"WORD","value":[-1,0.25,-1,1.25,-3,0.5]},
+        {"path":["paths","original","output"],"role":"WORD","value":[-3,0.5]},
+        {"path":["paths","clipped","output"],"role":"WORD","value":[-3,0.5]},
+        {"path":["paths","reconstructed","output"],"role":"WORD","value":[-3,-1]},
+        {"path":["errors","weight","clipping","sse"],"role":"WORD","value":0},
+        {"path":["errors","weight","total","differences"],"role":"WORD","value":[0,-0.25,0,-0.5,0,0.25]},
+        {"path":["errors","weight","total","squares"],"role":"WORD","value":[0,0.0625,0,0.25,0,0.0625]},
+        {"path":["errors","weight","total","ssePartials"],"role":"WORD","value":[0,0.0625,0.0625,0.3125,0.3125,0.375]},
+        {"path":["errors","weight","total","sse"],"role":"WORD","value":0.375},
+        {"path":["errors","weight","total","maxAbs"],"role":"WORD","value":0.5},
+        {"path":["errors","output","total","differences"],"role":"WORD","value":[0,-1.5]},
+        {"path":["errors","output","total","sse"],"role":"WORD","value":2.25},
+        {"path":["errors","output","total","maxAbs"],"role":"WORD","value":1.5}
+      ]
+    },
+    {
+      "id":"owner-default-per-output",
+      "state":{"bits":2,"mode":1,"clip":2,"w00":-1,"w01":0.25,"w10":0,"w11":0.5,"w20":2,"w21":0.75,"x0":1,"x1":2,"x2":-1},
+      "expectations":[
+        {"path":["groups",0,"indices"],"role":"VALUE","value":[0,2,4]},
+        {"path":["groups",1,"indices"],"role":"VALUE","value":[1,3,5]},
+        {"path":["groups",0,"scale"],"role":"WORD","value":1},
+        {"path":["groups",1,"scale"],"role":"WORD","value":0.25},
+        {"path":["groups",1,"zeroPoint"],"role":"VALUE","value":0},
+        {"path":["codes"],"role":"VALUE","value":[0,1,1,2,3,3]},
+        {"path":["reconstructed"],"role":"WORD","value":[-1,0.25,0,0.5,2,0.75]},
+        {"path":["paths","reconstructed","output"],"role":"WORD","value":[-3,0.5]},
+        {"path":["errors","weight","total","sse"],"role":"WORD","value":0},
+        {"path":["errors","output","total","sse"],"role":"WORD","value":0}
+      ]
+    },
+    {
+      "id":"dyadic-clipping-three-errors",
+      "state":{"bits":2,"mode":0,"clip":0.75,"w00":-1,"w01":0.25,"w10":0,"w11":0.5,"w20":2,"w21":0.75,"x0":1,"x1":2,"x2":-1},
+      "expectations":[
+        {"path":["clipped"],"role":"WORD","value":[-0.75,0.25,0,0.5,0.75,0.75]},
+        {"path":["clipping"],"role":"VALUE","value":[1,0,0,0,1,0]},
+        {"path":["groups",0,"scale"],"role":"WORD","value":0.5},
+        {"path":["groups",0,"zeroRatio"],"role":"WORD","value":1.5},
+        {"path":["groups",0,"zeroPoint"],"role":"VALUE","value":2},
+        {"path":["codes"],"role":"VALUE","value":[0,2,2,3,3,3]},
+        {"path":["cells",4,"candidate"],"role":"VALUE","value":4},
+        {"path":["cells",4,"saturation"],"role":"VALUE","value":1},
+        {"path":["cells",5,"saturation"],"role":"VALUE","value":1},
+        {"path":["reconstructed"],"role":"WORD","value":[-1,0,0,0.5,0.5,0.5]},
+        {"path":["paths","clipped","output"],"role":"WORD","value":[-1.5,0.5]},
+        {"path":["paths","reconstructed","output"],"role":"WORD","value":[-1.5,0.5]},
+        {"path":["errors","weight","clipping","sse"],"role":"WORD","value":1.625},
+        {"path":["errors","weight","quantization","sse"],"role":"WORD","value":0.25},
+        {"path":["errors","weight","total","sse"],"role":"WORD","value":2.375},
+        {"path":["errors","weight","clipping","maxAbs"],"role":"WORD","value":1.25},
+        {"path":["errors","weight","quantization","maxAbs"],"role":"WORD","value":0.25},
+        {"path":["errors","weight","total","maxAbs"],"role":"WORD","value":1.5},
+        {"path":["errors","output","clipping","sse"],"role":"WORD","value":2.25},
+        {"path":["errors","output","quantization","sse"],"role":"WORD","value":0},
+        {"path":["errors","output","total","sse"],"role":"WORD","value":2.25}
+      ]
+    },
+    {
+      "id":"mixed-zero-channel-saturation",
+      "state":{"bits":2,"mode":1,"clip":2,"w00":-1.5,"w01":0,"w10":0,"w11":0,"w20":1.5,"w21":0,"x0":1,"x1":1,"x2":1},
+      "expectations":[
+        {"path":["groups",0,"scale"],"role":"WORD","value":1},
+        {"path":["groups",0,"zeroPoint"],"role":"VALUE","value":2},
+        {"path":["groups",1,"zeroGroup"],"role":"VALUE","value":1},
+        {"path":["groups",1,"scale"],"role":"WORD","value":1},
+        {"path":["groups",1,"zeroPoint"],"role":"VALUE","value":0},
+        {"path":["codes"],"role":"VALUE","value":[0,0,2,0,3,0]},
+        {"path":["reconstructed"],"role":"WORD","value":[-2,0,0,0,1,0]},
+        {"path":["cells",4,"candidate"],"role":"VALUE","value":4},
+        {"path":["cells",4,"saturation"],"role":"VALUE","value":1},
+        {"path":["paths","original","output"],"role":"WORD","value":[0,0]},
+        {"path":["paths","reconstructed","output"],"role":"WORD","value":[-1,0]},
+        {"path":["errors","weight","total","sse"],"role":"WORD","value":0.5},
+        {"path":["errors","output","total","sse"],"role":"WORD","value":1}
+      ]
+    },
+    {
+      "id":"all-zero-signed-input",
+      "state":{"bits":2,"mode":-0.0,"clip":2,"w00":-0.0,"w01":0,"w10":0,"w11":0,"w20":0,"w21":0,"x0":1,"x1":2,"x2":-1},
+      "expectations":[
+        {"path":["state","mode"],"role":"VALUE","value":0},
+        {"path":["weights",0],"role":"WORD","value":-0.0},
+        {"path":["clipped",0],"role":"WORD","value":-0.0},
+        {"path":["groups",0,"lower"],"role":"WORD","value":-0.0},
+        {"path":["groups",0,"upper"],"role":"WORD","value":0},
+        {"path":["groups",0,"span"],"role":"WORD","value":0},
+        {"path":["groups",0,"zeroGroup"],"role":"VALUE","value":1},
+        {"path":["codes"],"role":"VALUE","value":[0,0,0,0,0,0]},
+        {"path":["reconstructed"],"role":"WORD","value":[0,0,0,0,0,0]},
+        {"path":["errors","weight","total","sse"],"role":"WORD","value":0}
+      ]
+    },
+    {
+      "id":"cancellation-global",
+      "state":{"bits":2,"mode":0,"clip":2,"w00":-1,"w01":-0.5,"w10":0.5,"w11":0.25,"w20":2,"w21":1,"x0":1,"x1":2,"x2":-1},
+      "expectations":[
+        {"path":["paths","original","output"],"role":"WORD","value":[-2,-1]},
+        {"path":["paths","reconstructed","output"],"role":"WORD","value":[-3,-1]},
+        {"path":["errors","weight","total","sse"],"role":"WORD","value":0.5625},
+        {"path":["errors","output","total","sse"],"role":"WORD","value":1}
+      ]
+    },
+    {
+      "id":"cancellation-per-output",
+      "state":{"bits":2,"mode":1,"clip":2,"w00":-1,"w01":-0.5,"w10":0.5,"w11":0.25,"w20":2,"w21":1,"x0":1,"x1":2,"x2":-1},
+      "expectations":[
+        {"path":["paths","reconstructed","output"],"role":"WORD","value":[-3,-1.5]},
+        {"path":["errors","weight","total","sse"],"role":"WORD","value":0.3125},
+        {"path":["errors","output","total","sse"],"role":"WORD","value":1.25}
+      ]
+    },
+    {
+      "id":"stored-scale-code-boundary",
+      "state":{"bits":2,"mode":0,"clip":2,"w00":0,"w01":0,"w10":0.9999999999999999,"w11":0,"w20":2,"w21":0,"x0":0,"x1":1,"x2":0},
+      "expectations":[
+        {"path":["groups",0,"scale"],"role":"WORD","value":0.6666666666666666},
+        {"path":["cells",2,"scaled"],"role":"WORD","value":1.5},
+        {"path":["cells",2,"rounding","rounded"],"role":"VALUE","value":2},
+        {"path":["codes"],"role":"VALUE","value":[0,0,2,0,3,0]},
+        {"path":["reconstructed"],"role":"WORD","value":[0,0,1.3333333333333333,0,2,0]},
+        {"path":["errors","output","total","differences"],"role":"WORD","value":[0.33333333333333337,0]}
+      ]
+    },
+    {
+      "id":"nonzero-residual-square-underflow",
+      "state":{"bits":2,"mode":0,"clip":2,"w00":0,"w01":0,"w10":5e-324,"w11":0,"w20":3e-323,"w21":0,"x0":0,"x1":1,"x2":0},
+      "expectations":[
+        {"path":["groups",0,"scale"],"role":"WORD","value":1e-323},
+        {"path":["cells",2,"scaled"],"role":"WORD","value":0.5},
+        {"path":["codes"],"role":"VALUE","value":[0,0,0,0,3,0]},
+        {"path":["errors","weight","total","differences",2],"role":"WORD","value":-5e-324},
+        {"path":["errors","weight","total","squareUnderflow"],"role":"VALUE","value":[0,0,1,0,0,0]},
+        {"path":["errors","weight","total","sse"],"role":"WORD","value":0},
+        {"path":["errors","weight","total","maxAbs"],"role":"WORD","value":5e-324},
+        {"path":["errors","output","total","squareUnderflow"],"role":"VALUE","value":[1,0]},
+        {"path":["errors","output","total","maxAbs"],"role":"WORD","value":5e-324}
+      ]
+    }
+  ],
+  "faultCases":[
+    {
+      "id":"positive-span-scale-underflow",
+      "prefixFrames":15,"prefixAliases":29,"failedGroup":0,
+      "state":{"bits":2,"mode":0,"clip":2,"w00":0,"w01":0,"w10":0,"w11":0,"w20":5e-324,"w21":0,"x0":1,"x1":2,"x2":-1},
+      "code":"UNAVAILABLE",
+      "reason":"A nonzero calibration span produced a zero scale; choose a larger span or fewer bits."
+    },
+    {
+      "id":"first-per-output-group-scale-underflow",
+      "prefixFrames":12,"prefixAliases":23,"failedGroup":0,
+      "state":{"bits":2,"mode":1,"clip":2,"w00":0,"w01":0,"w10":0,"w11":0,"w20":5e-324,"w21":0,"x0":1,"x1":2,"x2":-1},
+      "code":"UNAVAILABLE",
+      "reason":"A nonzero calibration span produced a zero scale; choose a larger span or fewer bits."
+    },
+    {
+      "id":"later-nonzero-group-scale-underflow",
+      "prefixFrames":21,"prefixAliases":56,"failedGroup":1,
+      "state":{"bits":8,"mode":1,"clip":2,"w00":0,"w01":0,"w10":0,"w11":0,"w20":0,"w21":5e-324,"x0":1,"x1":2,"x2":-1},
+      "code":"UNAVAILABLE",
+      "reason":"A nonzero calibration span produced a zero scale; choose a larger span or fewer bits."
+    },
+    {
+      "id":"later-group-after-completed-nonzero-group",
+      "prefixFrames":22,"prefixAliases":71,"failedGroup":1,
+      "state":{"bits":2,"mode":1,"clip":2,"w00":-1,"w01":0,"w10":0,"w11":0,"w20":2,"w21":5e-324,"x0":1,"x1":2,"x2":-1},
+      "code":"UNAVAILABLE",
+      "reason":"A nonzero calibration span produced a zero scale; choose a larger span or fewer bits."
+    }
+  ],
+  "roundingCases":[[-2.5,-2],[-1.5,-2],[-0.5,0],[-0.0,0],[0.5,0],[1.5,2],[2.5,2],[-512,-512],[512,512]],
+  "limits":[
+    "Independent FIRST semantic anchors preserved; final public metadata is owner adopted. No numeric public baseline is generated.",
+    "All numbers are stored binary64 inputs; WORD expectations preserve zero signs.",
+    "Zero-group arithmetic omissions are checked separately; policy values are not invented arithmetic.",
+    "No sqrt, exp, native admission, NumPy, ideal-rational shortcut or hardware/model-quality claim.",
+    "CLI, loaders, self-checks, public binding, numerical and runtime validation all UNRUN."
+  ]
+}
