@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Book IV local preview. No dependency installation, tests, production build or deploy.
-# The FluxGeo M4/M5 hold also covers servers; only --status is allowed until cleared.
+# Book IV local production build and preview. Never installs dependencies or deploys.
+# FluxGeo M4/M5 resource hold: --help and --status only until BOTH are complete.
 set -Eeuo pipefail
 
 fail() { printf 'Book IV launcher: %s\n' "$*" >&2; exit 1; }
@@ -9,25 +9,33 @@ GIT_COMMON="$(git -C "$BOOK" rev-parse --path-format=absolute --git-common-dir 2
 MAIN="$(dirname -- "$GIT_COMMON")"
 SHARED="$MAIN/Interactive-Mathematical-Foundations-Book/node_modules"
 LOCAL="$BOOK/node_modules"
+DIST="$BOOK/dist"
+GATE="/tmp/interactive-books-heavy-gate.lock"
 PORT="${BOOK_IV_PORT:-4357}"
 URL="http://127.0.0.1:${PORT}/"
 
 help() {
   cat <<'HELP'
-Book IV launcher — local preview (NOT a validation campaign).
+Book IV launcher — build first, then preview the actual static production edition.
 
-  bash ./launch-book-iv.sh --status
-    Safe read-only status while the FluxGeo M4/M5 resource hold is active.
+  ./launch-book-iv.sh --status
+     Read-only status; safe during the FluxGeo M4/M5 resource hold.
+  ./launch-book-iv.sh --build
+     Produce dist/ (no preview).
+  ./launch-book-iv.sh --preview
+     Serve EXISTING dist/ at localhost (does not rebuild).
+  ./launch-book-iv.sh --build-preview
+     Build fresh dist/, then serve it and open the browser.
+  ./launch-book-iv.sh --build-preview --no-browser
+     Build and serve, but don't open the browser.
 
-  FLUXGEO_M4_M5_DONE=yes bash ./launch-book-iv.sh --preview
-    Start Astro ONLY after BOTH FluxGeo milestones finish and you approve preview.
-    Opens the local page in your browser when a graphical session is available.
+For --build, --preview and --build-preview you must first confirm that BOTH
+FluxGeo M4 and M5 are finished and authorize Book IV machine use. Then prefix:
+    FLUXGEO_M4_M5_DONE=yes ./launch-book-iv.sh --build-preview
 
-  FLUXGEO_M4_M5_DONE=yes bash ./launch-book-iv.sh --preview --no-browser
-    Start the server without automatically opening a browser.
-
-  BOOK_IV_PORT=4358  (optional local port override; default 4357)
-  Ctrl+C stops the server. Does not install, test, build or deploy.
+Optional: BOOK_IV_PORT=4358 (default 4357). Press Ctrl+C to stop preview.
+Reuses exact-version Book II dependencies; no npm install, tests or deployment.
+Local preview is NOT mathematical, accessibility or release acceptance.
 HELP
 }
 
@@ -36,32 +44,40 @@ case "$mode" in
   --help|-h) help; exit 0 ;;
   --status)
     printf 'Book IV directory: %s\nCanonical monorepo: %s\nPreview URL: %s\n' "$BOOK" "$MAIN" "$URL"
-    if [[ -d "$LOCAL" ]]; then
-      echo 'Local packages: present (not verified)'
+    if [[ -f "$DIST/index.html" ]]; then
+      echo 'Production build: dist/index.html exists (not validated)'
     else
-      echo 'Local packages: absent'
+      echo 'Production build: not present'
+    fi
+    if [[ -d "$LOCAL" ]]; then
+      echo 'Local dependencies: present (not validated)'
+    else
+      echo 'Local dependencies: absent'
     fi
     if [[ -d "$SHARED" ]]; then
-      echo 'Reusable Book II packages: available (not linked yet)'
+      echo 'Reusable Book II dependencies: present'
     else
-      echo 'Reusable Book II packages: unavailable'
+      echo 'Reusable Book II dependencies: unavailable'
     fi
-    echo 'Resource hold: no server starts until M4 and M5 are finished and preview is authorized.'
+    echo 'FluxGeo hold: build/preview gated until M4 and M5 finish and user authorizes.'
     exit 0
     ;;
-  --preview)
+  --build)
+    [[ $# -eq 1 ]] || fail '--build takes no additional argument.'
+    ;;
+  --preview|--build-preview)
     if [[ $# -gt 2 || ( $# -eq 2 && "${2:-}" != '--no-browser' ) ]]; then
-      fail 'Use --preview [--no-browser].'
+      fail "Use $mode [--no-browser]."
     fi
     ;;
-  *) help; fail "Unrecognized option: $mode" ;;
+  *) help; fail "Unknown argument: $mode" ;;
 esac
 
-# An explicit --preview requests a dev server, but M4/M5 must also be completed.
+# No build/server/browser is started merely because the launcher exists.
 if [[ "${FLUXGEO_M4_M5_DONE:-no}" != yes ]]; then
   echo 'NOT STARTED: FluxGeo M4/M5 resource hold is still active.' >&2
-  echo 'After BOTH milestones are complete, run:' >&2
-  echo '  FLUXGEO_M4_M5_DONE=yes bash ./launch-book-iv.sh --preview' >&2
+  echo 'After BOTH milestones finish and you approve preview:' >&2
+  echo '  FLUXGEO_M4_M5_DONE=yes ./launch-book-iv.sh --build-preview' >&2
   exit 2
 fi
 
@@ -70,9 +86,9 @@ fi
 command -v node >/dev/null 2>&1 || fail 'Node.js is missing.'
 command -v npm >/dev/null 2>&1 || fail 'npm is missing.'
 [[ -f "$BOOK/package.json" ]] || fail 'Book IV package.json is missing.'
-[[ -d "$SHARED" && -x "$SHARED/.bin/astro" ]] || fail 'Compatible preinstalled Book II dependencies not found. Nothing will be installed.'
+[[ -d "$SHARED" && -x "$SHARED/.bin/astro" ]] || fail 'Preinstalled Book II Astro packages are missing. No installation is permitted.'
 
-# Compare the exact manifest versions before borrowing preinstalled dependencies.
+# Verify exact package versions before borrowing any preinstalled dependency.
 node --input-type=commonjs - "$BOOK/package.json" "$SHARED" <<'NODE_CHECK'
 const fs = require('node:fs');
 const path = require('node:path');
@@ -80,7 +96,7 @@ const [manifest, installed] = process.argv.slice(2);
 const book = JSON.parse(fs.readFileSync(manifest, 'utf8'));
 const [major, minor] = process.versions.node.split('.').map(Number);
 if (major < 22 || (major === 22 && minor < 12)) {
-  console.error('Book IV requires Node.js >= 22.12');
+  console.error('Book IV requires Node.js >=22.12.0');
   process.exitCode = 2;
 }
 for (const [name, version] of Object.entries({ ...book.dependencies, ...book.devDependencies })) {
@@ -98,8 +114,7 @@ for (const [name, version] of Object.entries({ ...book.dependencies, ...book.dev
 }
 NODE_CHECK
 
-# Symlink individual packages, not the whole node_modules directory. This
-# ensures Vite's local node_modules/.vite cache stays inside Book IV.
+# Only link individual packages. Build caches remain in Book IV, not Book II.
 [[ ! -L "$LOCAL" ]] || fail 'Refusing to modify a symlinked node_modules directory.'
 mkdir -p -- "$LOCAL"
 for package in "$SHARED"/*; do
@@ -113,16 +128,36 @@ if [[ ! -e "$LOCAL/.bin" && ! -L "$LOCAL/.bin" ]]; then
   ln -s -- "$SHARED/.bin" "$LOCAL/.bin"
 fi
 
-# Do not automatically open an unrelated service on an occupied local port.
-if command -v ss >/dev/null 2>&1 && ss -H -ltn "sport = :${PORT}" | grep -q .; then
-  fail "Port ${PORT} is already in use. Override BOOK_IV_PORT."
+# Refuse an occupied port BEFORE spending machine resources on build.
+if [[ "$mode" != '--build' ]] && command -v ss >/dev/null 2>&1; then
+  if ss -H -ltn "sport = :${PORT}" | grep -q .; then
+    fail "Local port ${PORT} is busy. Override BOOK_IV_PORT."
+  fi
 fi
 
 cd -- "$BOOK"
 export BOOK_BASE=/
 export ASTRO_TELEMETRY_DISABLED=1
-printf '\nBook IV local preview: %s\n' "$URL"
-printf 'SOURCE COMPLETE — RUNTIME UNVALIDATED. Ctrl+C stops the server.\n\n'
+
+if [[ "$mode" == '--build' || "$mode" == '--build-preview' ]]; then
+  command -v flock >/dev/null 2>&1 || fail 'flock is required to serialize expensive interactive-books builds.'
+  echo 'Building Book IV production edition into dist/ ...'
+  if ! flock -n "$GATE" npm run build; then
+    fail 'Production build failed or heavy-build lock is held. Preview will not start.'
+  fi
+  [[ -f "$DIST/index.html" && -f "$DIST/sw.js" && -f "$DIST/offline-inventory.json" ]] ||
+    fail 'Production build did not produce the expected files.'
+  echo 'Production build completed.'
+  if [[ "$mode" == '--build' ]]; then
+    echo 'Use --preview to inspect dist/, or --build-preview to rebuild and inspect.'
+    exit 0
+  fi
+fi
+
+[[ -f "$DIST/index.html" && -f "$DIST/sw.js" && -f "$DIST/offline-inventory.json" ]] ||
+  fail 'No complete dist/ found. Run --build first or choose --build-preview.'
+printf '\nServing Book IV static production edition: %s\n' "$URL"
+printf 'Not runtime-validated or published. Press Ctrl+C to stop.\n\n'
 
 if [[ "${2:-}" != '--no-browser' && -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]] &&
    command -v curl >/dev/null 2>&1 && command -v xdg-open >/dev/null 2>&1; then
@@ -139,4 +174,5 @@ if [[ "${2:-}" != '--no-browser' && -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]] &&
   trap 'kill "$opener_pid" 2>/dev/null || true' EXIT
 fi
 
-npm run dev -- --host 127.0.0.1 --port "$PORT"
+# 'astro preview' serves dist/; 'astro dev' is deliberately not used.
+node node_modules/astro/astro.js preview --host 127.0.0.1 --port "$PORT"

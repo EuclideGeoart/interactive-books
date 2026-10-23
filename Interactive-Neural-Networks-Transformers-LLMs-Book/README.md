@@ -10,22 +10,27 @@ The deferred independent-oracle runner invokes Python with `-E` so `PYTHONOPTIMI
 
 After explicit validation clearance, `BOOK_IV_OPTIONAL_TORCH=yes` enables the optional real-framework unit suite. It is skipped by default; if requested and Torch is unavailable, it fails with UNAVAILABLE. Synthetic report fixtures test parsing only and never count as framework execution. No automatic framework installation is provided.
 
-## Local preview launcher
+## Local production build and preview launcher
 
-`launch-book-iv.sh` lives in this Book IV directory. It does **not** run validation, a production build, or a deployment. A local Astro development preview has not been executed or verified.
-
-During the FluxGeo M4/M5 resource hold, you may inspect its read-only instructions and metadata:
+`launch-book-iv.sh` supports a **production build → static Astro preview**, rather than running the development server. Safe, read-only inspection during the FluxGeo M4/M5 hold:
 
 ```bash
-bash ./launch-book-iv.sh --status
+./launch-book-iv.sh --status
 ```
 
-**Only after both FluxGeo M4 and M5 are complete and you explicitly approve a local browser preview:**
+**Only after BOTH FluxGeo M4 and M5 are finished and the user authorizes Book IV machine use**, run the combined build and preview:
 
 ```bash
-FLUXGEO_M4_M5_DONE=yes bash ./launch-book-iv.sh --preview
+FLUXGEO_M4_M5_DONE=yes ./launch-book-iv.sh --build-preview
 ```
 
-The launcher reuses exact-version preinstalled packages from the canonical Book II `node_modules` via a *local ignored symlink farm*, avoiding new downloads and keeping build caches in Book IV. It serves only at `http://127.0.0.1:4357/` by default, can open that URL in your desktop browser, and stops with Ctrl+C. For a different port, set `BOOK_IV_PORT=4358`; add `--no-browser` to prevent opening the browser. Nothing is pushed or deployed.
+Or run these two phases separately:
 
-A manual preview is **not** mathematical, type, browser-accessibility, production, offline, or release acceptance. Follow `documentation/VALIDATION_HANDOFF.md` for the separately authorized validation campaign.
+```bash
+FLUXGEO_M4_M5_DONE=yes ./launch-book-iv.sh --build
+FLUXGEO_M4_M5_DONE=yes ./launch-book-iv.sh --preview
+```
+
+`--build` calls the existing `npm run build` under `/tmp/interactive-books-heavy-gate.lock`, producing `dist/`. A failed build prevents preview. `--preview` serves the **existing** `dist/` with `astro preview`, rather than compiling on every request. The default address is `http://127.0.0.1:4357/`. Set `BOOK_IV_PORT=4358` to change the port, or add `--no-browser` to either preview mode to disable automatic browser opening. Press Ctrl+C to stop.
+
+The launcher reuses matching preinstalled Book II dependencies through local ignored symlinks and installs nothing. Neither the build nor preview has been executed under the active resource hold. No tests, Cloudflare deployment, push or publication are authorized by these commands. Visual review of a preview does **not** establish mathematical, accessibility, offline, or release acceptance; see `documentation/VALIDATION_HANDOFF.md`.
