@@ -7,7 +7,17 @@ fail() { printf 'Book IV launcher: %s\n' "$*" >&2; exit 1; }
 BOOK="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 GIT_COMMON="$(git -C "$BOOK" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || fail 'Git worktree not found.'
 MAIN="$(dirname -- "$GIT_COMMON")"
-SHARED="$MAIN/Interactive-Mathematical-Foundations-Book/node_modules"
+# The D-volume Book II node_modules contains links to a partial dependency set.
+# In particular it lacks @rollup/rollup-linux-x64-gnu and @esbuild/linux-x64.
+# Prefer the already-installed complete Linux tree (read-only from Book IV).
+LEGACY_SHARED="$MAIN/Interactive-Mathematical-Foundations-Book/node_modules"
+COMPLETE_SHARED="/work/interactive-books/Interactive-Mathematical-Foundations-Book/node_modules"
+if [[ -f "$COMPLETE_SHARED/@rollup/rollup-linux-x64-gnu/rollup.linux-x64-gnu.node" &&
+      -x "$COMPLETE_SHARED/@esbuild/linux-x64/bin/esbuild" ]]; then
+  SHARED="$COMPLETE_SHARED"
+else
+  SHARED="$LEGACY_SHARED"
+fi
 LOCAL="$BOOK/node_modules"
 DIST="$BOOK/dist"
 GATE="/tmp/interactive-books-heavy-gate.lock"
@@ -55,7 +65,13 @@ case "$mode" in
       echo 'Local dependencies: absent'
     fi
     if [[ -d "$SHARED" ]]; then
-      echo 'Reusable Book II dependencies: present'
+      printf 'Reusable package source: %s\n' "$SHARED"
+      if [[ -f "$SHARED/@rollup/rollup-linux-x64-gnu/rollup.linux-x64-gnu.node" &&
+            -x "$SHARED/@esbuild/linux-x64/bin/esbuild" ]]; then
+        echo 'Native Rollup/esbuild binaries: present (not executed)'
+      else
+        echo 'Native Rollup/esbuild binaries: missing'
+      fi
     else
       echo 'Reusable Book II dependencies: unavailable'
     fi
@@ -86,7 +102,10 @@ fi
 command -v node >/dev/null 2>&1 || fail 'Node.js is missing.'
 command -v npm >/dev/null 2>&1 || fail 'npm is missing.'
 [[ -f "$BOOK/package.json" ]] || fail 'Book IV package.json is missing.'
-[[ -d "$SHARED" && -x "$SHARED/.bin/astro" ]] || fail 'Preinstalled Book II Astro packages are missing. No installation is permitted.'
+[[ -d "$SHARED" && -x "$SHARED/.bin/astro" ]] || fail 'Preinstalled Astro packages are missing. No installation is permitted.'
+[[ -f "$SHARED/@rollup/rollup-linux-x64-gnu/rollup.linux-x64-gnu.node" &&
+   -x "$SHARED/@esbuild/linux-x64/bin/esbuild" ]] ||
+  fail 'The reused package tree lacks native Rollup/esbuild bindings. No reinstall or modification of Book II will be attempted.'
 
 # Verify exact package versions before borrowing any preinstalled dependency.
 node --input-type=commonjs - "$BOOK/package.json" "$SHARED" <<'NODE_CHECK'
@@ -114,19 +133,37 @@ for (const [name, version] of Object.entries({ ...book.dependencies, ...book.dev
 }
 NODE_CHECK
 
-# Only link individual packages. Build caches remain in Book IV, not Book II.
+# Link individual preinstalled packages into Book IV only, never the whole root.
+# The earlier launcher created symlinks to the partial D-volume Book II tree.
+# Preflight each existing entry before safely retargeting those known links.
+# Refuse unexpected real directories, user-installed modules or foreign links.
 [[ ! -L "$LOCAL" ]] || fail 'Refusing to modify a symlinked node_modules directory.'
 mkdir -p -- "$LOCAL"
-for package in "$SHARED"/*; do
+for target in "$LOCAL"/* "$LOCAL"/.[!.]* "$LOCAL"/..?*; do
+  [[ -e "$target" || -L "$target" ]] || continue
+  [[ -L "$target" ]] || fail "Refusing to replace local non-symlink dependency: ${target##*/}"
+  name="${target##*/}"
+  previous="$(readlink -- "$target")"
+  if [[ "$previous" != "$LEGACY_SHARED/$name" &&
+        "$previous" != "$COMPLETE_SHARED/$name" ]]; then
+    fail "Refusing to replace unknown dependency link: $name"
+  fi
+  [[ -e "$SHARED/$name" ]] || fail "Dependency is unavailable in complete tree: $name"
+done
+
+for package in "$SHARED"/* "$SHARED"/.bin; do
   [[ -e "$package" ]] || continue
   target="$LOCAL/${package##*/}"
-  if [[ ! -e "$target" && ! -L "$target" ]]; then
+  if [[ -L "$target" ]]; then
+    if [[ "$(readlink -- "$target")" != "$package" ]]; then
+      ln -sfnT -- "$package" "$target"
+    fi
+  elif [[ ! -e "$target" ]]; then
     ln -s -- "$package" "$target"
+  else
+    fail "Unexpected local dependency directory: ${target##*/}"
   fi
 done
-if [[ ! -e "$LOCAL/.bin" && ! -L "$LOCAL/.bin" ]]; then
-  ln -s -- "$SHARED/.bin" "$LOCAL/.bin"
-fi
 
 # Refuse an occupied port BEFORE spending machine resources on build.
 if [[ "$mode" != '--build' ]] && command -v ss >/dev/null 2>&1; then
@@ -142,8 +179,14 @@ export ASTRO_TELEMETRY_DISABLED=1
 if [[ "$mode" == '--build' || "$mode" == '--build-preview' ]]; then
   command -v flock >/dev/null 2>&1 || fail 'flock is required to serialize expensive interactive-books builds.'
   echo 'Building Book IV production edition into dist/ ...'
-  if ! flock -n "$GATE" npm run build; then
-    fail 'Production build failed or heavy-build lock is held. Preview will not start.'
+  if flock -n -E 75 "$GATE" npm run build; then
+    :
+  else
+    build_status=$?
+    if (( build_status == 75 )); then
+      fail 'Another interactive-books heavy job holds the lock; build was not started.'
+    fi
+    fail "Production build failed (exit $build_status). Preview was not started."
   fi
   [[ -f "$DIST/index.html" && -f "$DIST/sw.js" && -f "$DIST/offline-inventory.json" ]] ||
     fail 'Production build did not produce the expected files.'
