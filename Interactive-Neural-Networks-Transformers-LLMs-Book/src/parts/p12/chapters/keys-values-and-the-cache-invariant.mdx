@@ -88,7 +88,7 @@ $$
 
 Values never undergo that rotation. At position0, R₀ is identity. The first key and value are u; the first query is u. Its dot product is α²+(−α)²=2/5; dividing by √Dk=√2 gives g=√2/5. Only that key exists, so softmax gives weight1 and attention output u.
 
-At position1, observed b supplies −u. Append key −R₁u and value −u; retain the first pair unchanged. The new query −R₁u gives scores `(−g cos1,g)` in key order. Softmax subtracts maximum g and exponentiates. Put e=exp(−g(1+cos1)); the denominator is `(0+e)+1`, and weights are `(e/(e+1),1/(e+1))`. The first mixed coordinate is `0+p0·α+p1·(−α)`, the second `0+p0·(−α)+p1·α`. Thus attention is `(2p0−1)u`, with a negative coefficient because p0<1/2.
+At position1, observed b supplies −u. Append key −R₁u and value −u; retain the first pair unchanged. The new query −R₁u gives scores `(−g cos1,g)` in key order. Softmax subtracts maximum g and exponentiates. Put e=exp(−g(1+cos1)); the denominator is `(0+e)+1`, and weights are `(e/(e+1),1/(e+1))`. The first mixed coordinate is `0+p0·α+p1·(−α)`, the second `0+p0·(−α)+p1·α`. Thus attention is `(2p0−1)u`, with a negative coefficient because p0&lt;1/2.
 
 At position2, a supplies u again. Append R₂u and u. The cache is now
 
@@ -103,7 +103,7 @@ e_0=\exp(g(\cos2-1)),\quad e_1=\exp(-g(1+\cos1)),\quad
 Z=((0+e_0)+e_1)+1.
 $$
 
-The attention weights are `(e0/Z,e1/Z,1/Z)`. Let h=(e0−e1+1)/Z=1−2e1/Z; then the mixed value is `(αh,−αh)`. Here 0<h<1. Earlier queries were not recomputed to obtain it.
+The attention weights are `(e0/Z,e1/Z,1/Z)`. Let h=(e0−e1+1)/Z=1−2e1/Z; then the mixed value is `(αh,−αh)`. Here 0&lt;h&lt;1. Earlier queries were not recomputed to obtain it.
 
 The remaining operations are row-local. A **residual** adds the original embedding: R1=(1+αh,−αh). Its mean is1/2; put d=1/2+αh and r=d/√(1+d²). The second normalization gives `(r,−r)`. The fixed **feed-forward network**, or FFN, projects to `(r,−r,0)`, applies **ReLU** (negative values become0), then projects `(r,0,0)` back to `(r,0)`. The second residual gives Y=(1+αh+r,−αh).
 

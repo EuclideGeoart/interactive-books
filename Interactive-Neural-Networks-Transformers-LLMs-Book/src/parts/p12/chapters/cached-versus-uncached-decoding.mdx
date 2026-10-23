@@ -120,7 +120,7 @@ e_0=\exp(g(\cos2-1)),\quad e_1=\exp(-g(1+\cos1)),\quad e_2=1,
 \qquad Z=((0+e_0)+e_1)+1,\quad p_j=e_j/Z.
 $$
 
-Here p_j are **attention weights**, distinct from output-class probabilities. Accumulate the first mixed coordinate as `((0+p0·α)+p1·(−α))+p2·α`, and the second as `((0+p0·(−α))+p1·α)+p2·(−α)`. In real arithmetic define h=p0−p1+p2=1−2p1; output is `(αh,−αh)`. Since e1<1=e2 and e0>0, p1<1/2 and 0<h<1. Identity output projection preserves the mixture.
+Here p_j are **attention weights**, distinct from output-class probabilities. Accumulate the first mixed coordinate as `((0+p0·α)+p1·(−α))+p2·α`, and the second as `((0+p0·(−α))+p1·α)+p2·(−α)`. In real arithmetic define h=p0−p1+p2=1−2p1; output is `(αh,−αh)`. Since e1&lt;1=e2 and e0>0, p1&lt;1/2 and 0&lt;h&lt;1. Identity output projection preserves the mixture.
 
 The remaining row is R1=(1+αh,−αh). Its mean1/2 gives centered features `(d,−d)` with d=1/2+αh, population variance d² and normalization divisor √(1+d²). Set r=d/√(1+d²)>0. LN2 is `(r,−r)`; FFN hidden preactivations are `(r,−r,0)`, ReLU gives `(r,0,0)` and the output contraction gives `(r,0)`. All three hidden coordinates participate; zero is a computed result. Thus
 
@@ -147,7 +147,7 @@ Retaining old cache entries unchanged within one implementation is a separate co
 
 Different elementary-function libraries can round sine, cosine or exp differently. Independent witnesses therefore assess each actual record under the declared numerical assumptions. They do not certify universal cross-language bit equality. Near a logit tie, small differences can change a valid argmax; exact cross-language ID agreement needs a certified margin or exact tie anchor. Two branches choosing a says less than their full logits and probability rows agreeing.
 
-For a concrete position error, reset BOTH new Q/K to0 but retain correct old keys. Scores become `(g,−g cos1,g)`, replacing e0 by1. Since e0<1, this changes p1 and h, yet a can still win. Unrotated keys, double-rotated old keys and rotated values supply other distinct wrong calculations. With all-a input, every value is u and normalized mixtures remain u in exact arithmetic, concealing some score errors downstream.
+For a concrete position error, reset BOTH new Q/K to0 but retain correct old keys. Scores become `(g,−g cos1,g)`, replacing e0 by1. Since e0&lt;1, this changes p1 and h, yet a can still win. Unrotated keys, double-rotated old keys and rotated values supply other distinct wrong calculations. With all-a input, every value is u and normalized mixtures remain u in exact arithmetic, concealing some score errors downstream.
 
 ## Count actual work without claiming a speed measurement
 

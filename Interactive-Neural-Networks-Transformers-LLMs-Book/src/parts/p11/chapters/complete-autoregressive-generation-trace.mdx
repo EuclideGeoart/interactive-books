@@ -118,7 +118,7 @@ $$
 P=(1,h,j)/S,\qquad S=(1+h)+j,\qquad \mathrm{LSE}=A+\ln S.
 $$
 
-P is conditioned on the actual supplied prefix `a`. Both h and j lie strictly between0 and1, so S<3 and P_a=1/S>1/3. The first seed draw is `1013904223/4294967296<1/3`; sampling selects a. No token score has been trained to make that happen.
+P is conditioned on the actual supplied prefix `a`. Both h and j lie strictly between0 and1, so S&lt;3 and P_a=1/S>1/3. The first seed draw is `1013904223/4294967296<1/3`; sampling selects a. No token score has been trained to make that happen.
 
 ## Derive the second call rather than assuming repetition
 
@@ -148,7 +148,7 @@ $$
 =392941\cdot4294967296+1196435762.
 $$
 
-Hence the next state is1196435762. Its numerator multiplied by3 is3589307286<4294967296, so this uniform is also below1/3. Since the last row's ideal P_a>1/3, the second choice is a. These inequalities establish the hand example's separated real decisions; deferred independent numerical bounds must also bind the actual computed rows. They are not observed runtime outputs.
+Hence the next state is1196435762. Its numerator multiplied by3 is3589307286&lt;4294967296, so this uniform is also below1/3. Since the last row's ideal P_a>1/3, the second choice is a. These inequalities establish the hand example's separated real decisions; deferred independent numerical bounds must also bind the actual computed rows. They are not observed runtime outputs.
 
 Every emission has a **raw model conditional probability**: gather P from that actual forward call's final row at the compact class actually selected. For the first default a this means the row conditional on prefix a; for the second it means the row conditional on prefix aa. Sampling may choose a non-greedy class, so the greedy winner's NextProbability cannot supply this value. The class map must be the actual forward map. This is not a marginal probability for a anywhere in a string, and an old or independently inspected row cannot replace the current final row.
 
@@ -200,7 +200,7 @@ The full trace retains `tokenizer_*`, then each actual `call0_*`/`call1_*` forwa
 
 ## Input limits and honest numerical evidence
 
-The raw state contains text, the original26 numeric tiny-model fields, then strategy, temperature, topK, topP, seed and maxNew. String type is checked first; all numeric fields validate in their original order before Unicode or prompt-domain semantics. Strategy must be integer0 or1; τ∈[1/4,4], integer k1..V, 0<p≤1, integer seed0..4294967295, integer maxNew1..2. E/U entries lie in [−2,2], biases in [−4,4], and merges is integer0..2. Invalid inactive parameters or sampling controls invalidate even a greedy or EOS-stopping state. No coercion, extra fields or accessors are accepted.
+The raw state contains text, the original26 numeric tiny-model fields, then strategy, temperature, topK, topP, seed and maxNew. String type is checked first; all numeric fields validate in their original order before Unicode or prompt-domain semantics. Strategy must be integer0 or1; τ∈[1/4,4], integer k1..V, 0&lt;p≤1, integer seed0..4294967295, integer maxNew1..2. E/U entries lie in [−2,2], biases in [−4,4], and merges is integer0..2. Invalid inactive parameters or sampling controls invalidate even a greedy or EOS-stopping state. No coercion, extra fields or accessors are accepted.
 
 The prompt is raw a/b text, at most6 UTF-8 bytes, with no trimming or normalization. Validation checks more than6 UTF-16 units before malformed surrogates, then actual byte length, then alphabet and finally empty text. Empty text is UNAVAILABLE. Actual BPE must produce1..3 prompt IDs; a longer prefix is UNSUPPORTED_SIZE and is never cropped. This is a new three-token prompt boundary, not a hidden relaxation of IV-44's two-token prompt helper.
 
