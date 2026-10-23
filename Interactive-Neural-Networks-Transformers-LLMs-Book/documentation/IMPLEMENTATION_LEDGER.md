@@ -1,6 +1,6 @@
 # Book IV implementation ledger
 
-Updated: 2026-10-23 (Europe/Berlin). Source implementation active. Runtime validation deferred until the user confirms FluxGeo M4/M5 completion AND authorizes Book IV machine use. Heavy validation campaigns executed: **0**. No publication authorization.
+Updated: 2026-10-23 (Europe/Berlin). Source implementation complete — UNVALIDATED. Runtime validation deferred until the user confirms FluxGeo M4/M5 completion AND authorizes Book IV machine use. Heavy validation campaigns executed: **0**. No publication authorization.
 
 Branch: feature/book-iv-implementation. Baseline: 1e2f2ba48b86a12033e1c16e2cb8bb2c4b2c46ae. One locked durable linked worktree: ../interactive-books-worktrees/book-iv-development. Canonical main initially clean; protected Book I/II/III tree IDs match original dossier. Read-only remote-tip lookup initially failed DNS, then succeeded with authorized network access: remote main remains 1e2f2ba.
 
@@ -22,11 +22,11 @@ Branch: feature/book-iv-implementation. Baseline: 1e2f2ba48b86a12033e1c16e2cb8bb
 | p12 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Three complete cache chapters; both packets and all authors closed |
 | p13 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Four chapters/twenty corrective exercises; whole Part source integrated |
 | p14 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Four chapters/twenty corrective exercises; whole Part source integrated |
-| p15 | IV-59–65 SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED; IV-66 pending | DEFERRED | Seven chapter source gates; Part XV in progress |
+| p15 | SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED | DEFERRED | Eight chapter source gates; whole Part XV source complete; local commit recorded below |
 
-Substantive chapter sources authored and source-reviewed: **65/66** (IV-01–IV-65). Part source checkpoints complete: **14/15**. Planned registrations do not count as lessons.
+Substantive chapter sources authored and source-reviewed: **66/66** (IV-01–IV-66). Whole Part source gates complete: **15/15**. Corrective exercises authored: **330**. Planned registrations do not count as lessons.
 
-Current reviewed source:65/66 chapters,325 corrective exercises,14/15 whole Parts. IV65 complete source gate; local checkpoint next before signed IV66 capstone. All fourteen bounded IV65 implementation/review contributors CLOSED, F2 durable final note adopted. Every runtime check remains UNRUN; IV08/25 source-protected, not runtime-frozen.
+Current reviewed source: **15 complete Parts, 66 substantive interactive chapter sources, 330 corrective exercises**. Whole Part XV and Book IV SOURCE gates complete; final local checkpoint follows this source ledger. Every runtime check remains **UNRUN**; IV08/25 remain source-protected, not runtime-frozen. All bounded contributors are CLOSED. See VALIDATION_HANDOFF.md before any future execution.
 
 Validation evidence: none. No tests, oracle programs, fixture generators, typechecks, builds, installations, browsers, scans, benchmarks or training executed. Static source reading is not runtime evidence.
 
@@ -306,3 +306,16 @@ IV65 SIGNED after actual64SHA: selected owner SIX-item disclosed rubric/forecast
 
 
 IV65 SOURCE gate COMPLETE: six disclosed candidate/rubric forecasts, raw9 separate exposure RN and copy branches, full/matched-clean scoring, individually undefined metrics, separate rounded two-bin calibration, fresh original-ID deletion folds/endpoints, signed-zero/underflow/cancellation evidence. Default137frames46tensors283cells715outputs64texts; canonical3/independent4 full helper/root/fault/role bindings; actual nine-control lab/five graders[1,2,0,d,1], one island/three FULL Python panels, complete worksheets/prerequisites and six unit/platform suites plus17 browser scenarios SOURCE. Fresh F mathematical and J teaching/UI reviews adopted; F sole parser-origin blocker source-corrected and fresh F2 bounded closure adopted, all14 implementation/review contributors closed. H two actual supplied-default campaigns/real code/CLI/storage/loader/-O source reviewed; parent bounded hostile-cwd source addition noted. No concrete source blocker remains in stated scopes. Source65/66,325exercises,14/15wholeParts,runtime0. No runtime result or release authority; local65checkpoint precedes signed66application.
+
+IV65 actual local SOURCE checkpoint **f1ae71f176055cf25e03f908e041437838048377**:40files/8026insertions/13deletions. Stagedwhitespace no diagnostics/allpathsBookIV/protectedI–IIIstageddiffempty/treeIDsunchanged/canonicalmainclean/onefeatureWTlocked; hooksdisabled. Both unsigned66papers excluded. Runtime0/allchecksUNRUN. ActualSHA permits signed66SOURCE application; no push/merge/deploy/publication.
+
+
+## Final Part XV / Book IV SOURCE gate — 2026-10-23
+
+IV66 now completes the exact eight-chapter Part XV and the 15-Part/66-chapter source assignment. Its real original text/UTF8/BPE pipeline, E5/absolute positions, TWO unchanged decoder blocks per actual uncached forward, all-position five-class head, active-logit greedy choice, append/EOS/budget dispositions and real byte decoder are authored. One actual island, SIX FULL canonical Python source panels, beginner vocabulary/shapes/two complete worksheets, full saved evidence/67-native64+3 fallback and exactly five corrective graders are integrated. Canonical six-file NumPy storage/ordered-scalar closure and independent seven-file native-codec/Fraction/RN/isqrt256/RN120 authority remain executable SOURCE ONLY. Exact66 curriculum route and oracle manifest entries are registered.
+
+Lead adopted full independent F margin/domain/count mathematics, J/J2 teaching/UI/shared-boundary source reviews, B3 typed cold-default/external-origin/nine-class/cell repairs and fresh F3 final source/harness reconciliation. All concrete recorded source findings are closed by actual saved-source rereads; historical pending FIRST notes retain their chronology. Parent strict39 extraction preserves the old wrapper, strict IV66 house opt-out preserves escaping errors, and current parser/request/witness phases preserve earlier genuine errors replayed by foreign callbacks. Seven finite H/H2 acceptance-source cases, parent numerical/boundary/grading/public/parity regressions and sixteen browser scenarios are authored, not executed. Every contributor CLOSED before this gate.
+
+Manual capstone default317frames/257tensors1157cells/1189outputs/80texts/36natives, conservative510/267/1809/1948/80/67, remain source-family counts rather than observed outputs. Class-layout/cell probe feasibility, actual parser/loader tracebacks, native/RN/copy/NumPy/parity, types/MDX/build, long-DOM grading/speech/layout/accessibility and installed offline/root+subpath/visual behavior remain unvalidated. Book I/II/III trees still match their original identities; canonical main is clean and one locked feature worktree remains. Cheap Git whitespace checks produced no diagnostics; no computational check has run.
+
+**SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED.** No source packet remains. Full acceptance still requires explicit confirmation that BOTH FluxGeo M4/M5 are finished AND human authorization for Book IV validation; release/push/merge/deployment require separate approval. No IV08/25 runtime freeze. Follow VALIDATION_HANDOFF.md; never report these authored assertions as passing.

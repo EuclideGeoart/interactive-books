@@ -1,0 +1,66 @@
+{
+  "chapter": "IV-66",
+  "status": "SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED",
+  "provenance": "Role D literal FIRST worksheet; authored before any IV66 producer/canonical read. No generated positive public witness; all checks UNRUN.",
+  "publicBinding": "SIGNED_ACTUAL_SOURCE_BINDING_AUTHORED_UNVALIDATED",
+  "defaultState": {
+    "text": "ab", "merges": 1, "outputs": 2, "positionScale": 0.5,
+    "q1": 1, "k1": 1, "v1": 1, "o1": 0.5, "f1": 0.5,
+    "q2": 1, "k2": 1, "v2": 1, "o2": 0.25, "f2": 0.25,
+    "biasA": 0, "biasB": 0, "biasAB": 0, "biasABAB": 0, "biasEOS": 0
+  },
+  "publicIDs": [97, 98, 256, 257, 512],
+  "embeddingRows": [[1, 0], [0, 1], [1, 1], [-1, 1], [0, 0]],
+  "readoutRows": [[1, 0, 1, -1, 0], [0, 1, 1, 1, 0]],
+  "rules": [
+    {"id": 256, "left": 97, "right": 98, "bytes": [97, 98]},
+    {"id": 257, "left": 256, "right": 256, "bytes": [97, 98, 97, 98]}
+  ],
+  "defaultFirst": {
+    "promptIDs": [256], "features": [1, 1], "block1Output": [1, 1], "block2Output": [1, 1],
+    "logits": [1, 1, 2, 0, 0], "allowed": [true, true, true, false, true],
+    "activeIDs": [97, 98, 256, 512], "headExpArguments": [-1, -1, 0, -2], "selectedID": 256
+  },
+  "defaultSecondExactReal": {
+    "features": [1, 1, 1, 1.5],
+    "qualification": "Symbolic exact-real margin only; admitted binary64 replay is required separately.",
+    "symbols": ["a=1/sqrt(5)", "w=1/(1+exp(-2/(5*sqrt(2))))", "r=w*a", "d=1/4+r/2", "s=d/sqrt(d*d+1/4)", "d1=1/4+r/2+s/4", "b=d1/sqrt(d1*d1+1/4)", "w2=1/(1+exp(-2*b*b/sqrt(2)))", "u=w2*b", "d2=d1+u/4", "c=d2/sqrt(d2*d2+1/4)", "x=1-r/2-u/4", "y=3/2+r/2+s/2+u/4+c/4"],
+    "logits": ["x", "y", "x+y", "y-x", "0"], "selectedID": 256,
+    "logicalIDs": [256, 256, 256], "bytes": [97, 98, 97, 98, 97, 98], "decoded": "ababab", "forwards": 2
+  },
+  "zeroOutputCases": [
+    {"id": "two-decisions", "patch": {"o1": 0, "f1": 0, "o2": 0, "f2": 0}, "lastLogits": [[1, 1, 2, 0, 0], [1, 1.5, 2.5, 0.5, 0]], "selectedIDs": [256, 256], "logicalIDs": [256, 256, 256], "bytes": [97, 98, 97, 98, 97, 98], "decoded": "ababab", "forwards": 2, "stop": "budget"},
+    {"id": "immediate-eos", "patch": {"outputs": 1, "o1": 0, "f1": 0, "o2": 0, "f2": 0, "biasAB": -2, "biasEOS": 2}, "lastLogits": [[1, 1, 0, 0, 2]], "selectedIDs": [512], "logicalIDs": [256, 512], "bytes": [97, 98], "decoded": "ab", "forwards": 1, "stop": "eos"},
+    {"id": "inactive-highest-active-tie", "patch": {"outputs": 1, "o1": 0, "f1": 0, "o2": 0, "f2": 0, "biasAB": -2, "biasABAB": 2}, "lastLogits": [[1, 1, 0, 2, 0]], "selectedIDs": [97], "logicalIDs": [256, 97], "bytes": [97, 98, 97], "decoded": "aba", "forwards": 1, "stop": "budget"},
+    {"id": "active-257-same-text-different-history", "patch": {"merges": 2, "outputs": 1, "o1": 0, "f1": 0, "o2": 0, "f2": 0, "biasAB": -2, "biasABAB": 2}, "lastLogits": [[1, 1, 0, 2, 0]], "selectedIDs": [257], "logicalIDs": [256, 257], "bytes": [97, 98, 97, 98, 97, 98], "decoded": "ababab", "forwards": 1, "stop": "budget"}
+  ],
+  "tokenizerCases": [
+    {"text": "ab", "merges": 0, "ids": [97, 98], "frames": 20},
+    {"text": "ab", "merges": 1, "ids": [256], "frames": 27},
+    {"text": "ab", "merges": 2, "ids": [256], "frames": 32},
+    {"text": "aa", "merges": 1, "ids": [97, 97], "frames": 29},
+    {"text": "ba", "merges": 2, "ids": [98, 97], "frames": 35},
+    {"text": "bb", "merges": 2, "ids": [98, 98], "frames": 35}
+  ],
+  "manualBudgets": {"tokenizerMaxByMerges": [20, 29, 35], "conservativeFrames": 510, "spareFrames": 2, "worstSqrt": 24, "worstExp": 43, "defaultSqrt": 16, "defaultExp": 20, "qualification": "Signed actual source/manual bounds adopted; independent F whole-math and all runtime validation remain pending.", "defaultFrames": 317, "defaultTensors": 257, "defaultCells": 1157, "defaultOutputs": 1189, "defaultTexts": 80, "defaultNatives": 36, "conservativeTensors": 267, "conservativeCells": 1809, "conservativeOutputs": 1948, "conservativeTexts": 80, "conservativeNatives": 67},
+  "publicFaultCases": [
+    {"patch": {"q1": 2, "biasEOS": true}, "code": "NONFINITE", "reason": "state.biasEOS must be an actual finite number."},
+    {"patch": {"q1": 2}, "code": "INVALID_INPUT", "reason": "q1 must be between -1 and 1."},
+    {"patch": {"outputs": 0}, "code": "INVALID_INPUT", "reason": "outputs must be an integer from 1 to 2."},
+    {"patch": {"text": "aaa"}, "code": "UNSUPPORTED_SIZE", "reason": "text must contain at most 2 UTF-16 units before strict UTF-8 encoding."},
+    {"patch": {"text": "猫"}, "code": "UNSUPPORTED_SIZE", "reason": "The actual prompt UTF-8 encoding exceeds 2 bytes."},
+    {"patch": {"text": "🦊"}, "code": "UNSUPPORTED_SIZE", "reason": "The actual prompt UTF-8 encoding exceeds 2 bytes."},
+    {"patch": {"text": "é"}, "code": "UNAVAILABLE", "reason": "This hand-set capstone supports only actual a/b UTF-8 bytes."},
+    {"patch": {"text": ""}, "code": "UNAVAILABLE", "reason": "A nonempty prompt is required for the first observed row."},
+    {"patch": {"text": "\ud800"}, "code": "INVALID_INPUT", "reason": "Unpaired high surrogate at UTF-16 offset 0."},
+    {"patch": {"text": "a\udc00"}, "code": "INVALID_INPUT", "reason": "Unpaired low surrogate at UTF-16 offset 1."}
+  ],
+  "semanticRejects": [
+    {"patch": {"text": ""}, "code": "UNAVAILABLE"},
+    {"patch": {"text": "é"}, "code": "UNAVAILABLE"},
+    {"patch": {"text": "猫"}, "code": "UNSUPPORTED_SIZE"},
+    {"patch": {"text": "\ud800"}, "code": "INVALID_INPUT"},
+    {"patch": {"text": "aaa"}, "code": "UNSUPPORTED_SIZE"},
+    {"patch": {"biasABAB": 3}, "code": "INVALID_INPUT"}
+  ]
+}

@@ -1,0 +1,235 @@
+---
+chapterId: IV-66
+title: "From Text to Output: Full-Stack LLM Capstone"
+description: "Trace real bytes and BPE rules through positioned embeddings, two causal blocks, active next-token decisions and strict byte decoding in a disclosed untrained toy."
+prerequisites: [IV-59, IV-60, IV-61, IV-62, IV-63, IV-64, IV-65]
+---
+
+import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
+import PythonSource from '../../../ui/PythonSource.astro';
+import IV66Lab from '../IV66Lab';
+import tokenSource from '../../../../code/python/p09/token_reference.py?raw';
+import bpeSource from '../../../../code/python/p09/bpe_reference.py?raw';
+import iv39Source from '../../../../code/python/p09/iv39.py?raw';
+import decoderSource from '../../../../code/python/p15/decoder_reference.py?raw';
+import capstoneSource from '../../../../code/python/p15/capstone_reference.py?raw';
+import iv66Source from '../../../../code/python/p15/iv66.py?raw';
+
+Type `ab`. How can a program turn those letters into numbers, choose another piece of text from computed scores, and recover readable letters? This chapter joins the computations you have studied into one disclosed model. Every chosen piece must come from its actual scores; every visible letter must come from decoding its actual token IDs.
+
+This is an **untrained, hand-set toy** with alphabet `a` and `b`. It has no hidden API, downloaded model, canned completion, training run, or measured quality claim. The lab below is bound to the signed actual source; the worksheets explain its computation by hand. Source binding does not establish runtime correctness: all checks remain unrun under the FluxGeo hold.
+
+**Learning objective:** Trace text → bytes/BPE → embeddings → positioned block → logits → decode. Begin with <PrerequisiteLink id="IV-59" /> for the two-block feature calculation. The final section connects each of the other six direct prerequisites to the choices made here.
+
+<IV66Lab client:load />
+
+Start with the original prompt and the current whole decoded text. There is **one text field followed by eighteen numeric controls**, in the exact input order explained below. Only `merges` and `outputs` require integers; the other sixteen controls accept finite values throughout their intervals. For the simple worksheet, set `o1=f1=o2=f2=0`. **Reset example** restores the separate nonzero default. To explore immediate EOS with that handcase, set `biasAB=-2` and `biasEOS=2`.
+
+Use **Calculation step**, **Previous step** and **Next step** to inspect saved operands. The current whole output, both forward graphs and the live stopping question continue to describe the complete saved run. Editing, resetting or seeking clears graded answers; opening a storage disclosure preserves them. Invalid numeric drafts withhold successful views and questions until repaired. Empty, oversized, malformed or unsupported text reports the model's actual reason. The textarea does not cut input to fit: raw admission and semantic admission are explicit model decisions.
+
+Open the block disclosures for every normalization, causal mask, residual and all three hidden coordinates. The complete tensor and frame fallbacks retain every stored cell and operand; the house inspector retains every output alias and text field. Negative zero is shown as `-0`, and boolean masks as `true` or `false`. Focus a table region to scroll it with the keyboard. These are authored interaction paths; rendering, keyboard, accessibility and installed offline behavior remain unvalidated.
+
+## Read the whole chain before calculating
+
+**Text** is a sequence of Unicode characters. JavaScript stores strings as **UTF-16 code units**; one visible character need not occupy one unit. **UTF-8** is another representation: it encodes Unicode scalar values as bytes, integers from 0 to 255. Here ASCII `a` becomes byte 97 and `b` becomes byte 98. A character count, UTF-16 length and UTF-8 byte count are generally different.
+
+A **Unicode scalar value** is an allowed character code point, excluding surrogate code points used inside UTF-16 pairs. A lone surrogate is malformed input; it must not become a replacement character. A **token** is a reusable piece of a byte stream. **Byte-pair encoding**, or **BPE**, learns ordered pair-merging rules from a disclosed training corpus and applies those rules to the prompt. A **token ID** names a piece; it is not its length, meaning, or storage address. The **vocabulary** lists the names and their expansions. An **embedding** assigns each ID numerical features. A **position vector** adds where the ID occurs.
+
+A **decoder block** transforms those features without letting an earlier position use a later one. A **logit** is a score for a possible next token. **Softmax** turns allowed scores into probabilities. **Greedy selection** chooses the allowed ID with the greatest actual logit. Decoding then expands saved IDs into bytes and reconstructs text:
+
+`text → UTF-8 → real BPE rules and IDs → embeddings + positions → block 1 → block 2 → all-position logits → active greedy decision → append or stop → byte decoding`.
+
+A **forward** means one complete neural evaluation for all currently observed IDs. **Uncached** generation recomputes that whole observed prefix when another decision is needed. A **KV cache** retains previous keys and values to avoid recomputing them. **RoPE**, rotary position embedding, rotates query/key coordinate pairs. The earlier one-block RoPE cache has different positions, parameters and normalization; its records cannot supply this two-block model's states.
+
+## Actual byte rules and five vocabulary rows
+
+The fixed tokenizer-training corpus is `abab`, with bytes `[97,98,97,98]`. With no merges, byte IDs remain separate. The first learned rule is 256 = pair `(97,98)`, expanding to `[97,98]`, or `ab`. With two merges, the next rule is 257 = pair `(256,256)`, expanding to `[97,98,97,98]`, or `abab`. Initially pair `(97,98)` occurs twice and `(98,97)` once, so the first rule wins by frequency. The resulting corpus `[256,256]` supplies the second rule. In a frequency tie, numeric pair order decides: smaller left ID first, then smaller right ID. Counting includes overlapping pairs, while replacement scans left to right and consumes disjoint matches. Actual training and rule application still run; these explanations do not replace BPE with a hardcoded answer.
+
+Prompt `ab` with one merge yields observed IDs `[256]`. No end marker is appended by the prompt tokenizer. The special **EOS**, end-of-sequence ID 512, contributes no bytes when generation actually selects it.
+
+A **row** is a horizontal record. A **tensor** is an array with named axes; a matrix has two axes. A **shape** lists axis sizes in order. A **feature** is one numerical coordinate, and a **scalar** is one number. The embedding table has shape `[5,2]`: five vocabulary rows, two feature coordinates each. Public IDs and storage rows differ:
+
+<div class="table-scroll" role="region" aria-label="Five ascending public IDs their storage rows actual byte expansions embeddings and activity" tabindex="0">
+
+| Storage row | Public ID | Expansion | Embedding | Active when |
+| --- | --- | --- | --- | --- |
+| 0 | 97 | `[97]` | `[1,0]` | Always |
+| 1 | 98 | `[98]` | `[0,1]` | Always |
+| 2 | 256 | `[97,98]` | `[1,1]` | At least one merge |
+| 3 | 257 | `[97,98,97,98]` | `[-1,1]` | Two merges |
+| 4 | 512 | No bytes; EOS | `[0,0]` | Always |
+
+</div>
+
+An inactive column still gets its real logit; it cannot be observed or selected. Public ID 512 is storage row 4, not row 512 or row 2.
+
+The supported prompt is nonempty, has at most two actual UTF-8 bytes, contains only `a` and `b`, and produces at most two observed IDs. All raw controls must first be admitted. An outer UTF-16 length bound limits work; the real codec still checks surrogates and actual bytes. Valid Unicode can be unsupported: `é` has valid bytes `[195,169]` but lies outside this model's alphabet. A longer byte sequence fails the actual size boundary first. Nothing is normalized, silently truncated, replaced by an unknown token, or repaired.
+
+The complete signed input order is `text, merges, outputs, positionScale, q1, k1, v1, o1, f1, q2, k2, v2, o2, f2, biasA, biasB, biasAB, biasABAB, biasEOS`. `merges` is an integer from 0 to 2; `outputs` is the requested decision budget, an integer 1 or 2. A **gain** is a bounded multiplier. Position scale lies in `[0,1]`, all ten gains in `[-1,1]`, and all five biases in `[-2,2]`. A **bias** is a number added after the weighted products. Even a bias for an inactive ID must be valid. The state is a complete input, not a partial patch filled from defaults.
+
+All eighteen numerical operands must be finite before any numerical-domain decision. After raw admission and the outer UTF-16 bound, strict encoding produces the actual bytes; the actual two-byte bound precedes the alphabet and nonempty checks. Valid raw text such as an empty string need not be a semantically available model prompt. Invalid input must withhold a successful result, never show an older completion as its answer. The raw-state helper checks those raw fields and the outer UTF-16 bound only. The full evaluator then admits actual bytes, alphabet and token IDs; valid raw state need not be a valid model prompt. This guard runs before public frame publication. An invalid preflight leaves the caller's collector untouched; unknown exceptions retain their identity at the strict model boundary. No HTML length limit substitutes for these guards.
+
+## Positions and block inputs
+
+Let $T$ mean the number of observed tokens, $t$ their absolute position starting at zero, and $p$ the position scale, initially $1/2$. Let $E_i$ mean the embedding of public ID $i$, $P_t$ its position vector, and $X_t$ their sum:
+
+$$P_t=[0,tp],\qquad X_t=E_i+P_t.$$
+
+Both vectors have two coordinates, so addition is coordinate by coordinate. ID 256 at position zero gives `[1,1]+[0,0]=[1,1]`. If a selected 256 becomes observed for a second decision, position one gives `[1,1]+[0,1/2]=[1,3/2]`. We append the selected ID directly, without retokenizing its decoded string.
+
+A **batch** groups independent sequences; here it contains just one. The model tensor has axes `[Batch,Token,Feature]` and shape `[1,T,2]`: one batch and two features. Any forward observes at most three tokens. Two unchanged IV-59 pre-norm causal blocks run in order. Block 1's real features feed block 2. There is no new embedding lookup or position addition between blocks.
+
+Each block has `q,k,v,o,f`: query, key, value, attention-output and feed-forward-output gains. The signed nonzero default uses `q=k=v=1` in both blocks, `o1=f1=1/2`, `o2=f2=1/4`, position scale `1/2`, one merge, two decisions and all five head biases zero. The simpler handcase below changes only the four output gains to zero. Keep these two settings separate. An **attention head** is one query/key comparison and value-mixture path; this model has one. The **output head** is the separate feature-to-vocabulary readout after block 2.
+
+<div class="table-scroll" role="region" aria-label="Conceptual feature and attention shapes for every uncached forward" tabindex="0">
+
+| Quantity | Shape | Named meanings |
+| --- | --- | --- |
+| Embedding table; output readout | `[5,2]`; `[2,5]` | Vocabulary, Feature; Feature, Class |
+| Positions, block inputs/outputs, norms, residuals | `[1,T,2]` | Batch, Token, Feature |
+| Query, key; value | `[1,1,T,2]` | Batch, Head, Token, QueryKeyFeature or ValueFeature |
+| Scores, mask, attention probabilities | `[1,1,T,T]` | Batch, Head, Query, Key |
+| FFN first weights; hidden; second weights | `[2,3]`; `[1,T,3]`; `[3,2]` | Feature→Hidden; Batch, Token, Hidden; Hidden→Feature |
+| All-position logits and class probabilities | `[1,T,5]` | Batch, Token, Class |
+
+</div>
+
+The saved tensors use the short axis names `B,T,D,H,Dk,Dv,Vocab` for these same meanings. The actual input is `capstone_forward0_Features` (then `forward1` if another decision exists); block features use the `block1` and `block2` prefixes. Readout evidence is `[1,T,5,4]` with fields `product0,product1,sum,logit`; logits and probabilities are `[1,T,5]`. Sparse executed head shifts are `[1,T,A]`, where `A=3+merges` active classes; `ActiveIndices` maps them to the full five columns. The full logits, terms and probabilities retain inactive columns, whose mask is distinct from the causal query/key mask. Row-feature multiplication uses matching inner dimensions: a length-two row times `[2,5]` produces five logits. Book II's column-vector convention uses the transposed readout `[5,2]` times a `[2,1]` column. Transposing exchanges axes; it does not reorder tokens.
+
+## The work inside each block
+
+**Pre-norm** means normalization occurs before each attention or FFN branch. Write $\sqrt{z}$ for the nonnegative square root of $z$. **Normalization** recenters and rescales a row. For coordinates $h_0,h_1$, first define mean $m$, centered coordinates $c_j$, variance $v$, denominator $d$, and normalized coordinates $n_j$. The index $j$ means feature 0 or 1:
+
+$$m=(h_0+h_1)/2,\quad c_j=h_j-m,\quad v=(c_0^2+c_1^2)/2,$$
+
+$$d=\sqrt{v+1/4},\qquad n_j=c_j/d.$$
+
+The added $1/4$, called epsilon, keeps the denominator positive for a constant row. These are real-arithmetic teaching formulas; the implementation retains separately rounded operations.
+
+A **query** provides a comparison vector for the current position, a **key** provides one for a candidate position, and a **value** supplies the features to mix. Here they are the normalized row times `q`, `k`, and `v` respectively. A **dot product** multiplies matching coordinates and adds the two products. Divide each query-key dot product by $\sqrt{2}$ to get its scaled score.
+
+A **causal mask** allows key position $k$ only when $k\leq t$. In a two-row forward, query zero allows only key zero; query one allows both keys. Forbidden scores still belong to score computation, but forbidden probabilities are exactly zero. A fully masked row would be unavailable, never a fabricated uniform distribution. These valid causal rows always allow themselves.
+
+Write $\exp(z)$ for the positive exponential function; $\exp(0)=1$. Stable softmax subtracts the greatest allowed score before exponentiating, so its exponential arguments are nonpositive. The **context** sums values weighted by those probabilities. Gain `o` scales that context. A **residual** adds the branch result to its input, preserving a direct path for earlier features.
+
+The block normalizes this attention residual, then applies a positionwise **feed-forward network**, or FFN. Its **hidden width** is three: two input features become three hidden coordinates before returning to two. **ReLU**, rectified linear unit, replaces negative values by zero. For normalized `[n0,n1]`, this block's first map gives `[n0,n1,0]`; ReLU gives `[max(0,n0),max(0,n1),0]`. The second map gives `[f·max(0,n0),f·max(0,n1)]`. Other weights and biases are explicit zeros, whose operations remain part of the calculation. A second residual adds this output to the attention residual.
+
+Zero output gains do not delete normalization, attention, masking, three hidden coordinates or zero products. They make the final branch contribution zero after real work. There is no output softmax inside the FFN, nor a new normalization after block 2. No parameter update or training is performed.
+
+## Complete zero-output-gain handcase
+
+Use prompt `ab`, one merge, two decisions, scale `1/2`, both query/key/value triples 1, all biases zero, and `o1=f1=o2=f2=0`. First observe `[256]` with positioned row `[1,1]`.
+
+Block 1 has mean 1, centered row `[0,0]`, variance 0, denominator $1/2$, and normalized row `[0,0]`. Query, key and value are zero; the sole allowed scaled score is zero, with softmax `[1]`, giving context `[0,0]`. The attention residual remains `[1,1]`. Its second normalization is zero, all three hidden coordinates are zero, the FFN output is zero and the final residual is `[1,1]`. Block 2 repeats this actual work and returns `[1,1]`.
+
+The **readout** maps two final features to five logits. Let $x,y$ be the final coordinates and $b_A,b_B,b_{AB},b_{ABAB},b_{EOS}$ the five biases in ascending public-ID order. Every class uses two products, their direct sum, then the bias. The readout matrix has shape `[2,5]` with rows `[1,0,1,-1,0]` and `[0,1,1,1,0]`. In real arithmetic the logits are
+
+$$[x+b_A,\ y+b_B,\ x+y+b_{AB},\ -x+y+b_{ABAB},\ 0+b_{EOS}].$$
+
+At `[1,1]`, the five explicit product/sum/bias calculations are `1·1+1·0+0=1`, `1·0+1·1+0=1`, `1·1+1·1+0=2`, `1·(-1)+1·1+0=0`, and `1·0+1·0+0=0`. All five logits are `[1,1,2,0,0]`. Active IDs are `[97,98,256,512]`; 257 is inactive. Let $e_1=\exp(-1)$ and $e_2=\exp(-2)$ denote exact-real numbers. The active maximum is 2; full-column probability terms are `[e1,e1,1,0,e2]`. With real sum $Z=2e_1+1+e_2$, the probabilities are `[e1/Z,e1/Z,1/Z,0,e2/Z]`.
+
+A **native function** is the implementation’s built-in mathematical primitive, such as exponential or square root. The machine denominator instead starts at positive zero and adds all five terms in order. Native `exp(-1)`, `exp(-1)`, `exp(0)` and `exp(-2)` are separate calls. The denominator partials are successively `0`, `e1`, `e1+e1`, `(e1+e1)+1`, `((e1+e1)+1)+0`, and `(((e1+e1)+1)+0)+e2`, with separate rounding in the machine. The inactive column has no exponential or shifted-argument occurrence. Although exact-real $\exp(-2)=\exp(-1)^2$, the product of two rounded native `exp(-1)` outputs need not equal the separately rounded native `exp(-2)` output. A machine multiplication cannot replace that actual `exp(-2)` occurrence.
+
+Greedy selection uses actual active logits, so 256 uniquely wins. Append that ID to observed IDs `[256,256]` because another decision remains. Do not decode and retokenize `abab`: that could change the token history.
+
+The second forward has rows `[1,1]` and `[1,3/2]`. The second row's mean is $5/4$, centered row `[-1/4,1/4]`, variance $1/16$ and denominator $\sqrt{5}/4$. Define $a=1/\sqrt{5}$; its normalized row is `[-a,a]`, while row zero normalizes to zero. Query one's scaled scores are 0 and $2/(5\sqrt{2})$. Define $w=1/(1+\exp(-2/(5\sqrt{2})))$, its self-attention weight. The last probability row is `[1-w,w]`, so its context is `(1-w)·[0,0]+w·[-a,a]=[-wa,wa]`. The first row has mask `[true,false]`, probabilities `[1,0]`, and context `[0,0]`; its forbidden-key zero products still occur. The zero attention-output gain leaves `[1,3/2]` unchanged. Its FFN hidden row is `[0,a,0]`, and zero FFN gain leaves the residual unchanged. Block 2 computes the same branches and returns the same two rows.
+
+The last row's five logits are `[1,3/2,5/2,1/2,0]`. Its active maximum is $5/2$. Define $r_3=\exp(-3/2)$, $r_1=\exp(-1)$ and $r_5=\exp(-5/2)$. Its full probability terms are `[r3,r1,1,0,r5]`; divide each by their ordered sum. ID 256 wins uniquely. The earlier row's full head is computed too, but only the last row drives selection.
+
+The second decision exhausts the budget. Logical IDs `[256,256,256]` expand through the actual rule to `[97,98,97,98,97,98]`; strict UTF-8 decoding gives `ababab`. Two forwards observed lengths one and two. In the larger admitted case, an initial length two can grow to length three for a second forward, with up to four final logical IDs and at most ten decoded bytes. The requested number counts decisions, not characters or additional forwards. The final selected ID has **not** been forwarded. There is no third-row neural state or cache entry for it.
+
+The zero-output handcase's residual features and head logits above are exact dyadic numbers, meaning fractions with power-of-two denominators. Its nontrivial normalized coordinates and attention probabilities are expressed over exact reals, not asserted machine words. Native admission still applies even when zero output gains prevent those branches from changing the residuals.
+
+## Nonzero default: follow both real feature handoffs
+
+Restore `o1=f1=1/2`, `o2=f2=1/4`. Other defaults remain unchanged. The first forward still contains only constant `[1,1]`, so normalized branches remain zero and the manual first selection is still 256.
+
+For the second forward, use $a,w$ from above and define $r=wa$, the last attention-context magnitude. Let $d=1/4+r/2$ be half the coordinate gap after the first attention residual, and $s=d/\sqrt{d^2+1/4}$ its normalized positive coordinate. Block 1's last attention residual is `[1-r/2,3/2+r/2]`; its FFN hidden row is `[0,s,0]`. Adding `[0,s/2]` gives the actual feature handoff
+
+$$[1-r/2,\ 3/2+r/2+s/2].$$
+
+For block 2 define $d_1=1/4+r/2+s/4$, half that row's gap, and $b=d_1/\sqrt{d_1^2+1/4}$, its normalized positive coordinate. Define $w_2=1/(1+\exp(-2b^2/\sqrt{2}))$ as self-attention weight and $u=w_2b$ as context magnitude. Attention context `[-u,u]` is scaled by $1/4$. Let $d_2=d_1+u/4$ and $c=d_2/\sqrt{d_2^2+1/4}$. The final hidden row is `[0,c,0]`, adding `[0,c/4]`. Final features are
+
+$$x=1-r/2-u/4,\qquad y=3/2+r/2+s/2+u/4+c/4.$$
+
+The earlier row stays `[1,1]` by causality. In exact real arithmetic, $r,u,s,c$ lie strictly between 0 and 1, so $x>1/4$ and $y>3/2$. Thus active logit $x+y$ beats $x,y,0$. The intended second choice is again 256, expanding to the same `ababab`.
+
+These fully defined symbolic equations are a real-valued derivation, not sampled decimal outputs or a binary64 margin proof. **Binary64** is the finite floating-point format of the implementation. A floating-point **word** is the stored bit pattern, including the sign of zero. Write RN for rounding one exact primitive result to the nearest binary64 number, choosing the even neighbor at a tie. Each elementary operation rounds separately; native square root and exponential outputs need independent admission before subsequent arithmetic can be checked. Algebra explains the mechanism but cannot certify a machine record by itself. Under the signed authority policy, each saved native occurrence binds its kind and input before its output is admitted. Positive square-root inputs stay in `[1/4,4096]`; exponential inputs in `[-256,0]`. The policy allows at most four ordered binary64 word steps from an independently isolated reference, with `exp(±0)=+1` exact. This is an admission policy, not a measured error. After admitting those leaves, primitive arithmetic and copies permit no word discrepancy; integer IDs/counts and boolean masks require exact values. TypeScript and canonical Python each require admission of their own actual native leaves, not an assumption that their native libraries return identical words.
+
+## Edits that test the explanation
+
+Use the zero-output-gain handcase with one decision and one merge. Set `biasAB=-2`, `biasEOS=2`, other biases zero. Logits become `[1,1,0,0,2]`; active EOS wins. Final IDs `[256,512]` strip the unique EOS tail and decode to `ab`. EOS is never embedded or forwarded, even with unused budget.
+
+Now set `biasAB=-2`, `biasABAB=2`, `biasEOS=0`. Logits are `[1,1,0,2,0]`, but 257 is inactive with one merge. Active IDs 97 and 98 tie at 1; a strict-greater scan in ascending public-ID order keeps 97. Final `[256,97]` decodes to `aba`. Display rounding or a rounded probability cannot decide this logit tie.
+
+Keep those biases but permit two merges. Now 257 is active and uniquely wins. Prompt IDs remain `[256]`; final `[256,257]` decodes to `ababab` after **one** decision. The text matches the two-decision worksheet, but IDs, rules, work and stop history differ. Final text alone cannot establish that two computations agree.
+
+## Prior lessons and limits
+
+<PrerequisiteLink id="IV-59" /> supplies both real decoder blocks. <PrerequisiteLink id="IV-60" /> compares attention origins: cross-attention takes queries from one stream and keys/values from another, with potentially unequal lengths. <PrerequisiteLink id="IV-61" /> shares keys and values across groups of query heads; it changes head organization and logical storage. <PrerequisiteLink id="IV-62" /> routes tokens to admitted expert FFNs and discloses capacity drops. This capstone instead uses one ordinary attention head and one dense width-three FFN per block.
+
+<PrerequisiteLink id="IV-63" /> reconstructs approximate weights from integer codes; no such quantization is inserted here. <PrerequisiteLink id="IV-64" /> separates analytical work/storage from separately requested local timing. There is no timing action or speed claim in this capstone. <PrerequisiteLink id="IV-65" /> separates a disclosed rubric from reliability evidence. Our chosen string establishes neither accuracy on language tasks nor safety or generalization. These are architectural and evidential contrasts, not extra branches computed inside this run.
+
+IV-37–39 explain reversible bytes and BPE, IV-16–18 embeddings, IV-30–36 blocks and positions, IV-40–47 the next-token objective and generation, and IV-48–50 cache validity. Book II's <PrerequisiteLink id="II.4" />, <PrerequisiteLink id="II.9" /> and <PrerequisiteLink id="II.10" /> explain dot products and matrix composition; <PrerequisiteLink id="VII.6" /> explains logits and softmax; <PrerequisiteLink id="VIII.1" /> and <PrerequisiteLink id="VIII.2" /> explain stored numbers and rounding. Book III's <PrerequisiteLink id="III-04" /> explains training and generalization, <PrerequisiteLink id="III-16" /> connects class scores with probabilities, <PrerequisiteLink id="III-41" /> explains composing representations, and <PrerequisiteLink id="III-39" /> connects reproducibility with numerical evidence. These use the existing source-mapped link component; live URL behavior remains untested.
+
+A saved computation must preserve real bytes/rules/IDs, positions, both feature handoffs, all-position logits, masks, native occurrences, probabilities, decisions, stopping and final byte reconstruction. Copying a record preserves its numerical words, including signed zero, rather than recomputing native functions for display. A replay cursor selects a saved step; it does not change the current whole saved run or turn an earlier frame into the final answer.
+
+The real tokenizer calculation is prepared once per generation request, with corpus `abab`, the original text, the requested merge count and prompt EOS off. Each later neural forward reuses those actual rules and appended IDs; it does not invoke the tokenizer again. Final generated decoding expands the complete logical ID list once. The signed strict tokenizer entry preserves unexpected errors instead of turning them into a convincing completion. Only recognized input faults may become an unavailable result; an unknown exception is not a valid model answer.
+
+The frame bound is a recording limit, not a speed measurement. Every actual frame must survive. The signed corrected conservative composition budget is `454+35+14+2+2+3=510`, below the unchanged 512-frame cap, leaving only two spare frames. The 35-frame tokenizer maximum includes two-byte unmerged targets such as `aa`, `ba`, or `bb` with two merges; the `ab` examples retain 27 frames with one merge and 32 with two. The signed actual-source inventory reconciles this bound as `5+F+sum(2T²+82T+10)+N+B`: five wrapper frames, `F` real tokenizer frames, each complete forward, `N` final logical IDs including a possible EOS strip, and `B` decoded bytes. At the conservative maximum this is `5+35+182+274+4+10=510`; the 512-frame cap leaves **two spare frames**. No frame is omitted or truncated. These are manual construction bounds adopted for source matching, not executed counts. All checks remain unrun.
+
+The complete native ledger has at most 67 occurrences: 24 square roots and 43 exponentials. Global native tensors split them into chunks of **64+3**; the first argument/result tensor has shape `[64,2]` (128 cells), the second `[3,2]`. Kind-code tensors are `[64]` and `[3]`, aligned with the same occurrence IDs. A dimension of 67 would exceed the unchanged 64-axis bound. Repeated inputs stay separate occurrences, and block-local copies survive too. The default manual inventory is 36 natives (16 square roots, 20 exponentials), fitting one `[36,2]` argument/result tensor. Neither these counts nor the ledger establishes physical instruction counts, timing or native admission.
+
+## Read the six complete canonical source files
+
+The panels below import the **whole actual files**, in dependency order. They preserve executable source, including its guards and deferred checks, rather than replacing it with a teaching snippet. The browser lab uses the TypeScript model; displaying Python does not execute Python in the browser. Owner execution and publication remain deferred.
+
+### 1. Strict byte and Unicode mechanisms — `code/python/p09/token_reference.py`
+
+Follow the manual UTF-8 encoder/decoder and the integer storage records. UTF-16 offsets, scalar values and bytes stay distinct. Its original `NumericalFault` belongs to the codec, separately from the decoder support class.
+
+<PythonSource source={tokenSource} />
+
+### 2. Real pair counts, ranked merges and expansion — `code/python/p09/bpe_reference.py`
+
+This file reaches the adjacent token reference and supplies actual training, replacement, encoding and concatenated-byte decoding. Counting overlaps differs from replacing disjoint matches. There is no generated-string lookup.
+
+<PythonSource source={bpeSource} />
+
+### 3. One complete tokenizer calculation — `code/python/p09/iv39.py`
+
+The genuine calculation trains on `abab`, encodes the original prompt and retains both real roundtrips. The capstone calls `derive_iv39.__wrapped__` once, preserving that calculation while handling only exact recognized codec faults at its own boundary. TypeScript uses the mechanically extracted strict `evaluateIV39` once; the earlier compatibility wrapper keeps its old behavior. Neither path retokenizes appended generated IDs.
+
+<PythonSource source={iv39Source} />
+
+### 4. Both unchanged scalar decoder blocks — `code/python/p15/decoder_reference.py`
+
+Read `decoder_block(features,gains,trace,prefix)` with its four declared parameters. Each call contains both normalizations, complete causal attention and width-three FFN, including zero products, forbidden-key scores and exact masked probabilities. NumPy supplies ordinary indexed storage; scalar loops keep the declared arithmetic order.
+
+<PythonSource source={decoderSource} />
+
+### 5. Actual text-to-output composition — `code/python/p15/capstone_reference.py`
+
+Read raw admission, once-only preparation, full forwards, stop dispositions and saved-record projection. Each forward writes positioned features into a real NumPy array and **reads those indexed values into block 1**. A second fresh array receives the actual block-1 output and **its indexed values feed block 2**. These two consumed handoffs are additional to the two unchanged block-result arrays. Position is not added again between blocks; no BLAS reduction replaces scalar arithmetic. The final selected tail is decoded without another forward.
+
+Public projection copies saved scalar, codec and native evidence after private computation; it does not recompute floating arithmetic or native functions for display. The canonical record must undergo independent admission of **its own** native leaves. Host Python and browser native functions are not assumed to produce identical words. The final B2 canonical source handoff now records complete public binding and this six-file closure. Independent full-record/native review and canonical admission remain pending; a source panel is not a parity or acceptance report.
+
+<PythonSource source={capstoneSource} />
+
+### 6. Complete canonical request and result — `code/python/p15/iv66.py`
+
+The entry loads its file-relative dependencies, parses a complete replacement input and constructs the whole five-field result: `status,outputs,steps,tensors,texts`. An expected modeled failure has `status,code,reason`. The strict parser and loader identity guards belong to ordinary production boundaries; named explicit checks remain separate and unrun. The helper's five fields are instead `state,summary,natives,tensors,texts`; they must not be mistaken for the root schema. Every frame has six fields and no hidden state; every tensor retains all seven declared fields.
+
+<PythonSource source={iv66Source} />
+
+## Five concepts, already graded in the lab
+
+The lab above owns the only five questions and their corrective feedback. This reading guide explains their mechanisms without adding a second grader or exercise inventory.
+
+1. **`iv66-id-row` — ID, row, activity.** EOS 512 is row 4 of the ascending table. A computed logit for 257 does not make that ID active with one merge.
+2. **`iv66-bpe` — Real bytes and rules.** Derive `[97,98] → [256] → [97,98]` for `ab` and one merge. Rank 0 supplies the actual reversible pair; prompt EOS is off.
+3. **`iv66-position` — Shape and position.** Appended 256 at position one receives `[1,3/2]`, and two observed tokens give input shape `[1,2,2]`. Block 2 consumes actual block-1 features, without a new lookup or position addition.
+4. **`iv66-whole-stop` — Current whole result.** Read the actual current raw19, prompt/logical/selected IDs, decoded bytes/text, selection candidates and all 22 summary fields quoted in the question. Its three accounts are EOS, one-decision budget and two-decision budget. EOS takes precedence even if the requested budget ends on the same decision. A replay cursor does not change the whole-run answer; an input edit creates a new run and clears stale grading.
+5. **`iv66-limits` — Transfer through a counterexample.** In the stated one-merge, one-decision zero-output handcase `[1,1,0,2,0]`, inactive 257 loses and 97 keeps the active tie. An EOS would add no bytes; a budget-final ID has no later forward. The old one-block cache cannot supply it. Different histories can decode to the same string.
+
+You can now follow original bytes through positioned features, two real blocks and an active-logit decision back to reconstructed bytes. The manual worksheets explain this chain; the saved record supplies the actual current evidence. Full native/primitive/copy/codec authority, canonical admission, runtime behavior, rendering, accessibility and installed offline operation remain owner validation work before publication. All checks are UNRUN; no source or runtime acceptance follows from mounting this lesson.

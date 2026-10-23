@@ -14,11 +14,12 @@ interface Props {
   intro?: ComponentChildren; textHelp?: string;
   children?: ComponentChildren;
   onRevision?: () => void;
+  catchNumericalFaults?: boolean;
 }
 // Preserve the sign of saved zero in every numerical presentation.
 const display = (value: unknown) => Object.is(value, -0) ? '-0' : String(value);
 const draftsFrom = (state: TextState): Record<string, string> => Object.fromEntries(Object.entries(state).map(([key, value]) => [key, display(value)]));
-export default function TextLessonLab({ id, title, initial, controls, derive, exercises, projection, textControls = [{ key: 'text', label: 'Input text' }], byteBound = 32, intro, textHelp, children, onRevision }: Props) {
+export default function TextLessonLab({ id, title, initial, controls, derive, exercises, projection, textControls = [{ key: 'text', label: 'Input text' }], byteBound = 32, intro, textHelp, children, onRevision, catchNumericalFaults = true }: Props) {
   const [state, setState] = useState(() => snapshot(initial));
   const [drafts, setDrafts] = useState(() => draftsFrom(initial));
   const [invalid, setInvalid] = useState('');
@@ -27,10 +28,10 @@ export default function TextLessonLab({ id, title, initial, controls, derive, ex
   const result = useMemo((): TextResult => {
     if (invalid) return { status: 'unavailable', code: 'INVALID_INPUT', reason: invalid };
     try { return traceFrom(derive(state)) as TextResult; } catch (error) {
-      if (error instanceof NumericalFault) return unavailable(error);
+      if (catchNumericalFaults && error instanceof NumericalFault) return unavailable(error);
       throw error;
     }
-  }, [state, invalid, derive]);
+  }, [state, invalid, derive, catchNumericalFaults]);
   const defined = result.status === 'defined' ? result : undefined;
   const frame = defined?.steps[cursor];
   const questions = useMemo(() => defined ? exercises(defined) : [], [defined, exercises]);
