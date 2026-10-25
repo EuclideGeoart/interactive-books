@@ -1,4 +1,4 @@
-import { test, expect, type Locator } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { allFiveExercises, clearedGrades, metric, number, openLab, output, selectStep, tensorValues, traceSpeech, uniqueOutputSelectors } from './support';
 
 const slug = 'embedding-geometry-and-similarity';
@@ -13,6 +13,31 @@ async function client(lab: Locator, x: number, y: number) {
 }
 async function coordinates(lab: Locator, vector: 'a' | 'b') {
   return { x: Number(await lab.locator(`#IV-17-${vector}0`).inputValue()), y: Number(await lab.locator(`#IV-17-${vector}1`).inputValue()) };
+}
+
+// CDP coordinates are viewport CSS pixels, matching client() and the mouse API.
+async function dragInput(page: Page, lab: Locator, isMobile: boolean) {
+  const session = isMobile ? await page.context().newCDPSession(page) : null;
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel', point?: { x: number; y: number }) =>
+    session!.send('Input.dispatchTouchEvent', { type, touchPoints: point ? [{ ...point, id: 1 }] : [] });
+  return {
+    async down(point: { x: number; y: number }) {
+      if (session) await touch('touchStart', point);
+      else { await page.mouse.move(point.x, point.y); await page.mouse.down(); }
+    },
+    async move(point: { x: number; y: number }) {
+      if (session) await touch('touchMove', point);
+      else await page.mouse.move(point.x, point.y);
+    },
+    async up() {
+      if (session) await touch('touchEnd');
+      else await page.mouse.up();
+    },
+    async cancel(pointerId: number) {
+      if (session) await touch('touchCancel');
+      else await plane(lab).dispatchEvent('pointercancel', { pointerId, pointerType: 'mouse', bubbles: true });
+    },
+  };
 }
 
 test('IV-17 numeric/keyboard alternatives, zero cosine, trace/reset and all five explanations — unexecuted', async ({ page }) => {
@@ -37,8 +62,9 @@ test('IV-17 numeric/keyboard alternatives, zero cosine, trace/reset and all five
   await expect(output(lab, 'dot')).toHaveText('1'); await clearedGrades(lab); await uniqueOutputSelectors(lab);
 });
 
-test('IV-17 real pointer drag uses both coordinates atomically through a letterboxed non-square SVG — unexecuted', async ({ page }) => {
+test('IV-17 real pointer drag uses both coordinates atomically through a letterboxed non-square SVG — unexecuted', async ({ page, isMobile }) => {
   const lab = await openLab(page, 'IV-17', slug); await tensorValues(lab, 'A');
+  const input = await dragInput(page, lab, isMobile);
   await plane(lab).evaluate(element => {
     const svg = element as SVGSVGElement, width = Math.min(560, svg.parentElement!.clientWidth);
     svg.style.width = `${width}px`; svg.style.height = `${width / 2}px`; svg.style.maxWidth = '100%';
@@ -47,7 +73,7 @@ test('IV-17 real pointer drag uses both coordinates atomically through a letterb
   const geometry = await plane(lab).evaluate(element => {
     const svg = element as SVGSVGElement, rect = svg.getBoundingClientRect(), matrix = svg.getScreenCTM();
     if (!matrix) throw new Error('Missing SVG screen transform.');
-    svg.addEventListener('pointerdown', event => { svg.dataset.pointerId = String(event.pointerId); }, { once: true });
+    svg.addEventListener('pointerdown', event => { svg.dataset.pointerId = String(event.pointerId); svg.dataset.pointerType = event.pointerType; svg.dataset.pointerTrusted = String(event.isTrusted); }, { once: true });
     return { width: rect.width, height: rect.height, a: matrix.a, d: matrix.d };
   });
   expect(geometry.width / geometry.height).toBeGreaterThan(1.9); expect(geometry.a).toBeCloseTo(geometry.d, 10);
@@ -57,7 +83,7 @@ test('IV-17 real pointer drag uses both coordinates atomically through a letterb
   // Grading and trace controls can scroll the plane away before the gesture.
   await plane(lab).scrollIntoViewIfNeeded();
   const start = await client(lab, 1, 0), target = await client(lab, 2, 3);
-  await page.mouse.move(start.x, start.y); await page.mouse.down();
+  await input.down(start);
   await lab.evaluate(element => {
     const root = element as HTMLElement, snapshots: number[][] = [];
     root.dataset.dragSnapshots = '[]';
@@ -67,11 +93,13 @@ test('IV-17 real pointer drag uses both coordinates atomically through a letterb
     });
     observer.observe(root.querySelector('.tensor-inspector > dl')!, { subtree: true, childList: true, characterData: true });
   });
-  await page.mouse.move(target.x, target.y);
+  await input.move(target);
   await expect.poll(async () => (await coordinates(lab, 'a')).x).toBeCloseTo(2, 1);
   const dragged = await coordinates(lab, 'a'); expect(dragged.y).toBeCloseTo(3, 1);
   expect(await number(lab, 'dot')).toBeCloseTo(5, 1);
   const pointer = await plane(lab).getAttribute('data-pointer-id'); expect(pointer).not.toBeNull();
+  await expect(plane(lab)).toHaveAttribute('data-pointer-type', isMobile ? 'touch' : 'mouse');
+  await expect(plane(lab)).toHaveAttribute('data-pointer-trusted', 'true');
   expect(await plane(lab).evaluate((element, id) => (element as SVGSVGElement).hasPointerCapture(Number(id)), pointer)).toBe(true);
   const snapshots = JSON.parse((await lab.getAttribute('data-drag-snapshots')) || '[]') as number[][];
   expect(snapshots.length).toBeGreaterThan(0);
@@ -79,7 +107,7 @@ test('IV-17 real pointer drag uses both coordinates atomically through a letterb
     expect((x === 1 && y === 0) || (Math.abs(x - 2) < 0.05 && Math.abs(y - 3) < 0.05), 'No mixed old/new coordinate pair may be rendered').toBe(true);
     expect(dot).toBeCloseTo(x + y, 12);
   }
-  await page.mouse.up();
+  await input.up();
   expect(await plane(lab).evaluate((element, id) => (element as SVGSVGElement).hasPointerCapture(Number(id)), pointer)).toBe(false);
   await expect(lab.getByLabel('Calculation step', { exact: true })).toHaveValue('0'); await clearedGrades(lab);
   const A = await tensorValues(lab, 'A'); expect(A).toEqual([dragged.x, dragged.y]);
@@ -94,19 +122,26 @@ test('IV-17 real pointer drag uses both coordinates atomically through a letterb
   await expect(traceSpeech(lab)).toHaveCount(1); await expect(traceSpeech(lab)).toContainText('a0'); await expect(traceSpeech(lab)).toContainText('a1');
 });
 
-test('IV-17 pointer cancellation releases capture and ends edits; outside-square drags bound both B coordinates — unexecuted', async ({ page }) => {
+test('IV-17 pointer cancellation releases capture and ends edits; outside-square drags bound both B coordinates — unexecuted', async ({ page, isMobile }) => {
   const lab = await openLab(page, 'IV-17', slug); await plane(lab).scrollIntoViewIfNeeded();
-  await plane(lab).evaluate(element => { const svg = element as SVGSVGElement; svg.addEventListener('pointerdown', event => { svg.dataset.pointerId = String(event.pointerId); }); });
+  const input = await dragInput(page, lab, isMobile);
+  await plane(lab).evaluate(element => { const svg = element as SVGSVGElement; svg.addEventListener('pointerdown', event => { svg.dataset.pointerId = String(event.pointerId); svg.dataset.pointerType = event.pointerType; svg.dataset.pointerTrusted = String(event.isTrusted); }); });
   const start = await client(lab, 1, 1), target = await client(lab, 2, -2);
-  await page.mouse.move(start.x, start.y); await page.mouse.down(); await page.mouse.move(target.x, target.y);
+  await input.down(start); await input.move(target);
   const before = await coordinates(lab, 'b'); expect(before.x).toBeCloseTo(2, 1); expect(before.y).toBeCloseTo(-2, 1);
   const pointerId = Number(await plane(lab).getAttribute('data-pointer-id'));
-  await plane(lab).dispatchEvent('pointercancel', { pointerId, pointerType: 'mouse', bubbles: true });
+  await expect(plane(lab)).toHaveAttribute('data-pointer-type', isMobile ? 'touch' : 'mouse');
+  await expect(plane(lab)).toHaveAttribute('data-pointer-trusted', 'true');
+  expect(await plane(lab).evaluate((element, id) => (element as SVGSVGElement).hasPointerCapture(id), pointerId)).toBe(true);
+  await input.cancel(pointerId);
   expect(await plane(lab).evaluate((element, id) => (element as SVGSVGElement).hasPointerCapture(id), pointerId)).toBe(false);
-  const afterCancel = await client(lab, -3, 1); await page.mouse.move(afterCancel.x, afterCancel.y); await page.mouse.up();
+  const afterCancel = await client(lab, -3, 1);
+  // Cancellation ends the touch contact; resume with a fresh contact away from either handle.
+  if (isMobile) await input.down(start);
+  await input.move(afterCancel); await input.up();
   expect(await coordinates(lab, 'b')).toEqual(before);
   const restart = await client(lab, before.x, before.y), outside = await client(lab, 4.8, 4.8);
-  await page.mouse.move(restart.x, restart.y); await page.mouse.down(); await page.mouse.move(outside.x, outside.y); await page.mouse.up();
+  await input.down(restart); await input.move(outside); await input.up();
   expect(await coordinates(lab, 'b')).toEqual({ x: 4, y: 4 }); expect(await tensorValues(lab, 'B')).toEqual([4, 4]);
   await lab.getByRole('button', { name: 'Reset example', exact: true }).click(); expect(await coordinates(lab, 'b')).toEqual({ x: 1, y: 1 });
 });

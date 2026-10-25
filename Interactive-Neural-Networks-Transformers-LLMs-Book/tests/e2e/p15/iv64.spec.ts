@@ -427,15 +427,41 @@ test('IV64 Reset invalidates BOTH reports even when raw defaults were unchanged 
 });
 
 test('IV64 cancellation is claimed ONLY when actual RUNNING is observable — UNRUN', async ({ page }) => {
-  const lab = await load(page); await capture(lab, defaults); await lab.locator('[data-iv64-measure="3"]').click();
-  const observed = await lab.locator('[data-iv64-timing]').evaluate(panel => {
-    const status = panel.querySelector('[data-iv64-timing-status]')!.textContent ?? '';
-    if (!status.startsWith('RUNNING.')) return false;
-    const buttons = [...panel.querySelectorAll<HTMLButtonElement>('[data-iv64-measure]')], cancel = panel.querySelector<HTMLButtonElement>('[data-iv64-cancel]')!;
-    if (buttons.length !== 2 || buttons.some(b => !b.disabled) || cancel.disabled) throw Error('Actual RUNNING action wiring is inconsistent');
-    cancel.click(); return true; // Native action in the same observed task; no scheduler/clock interception.
+  const lab = await load(page); await capture(lab, defaults);
+  // Arm before the real click: RUNNING may render and finish before click() returns.
+  const observation = await lab.locator('[data-iv64-timing]').evaluateHandle(panel => {
+    const state = { done: false, observed: false, failed: false, error: undefined as unknown };
+    const measure = panel.querySelector<HTMLButtonElement>('[data-iv64-measure="3"]')!;
+    let started = false;
+    const markStarted = () => { started = true; };
+    measure.addEventListener('click', markStarted, { capture: true, once: true });
+    const observer = new MutationObserver(() => {
+      if (!started) return;
+      try {
+        const status = panel.querySelector('[data-iv64-timing-status]')!.textContent ?? '';
+        if (!status.startsWith('RUNNING.')) {
+          if (/^(COMPLETE|UNAVAILABLE|CANCELLED|STALE)\./.test(status)) throw Error('Actual action ended without observed rendered RUNNING');
+          return;
+        }
+        const buttons = [...panel.querySelectorAll<HTMLButtonElement>('[data-iv64-measure]')], cancel = panel.querySelector<HTMLButtonElement>('[data-iv64-cancel]')!;
+        if (buttons.length !== 2 || buttons.some(b => !b.disabled) || cancel.disabled) throw Error('Actual RUNNING action wiring is inconsistent');
+        observer.disconnect();
+        cancel.click(); state.observed = true; state.done = true;
+      } catch (error) {
+        observer.disconnect(); state.error = error; state.failed = true; state.done = true;
+      }
+    });
+    observer.observe(panel, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['disabled'] });
+    return { state, disconnect: () => { observer.disconnect(); measure.removeEventListener('click', markStarted, true); } };
   });
-  if (!observed) { test.skip(true, 'Actual fixed action completed before RUNNING could be observed; no cancellation race coverage claimed. Parent causal unit source covers it.'); return; }
+  try {
+    await lab.locator('[data-iv64-measure="3"]').click();
+    await expect.poll(() => observation.evaluate(({ state }) => state.done)).toBe(true);
+    const observed = await observation.evaluate(({ state }) => { if (state.failed) throw state.error; return state.observed; });
+    expect(observed).toBe(true);
+  } finally {
+    await observation.evaluate(({ disconnect }) => disconnect()); await observation.dispose();
+  }
   await expect(lab.locator('[data-iv64-timing-status]')).toHaveText(/^CANCELLED\./); await expect(lab.locator('[data-iv64-timing-report]')).toHaveCount(0);
   await capture(lab, defaults); await expect(lab.locator('[data-iv64-timing-status]')).toHaveText(/^CANCELLED\./); await expect(lab.locator('[data-iv64-cancel]')).toBeDisabled();
   await test.info().attach('iv64-observed-cancellation', { body: Buffer.from(transport(await timingCapture(lab))), contentType: 'application/json' });

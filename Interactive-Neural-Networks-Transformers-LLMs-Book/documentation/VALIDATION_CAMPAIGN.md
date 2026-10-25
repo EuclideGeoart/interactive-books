@@ -57,3 +57,14 @@ Source-only repairs now address endpoint ARIA roles; focusable displayed equatio
 The competing FluxGeo harness was followed by a compiler build and another harness. The human explicitly instructed waiting; Book IV stopped heavy work. Repeated later process snapshots showed those jobs ended, and their log contained a completed Summary. Heavy Book IV execution may resume conservatively under the shared lock after the source freeze. The Linux lock alone never establishes coordination with an independent Windows build.
 
 IV66 guard scheduling remains unchanged under the independent local architecture ruling. Standard LRU compilation caching was rejected. Test matrices are partitioned without dropping assertions or increasing budgets. Large indivisible hook runtime remains an open validation-infrastructure risk.
+
+
+## Explicit continued execution clearance
+
+After another independent FluxGeo web build appeared, the human explicitly confirmed “FluxGeo is finished—resume Book IV” and then “it could have another builds no issues, keep going with your validation.” This supersedes the intervening wait instruction for competing builds. Continue with conservative Book IV concurrency and serialize Book IV heavy operations using the shared gate; do not infer that all other software is idle.
+
+At bd80230375221d9ebdf2be9c2e549184afe525a6, focused reference/accessibility regressions passed66 cases in five files. Typechecking passed549 files with zero errors/zero warnings/23 hints. Root/subpath production each built70 pages,251 output files, respectively28045888/28073376 bytes. Their source signature wasb125b46bef15d906bc78366d0ac5211b03fcaa71ab5c967d0b881cb18229fec6.
+
+The next root six-project whole-chapter sweep stopped after64 desktop-light passes and one IV65 axe failure (four math-only headers);331 cases did not run. All11 earlier failures were past the corresponding assertions. The test report is complete, but the outer execution returned143 and its gate JSON was not finalized; the cause is unknown. Preserve `root-all-chapters-bd80230-termination.json`; do not invent the child exit code or credit a complete campaign. IV65 now adds ordinary descriptive header text without changing equations or numeric records.
+
+The source-reviewed interaction patch uses trusted native CDP touch gestures in configured mobile IV17 cases, retaining atomic updates, pointer capture, cancellation and coordinate bounds. IV64 cancellation observation is armed before the actual measure click, watches genuine rendered RUNNING and button wiring, then uses the real cancel control. No clock, scheduler, workload, timeout, numerical expectation or production model is replaced. These changes await runtime validation.
