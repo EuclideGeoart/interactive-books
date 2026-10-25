@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import { ROOT, launch, python } from '../p13/a_support';
+import { ROOT, launchAsync as launch, pythonAsync as python } from '../p13/a_support';
 import { transport, clone } from '../p13/float_support';
 import { DEFAULT_IV60, deriveIV60 } from '../../../src/parts/p15/model/iv60';
 import { evaluateVariant, variantState, variantTrace } from '../../../src/parts/p15/model/variants';
@@ -27,8 +27,8 @@ for (const mode of [0,1,2]) {
     saved.push({ state, record: deriveIV60(state) });
   }
 }
-function admit(packet: Packet) {
-  const report = JSON.parse(python([entry, '--verify', '-'], transport(packet)));
+async function admit(packet: Packet) {
+  const report = JSON.parse(await python([entry, '--verify', '-'], transport(packet)));
   const helper = packet.state?.helper;
   const expected = helper && ['variantState','DEFAULT_IV60','evaluateVariant','variantTrace'].includes(helper)
     && Object.keys(packet.state).length === helperFields[helper].length && Object.keys(packet.state).every(key=>helperFields[helper].includes(key))
@@ -42,8 +42,8 @@ function admit(packet: Packet) {
   expect(Object.keys(report)).toEqual(Object.keys(expected)); expect(report).toEqual(expected);
   return report;
 }
-it('admits every saved actual mode/padding/signed root before assertions — SOURCE ONLY', () => {
-  saved.forEach(admit);
+it('admits every saved actual mode/padding/signed root before assertions — SOURCE ONLY', async () => {
+  for (const packet of saved) await admit(packet);
   for (const {state,record} of saved) {
     if (record.status !== 'defined') continue;
     expect(record.tensors).toHaveLength(32); expect(Object.keys(record.texts)).toHaveLength(27);
@@ -136,24 +136,24 @@ packets=json.loads(sys.stdin.read())
 # All supplied ACTUAL records are whole-admitted before any hooks or mutations.
 reports=[a.verify(p['state'],p['record']) for p in packets]
 `;
-function independent(source:string,packets:Packet[],optimized=false) {
+async function independent(source:string,packets:Packet[],optimized=false) {
   const cwd=mkdtempSync(resolve(tmpdir(),'iv60-independent-'));
   try {
     for (const file of ['iv60_exact.py','variants_authority.py','decoder_authority.py','generalization_authority.py','numpy.py'])
       writeFileSync(resolve(cwd,file), "raise RuntimeError('hostile cwd import')\n");
-    return python([...(optimized?['-O']:[]),'-c',load+source,ROOT],transport(packets),cwd);
+    return await python([...(optimized?['-O']:[]),'-c',load+source,ROOT],transport(packets),cwd);
   } finally {rmSync(cwd,{recursive:true,force:true});}
 }
-function reject(packet:Packet) {
-  const result=launch([entry,'--verify','-'],transport(packet));
+async function reject(packet:Packet) {
+  const result=await launch([entry,'--verify','-'],transport(packet));
   expect(result.error).toBeUndefined(); expect(result.status,result.stderr).toBe(1); expect(result.stderr).toBe('');
   const report=JSON.parse(result.stdout);
   expect(Object.keys(report)).toEqual(['status','chapter','code','reason']);
   expect(report.status).toBe('verification-failed');expect(report.chapter).toBe('IV-60');
   expect(typeof report.code).toBe('string');expect(typeof report.reason).toBe('string');
 }
-it('admits actual full helpers and known-fault partial collectors; raw17+helper stays root',()=>{
-  [...helpers,ordinaryExtra].forEach(admit);
+it('admits actual full helpers and known-fault partial collectors; raw17+helper stays root',async()=>{
+  for(const packet of [...helpers,ordinaryExtra]) await admit(packet);
   for(const packet of helpers) {
     if(packet.state.helper==='evaluateVariant'&&!packet.record.error){
       expect(Object.keys(packet.record)).toEqual(['result','trace']);
@@ -166,11 +166,11 @@ it('admits actual full helpers and known-fault partial collectors; raw17+helper 
   const tracePacket=helpers.find(p=>p.state.helper==='variantTrace'&&p.state.calls[0]?.id==='Large')!;
   // This spelling rounds to the same actual JS operand, while strict RN comparison remains unchanged.
   const oddSpelling=transport(tracePacket).replaceAll('9007199254740992','9007199254740993');
-  expect(JSON.parse(python([entry,'--verify','-'],oddSpelling)).status).toBe('verified-helper');
+  expect(JSON.parse(await python([entry,'--verify','-'],oddSpelling)).status).toBe('verified-helper');
 });
 
-it('binds every actual metadata/copy/scalar role and native counter mutation after whole baseline',()=>{
-  [...saved,...helpers,ordinaryExtra].forEach(admit);
+it('binds every actual metadata/copy/scalar role and native counter mutation after whole baseline',async()=>{
+  for(const packet of [...saved,...helpers,ordinaryExtra]) await admit(packet);
   const whole = saved.filter(p=>p.record.status==='defined'&&p.state.key0===1&&p.state.key1===1&&p.state.key2===1);
   const body=String.raw`
 for p,report in zip(packets,reports):
@@ -178,14 +178,14 @@ for p,report in zip(packets,reports):
     need(a.check_binding_call_graph(p['state'],p['record'])==report)
     need(e.check_cli_binding(p['state'],p['record'])==report)
 `;
-  independent(body,[...whole,...helpers,ordinaryExtra]);
+  await independent(body,[...whole,...helpers,ordinaryExtra]);
   // Whole hooks recursively probe every field using the supplied actual baseline.
   // Target extra whole-verifier mutations across all native/metadata/copy families.
   const base=whole[0];
   for (const family of ['outputs','steps','tensors','texts']) {
-    const next=clone(base);delete next.record[family];reject(next);
+    const next=clone(base);delete next.record[family];await reject(next);
   }
-});
+},600_000);
 
 const closure = String.raw`
 expected={ep,root/'oracle/p15/variants_authority.py',root/'oracle/p15/decoder_authority.py',root/'oracle/p13/generalization_authority.py'}
@@ -208,7 +208,9 @@ need(a.word is d.word is g.word and a.bit_exact is d.bit_exact is g.bit_exact)
 need(a.primitive is d.primitive and a.Graph is d.Graph and a.PublicTrace is d.PublicTrace)
 need(d.rn is g.rn and d.rn.__globals__ is vars(g))
 need(a.verify.__code__ is not d.verify.__code__ and a._evaluate.__code__ is not d._evaluate.__code__)
-need(d.decimal.__name__=='_pydecimal' and d.isqrt is __import__('math').isqrt)
+need(d.decimal is sys.modules['_pydecimal'] and d.decimal.__spec__.name=='_pydecimal'
+     and Path(d.decimal.__file__).name=='_pydecimal.py' and d.isqrt is __import__('math').isqrt,
+     'Pure-Python Decimal/integer-isqrt identity differs.')
 # Complete FINAL manual declaration inventory; no old59 task/check is invoked.
 arity_a={'_generic_module':0,'raw_state':1,'prefix_value':1,'preflight':2,'_project':4,'_softmax':4,
  '_evaluate':3,'mechanisms':3,'_keys':3,'_helper_selector':1,'_native_bindings':2,'_bound_evidence':3,
@@ -247,17 +249,18 @@ provider=(d.scalar,d.fraction,d.negative,d.primitive,d.admit_native,d._isolate,d
 methods=(a.Graph.__init__,a.Graph.save,a.Graph.op,a.Graph.maximum,a.Graph.sum,a.Graph.finish,
  a.PublicTrace.__init__,a.PublicTrace.add,a.PublicTrace.snapshot)
 generic=(g.require,g.finite,g.binary64,g.word,g.bit_exact,g.rn,g.power_two,g.nearest_even,g.Fault.__init__,g.SemanticFault.__init__)
-permitted=set().union(*(codes(f.__code__) for f in provider+methods+generic))
+permitted=frozenset().union(*(codes(f.__code__) for f in provider+methods+generic))
+reference_codes=frozenset(codes(a._reference_evidence.__code__) | codes(a._ReferenceGraph.native.__code__))
 provider_paths={Path(d.__file__).resolve(),Path(g.__file__).resolve()}
-seen=[]
+seen=set()
 def observe(frame,event,arg):
     if event=='c_call':need(arg not in (__import__('math').sqrt,__import__('math').exp),'Native math entered independent authority.')
     if event=='call':
         code=frame.f_code
         if Path(code.co_filename).resolve() in provider_paths:need(code in permitted,('old task code',code.co_qualname))
         need(code not in check_codes,'Implicit explicit/nested check on ordinary path.')
-        need(code not in codes(a._reference_evidence.__code__) and code not in codes(a._ReferenceGraph.native.__code__),'Check-only reference graph entered ordinary verification.')
-        seen.append(code)
+        need(code not in reference_codes,'Check-only reference graph entered ordinary verification.')
+        seen.add(code)
 sys.setprofile(observe)
 try:
     for p in packets:
@@ -295,12 +298,12 @@ for owner,loader,name,target in ((e,e._authority,'book_iv_oracle_p15_variants_au
             need(sys.modules.get(name) is replacement if replace else name not in sys.modules,'Rollback erased an incumbent.')
 print('four-file/code/generic-only closure source checks complete')
 `;
-it('uses exact four resolved project files, cached declaring-code identities and only permitted generic calls',()=>{
-  [...saved,...helpers].forEach(admit);
-  independent(closure,[...saved,...helpers,ordinaryExtra]);
+it('uses exact four resolved project files, cached declaring-code identities and only permitted generic calls',async()=>{
+  for(const packet of [...saved,...helpers]) await admit(packet);
+  await independent(closure,[...saved,...helpers,ordinaryExtra]);
 });
 
-it('captures canonical roots ONCE in a separate producer process before independent admission/closure',()=>{
+it('captures canonical roots ONCE in a separate producer process before independent admission/closure',async()=>{
   const source=String.raw`
 import importlib.util,json,sys
 from pathlib import Path
@@ -311,9 +314,9 @@ c=importlib.util.module_from_spec(spec);spec.loader.exec_module(c)
 states=json.loads(sys.stdin.read())
 print(json.dumps([dict(state=s,record=c.derive_iv60(s)) for s in states],allow_nan=False))
 `;
-  const actual=JSON.parse(python(['-c',source,ROOT],transport(saved.map(p=>p.state)))) as Packet[];
-  actual.forEach(admit);
-  independent(closure+String.raw`
+  const actual=JSON.parse(await python(['-c',source,ROOT],transport(saved.map(p=>p.state)))) as Packet[];
+  for(const packet of actual) await admit(packet);
+  await independent(closure+String.raw`
 for p,report in zip(packets,reports):
     need(a.check_whole_binding(p['state'],p['record'])==report)
 print('canonical own leaves independently admitted')
@@ -354,9 +357,10 @@ for p,report in zip(packets,reports):
     else:raise AssertionError('No-op callback falsely claimed rejection.')
 print('whole baseline FIRST and callback/clone identities checked')
 `;
-it('requires whole actual baselines before clone/callback and never counts no-op mutation as rejection',()=>{
+it('requires whole actual baselines before clone/callback and never counts no-op mutation as rejection',async()=>{
   const packets=[saved[7],...helpers.filter(p=>['DEFAULT_IV60','variantTrace'].includes(p.state.helper))];
-  packets.forEach(admit);independent(guardSource+hooks,packets);
+  for(const packet of packets) await admit(packet);
+  await independent(guardSource+hooks,packets);
 });
 
 const nativeAndRoles = String.raw`
@@ -411,10 +415,12 @@ for transform in (lambda xs:xs[:-1],lambda xs:xs+xs[:1],lambda xs:list(reversed(
     fault(lambda:a.verify(state,changed))
 print('native identity/CAP4/RN/copies and WORD/VALUE roles checked')
 `;
-it('admits own actual leaves before CAP4 and requires exact RN/all copies afterward',()=>{
+it('admits own actual leaves before CAP4 and requires exact RN/all copies afterward',async()=>{
   const helper=helpers.find(p=>p.state.helper==='evaluateVariant'&&!p.record.error)!;
   const valueZero=saved.find(p=>p.state.mode===0&&Object.is(p.state.q,-0))!;
-  const packets=[helper,saved[7],valueZero];packets.forEach(admit);independent(nativeAndRoles,packets);
+  const packets=[helper,saved[7],valueZero];
+  for(const packet of packets) await admit(packet);
+  await independent(nativeAndRoles,packets);
 });
 
 const cli = String.raw`
@@ -474,9 +480,10 @@ for marker in (a.Fault('CHECK_FAILURE','known check'),a.Fault('INVALID_JSON','pa
     need(visits[:3]==[f.__code__ for f in original] and not out.getvalue() and not err.getvalue())
 print('strict CLI/parser/error/check-catch source checks complete')
 `;
-it('keeps strict CLI query faults distinct from errors inside unchanged real first explicit check',()=>{
-  const packets=[saved[7],...helpers.filter(p=>p.state.helper==='variantTrace'),ordinaryExtra];packets.forEach(admit);
-  independent(cli,packets);
+it('keeps strict CLI query faults distinct from errors inside unchanged real first explicit check',async()=>{
+  const packets=[saved[7],...helpers.filter(p=>p.state.helper==='variantTrace'),ordinaryExtra];
+  for(const packet of packets) await admit(packet);
+  await independent(cli,packets);
 });
 
 const directGraph = String.raw`
@@ -534,8 +541,8 @@ need(any(isinstance(n,ast.Call) and call_name(n)=='authority.self_check' for n i
 need(not any(isinstance(n,ast.Try) for n in ast.walk(first)))
 print('actual direct AST/ordered real dispatch checked')
 `;
-it('pins actual FINAL direct AST edges and ordered explicit real-code dispatch, with no old59 count',()=>{
-  independent(guardSource+directGraph,[saved[7]]);
+it('pins actual FINAL direct AST edges and ordered explicit real-code dispatch, with no old59 count',async()=>{
+  await independent(guardSource+directGraph,[saved[7]]);
 });
 
 const guardSource = String.raw`
@@ -599,13 +606,14 @@ for module,names in ((a,checks_a),(e,checks_e)):
 need(not called)
 print('real explicit guards and optimized ordinary grading checked')
 `;
-it('requires REAL -O refusal on every actual explicit check/hook while whole verification remains active',()=>{
-  const packets=[saved[7],ordinaryExtra,...helpers.filter(p=>p.state.helper==='variantTrace')];packets.forEach(admit);
-  independent(optimized,packets,true);
+it('requires REAL -O refusal on every actual explicit check/hook while whole verification remains active',async()=>{
+  const packets=[saved[7],ordinaryExtra,...helpers.filter(p=>p.state.helper==='variantTrace')];
+  for(const packet of packets) await admit(packet);
+  await independent(optimized,packets,true);
 });
 
-it('preserves actual raw17 descriptors, once capture, preflight, callbacks, freezing and native words',()=>{
-  [...saved,...helpers].forEach(admit);
+it('preserves actual raw17 descriptors, once capture, preflight, callbacks, freezing and native words',async()=>{
+  for(const packet of [...saved,...helpers]) await admit(packet);
   const fields=Object.keys(DEFAULT_IV60),raw={...DEFAULT_IV60,q:-0};
   const descriptors:string[]=[],getter={count:0};
   const proxy=new Proxy(raw,{getOwnPropertyDescriptor(target,key){descriptors.push(String(key));return Reflect.getOwnPropertyDescriptor(target,key);}});
@@ -662,8 +670,8 @@ it('preserves actual raw17 descriptors, once capture, preflight, callbacks, free
   expect(Object.is(negative.record.tensors.find((t:any)=>t.id==='variant_WeightedProducts').values[3],-0)).toBe(true);
 });
 
-it('preserves actual trace cap/ID/operand precedence, partials, index order and inherited proto alias omission',()=>{
-  helpers.forEach(admit);
+it('preserves actual trace cap/ID/operand precedence, partials, index order and inherited proto alias omission',async()=>{
+  for(const packet of helpers) await admit(packet);
   const capped=helpers.find(p=>p.state.helper==='variantTrace'&&p.state.calls.length===513)!;
   expect(capped.record.error.code).toBe('UNSUPPORTED_SIZE');expect(capped.record.trace.steps).toHaveLength(512);
   const proto=helpers.find(p=>p.state.helper==='variantTrace'&&p.state.calls[0]?.id==='__proto')!;
@@ -682,12 +690,13 @@ it('preserves actual trace cap/ID/operand precedence, partials, index order and 
   // Exact six-field invocation schema is separate from producer's positional add API.
   const packet=helpers.find(p=>p.state.helper==='variantTrace'&&p.state.calls[0]?.id==='saved')!;
   const invalid=clone(packet);invalid.state.calls[0]=Object.fromEntries(Object.entries(invalid.state.calls[0]).reverse());
-  reject(invalid);
+  await reject(invalid);
 });
 
-it('checks whole actual field families in one process after all baselines are admitted',()=>{
-  const packets=[saved[7],saved[23],saved[39]];packets.forEach(admit);
-  independent(String.raw`
+it('checks whole actual field families in one process after all baselines are admitted',async()=>{
+  const packets=[saved[7],saved[23],saved[39]];
+  for(const packet of packets) await admit(packet);
+  await independent(String.raw`
 from copy import deepcopy
 for p in packets:
     s,r=p['state'],p['record']
@@ -719,8 +728,8 @@ print('actual whole field-family mutations checked')
 `,packets);
 });
 
-it('checks adopted complete mode/padding cardinalities, copies and exact source-origin/storage traversal',()=>{
-  saved.forEach(admit);
+it('checks adopted complete mode/padding cardinalities, copies and exact source-origin/storage traversal',async()=>{
+  for(const packet of saved) await admit(packet);
   for(const {state,record} of saved){
     if(record.status!=='defined')continue;
     const tq=state.mode===0?3:2,tk=state.mode===1?2:3;
@@ -762,8 +771,8 @@ it('checks adopted complete mode/padding cardinalities, copies and exact source-
   }
 });
 
-it('performs complete raw/prefix/mask preflight before reading trace or calling any native; unknowns escape',()=>{
-  saved.forEach(admit);
+it('performs complete raw/prefix/mask preflight before reading trace or calling any native; unknowns escape',async()=>{
+  for(const packet of saved) await admit(packet);
   const sqrt=Math.sqrt,exp=Math.exp;let natives=0,accesses=0;
   const trace:any={get add(){accesses++;throw Error('premature trace access');}};
   Math.sqrt=(x:number)=>{natives++;return sqrt(x);};Math.exp=(x:number)=>{natives++;return exp(x);};

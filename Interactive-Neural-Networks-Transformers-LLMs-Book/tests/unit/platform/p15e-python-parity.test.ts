@@ -1,14 +1,14 @@
 // FIRST source before actual A metadata adoption. Every import/capture/process/assertion UNRUN.
 import { expect, it } from 'vitest';
 import { resolve } from 'node:path';
-import { ROOT, launch, python } from '../p13/a_support';
+import { ROOT, launchAsync as launch, pythonAsync as python } from '../p13/a_support';
 import { clone, transport } from '../p13/float_support';
 import { DEFAULT_IV63, deriveIV63 } from '../../../src/parts/p15/model/iv63';
 
 const canonical = resolve(ROOT, 'code/python/p15/iv63.py');
 const authority = resolve(ROOT, 'oracle/p15/iv63_exact.py');
-function admit(state: unknown, record: any) {
-  const report = JSON.parse(python([authority, '--verify', '-'], transport({ state, record })));
+async function admit(state: unknown, record: any) {
+  const report = JSON.parse(await python([authority, '--verify', '-'], transport({ state, record })));
   const expected = record.status === 'defined'
     ? { status: 'verified', chapter: 'IV-63', scope: 'complete-ordered-public-record', frames: record.steps.length,
       tensors: record.tensors.length, outputs: Object.keys(record.outputs).length, texts: Object.keys(record.texts).length }
@@ -26,11 +26,11 @@ const cases: unknown[] = [DEFAULT_IV63, { ...DEFAULT_IV63, mode: 1 }, zero, { ..
   { ...DEFAULT_IV63, mode: false }, { ...DEFAULT_IV63, extra: 0 }];
 for (const bits of [2, 3, 4, 8]) for (const mode of [0, 1]) for (const clip of [0.25, 1, 4])
   cases.push({ ...DEFAULT_IV63, bits, mode, clip });
-it('admits BOTH actual TS and separate canonical complete roots before any parity/copy projection — UNRUN', () => {
+it('admits BOTH actual TS and separate canonical complete roots before any parity/copy projection — UNRUN', async () => {
   for (const state of cases) {
     const actual: any = deriveIV63(state); // derive this actual TS root once.
-    const reference = JSON.parse(python([canonical, '-'], transport(state)));
-    admit(state, actual); admit(state, reference);
+    const reference = JSON.parse(await python([canonical, '-'], transport(state)));
+    await admit(state, actual); await admit(state, reference);
     // Both complete records bind the same primitive-RN graph; VALUE zero signs may legitimately differ.
     expect(reference.status).toBe(actual.status);
     expect(Object.keys(reference)).toEqual(Object.keys(actual));
@@ -39,7 +39,7 @@ it('admits BOTH actual TS and separate canonical complete roots before any parit
     for (const frame of actual.steps) for (const [key, value] of Object.entries(frame.outputs))
       expect(Object.is(actual.outputs[frame.id + '_' + key], value)).toBe(true);
     const changed = clone(actual); changed.steps[0].label += ' changed';
-    const result = launch([authority, '--verify', '-'], transport({ state, record: changed }));
+    const result = await launch([authority, '--verify', '-'], transport({ state, record: changed }));
     expect(result.status).toBe(1); expect(JSON.parse(result.stdout).status).toBe('verification-failed');
   }
 }, 300_000);

@@ -1,17 +1,14 @@
 // SOURCE ONLY — every import, capture, process, profile and assertion below is UNRUN.
 import {expect,it} from 'vitest';
-import {spawnSync} from 'node:child_process';
 import {resolve} from 'node:path';
-import {ROOT} from '../p13/a_support';
+import {ROOT,launchAsync} from '../p13/a_support';
 import {transport} from '../p13/float_support';
 import {DEFAULT_IV65,deriveIV65} from '../../../src/parts/p15/model/iv65';
 import {reliabilityState,reliabilityTrace,evaluateReliability} from '../../../src/parts/p15/model/evaluation';
 
 const oracle=resolve(ROOT,'oracle/p15/iv65_exact.py');
-function future(args:string[],input?:string,timeout=120_000) {
- const result=spawnSync(process.env.BOOK_PYTHON||'python3',['-E','-B',...args],{
-  cwd:ROOT,input,encoding:'utf8',maxBuffer:32*1024*1024,timeout,
- });
+async function future(args:string[],input?:string,timeout=120_000) {
+ const result=await launchAsync(['-B',...args],input,ROOT,timeout,32*1024*1024);
  expect(result.error).toBeUndefined();expect(result.signal).toBeNull();
  expect(result.status,result.stderr).toBe(0);expect(result.stderr).toBe('');
  return result.stdout.trim();
@@ -39,16 +36,16 @@ const independent=String.raw`
 d=load('_iv65_h_independent','oracle/p15/iv65_exact.py')
 a=d._a
 `;
-function probe(body:string,optimized=false,input?:string,timeout=120_000) {
- return future([...(optimized?['-O']:[]),'-c',canonical+body,ROOT],input,timeout);
+async function probe(body:string,optimized=false,input?:string,timeout=120_000) {
+ return await future([...(optimized?['-O']:[]),'-c',canonical+body,ROOT],input,timeout);
 }
 const reportKeys=['status','chapter','scope','frames','tensors','outputs','texts'];
 
-it('admits each actual DEFAULT independently before whole-binding2 and mutation3 — UNRUN',()=>{
+it('admits each actual DEFAULT independently before whole-binding2 and mutation3 — UNRUN',async()=>{
  const state={...DEFAULT_IV65},record=deriveIV65(state);
  const ts=transport({state,record});
  // The separate producer process has no independent-authority import or numerical gold.
- const py=probe(String.raw`
+ const py=await probe(String.raw`
 state=dict(c.DEFAULT_IV65)
 record=c.derive_iv65(state)
 if any('/oracle/' in str(getattr(m,'__file__','')) for m in tuple(sys.modules.values()) if m is not None):
@@ -56,12 +53,12 @@ if any('/oracle/' in str(getattr(m,'__file__','')) for m in tuple(sys.modules.va
 print(json.dumps(dict(state=state,record=record),allow_nan=False))
 `);
  for(const wire of [ts,py]) {
-  const ordinary=JSON.parse(future([oracle,'--verify','-'],wire));
+  const ordinary=JSON.parse(await future([oracle,'--verify','-'],wire));
   expect(Object.keys(ordinary)).toEqual(reportKeys);
   expect(ordinary.status).toBe('verified');expect(ordinary.chapter).toBe('IV-65');
   expect(ordinary.scope).toBe('complete-ordered-public-record');
   // shortcut: exhaustive leaf mutations are limited to these two ordinary roots; extend only for a new public protocol.
-  const checked=probe(independent+String.raw`
+  const checked=await probe(independent+String.raw`
 packet=d.strict_json(sys.stdin.read())
 state,record=packet['state'],packet['record']
 assert d.check_whole_binding.__code__.co_argcount == 2
@@ -83,8 +80,8 @@ print(json.dumps(report,allow_nan=False))
  }
 },1_500_000);
 
-it('pins real declaring objects and hostile-cwd cold/warm closures with zero implicit check CODE calls — UNRUN',()=>{
- future(['-c',loader+String.raw`
+it('pins real declaring objects and hostile-cwd cold/warm closures with zero implicit check CODE calls — UNRUN',async()=>{
+ await future(['-c',loader+String.raw`
 import os,tempfile
 os.chdir(tempfile.gettempdir())
 assert Path.cwd()!=root
@@ -158,8 +155,8 @@ assert project=={root/p for p in ('code/python/p15/iv65.py','code/python/p15/eva
 `,ROOT]);
 },150_000);
 
-it('observes the real final dispatch and injects inside unchanged first-check frames — UNRUN',()=>{
- probe(independent+String.raw`
+it('observes the real final dispatch and injects inside unchanged first-check frames — UNRUN',async()=>{
+ await probe(independent+String.raw`
 from contextlib import redirect_stderr,redirect_stdout
 from io import StringIO
 parents=(c.source_self_check,r.source_self_check,d.source_self_check,d.check_public_contracts)
@@ -215,9 +212,9 @@ for aggregate,first,chain,markers in (
 `);
 },150_000);
 
-it('refuses explicit checks eagerly under -O while ordinary verification still grades — UNRUN',()=>{
+it('refuses explicit checks eagerly under -O while ordinary verification still grades — UNRUN',async()=>{
  const packet=transport({state:{...DEFAULT_IV65},record:deriveIV65(DEFAULT_IV65)});
- probe(independent+String.raw`
+ await probe(independent+String.raw`
 packet=d.strict_json(sys.stdin.read())
 if d.verify_record(packet['state'],packet['record'])['status']!='verified':raise AssertionError('Optimized verifier inactive.')
 packet['record']['steps'][0]['label']+=' altered'
@@ -242,8 +239,8 @@ for function in functions:
 `,true,packet);
 },150_000);
 
-it('retains strict CLI/parser origins including G-JSON-1 real stdlib replay identity — UNRUN',()=>{
- probe(independent+String.raw`
+it('retains strict CLI/parser origins including G-JSON-1 real stdlib replay identity — UNRUN',async()=>{
+ await probe(independent+String.raw`
 from contextlib import redirect_stderr,redirect_stdout
 from io import StringIO
 # Reuse the actual guarded finite parser and CLI cases; no second synthetic CLI framework.
@@ -271,8 +268,8 @@ assert c._JSON_DECODE is c._JSON_DECODE_ORIGINAL
 `);
 },150_000);
 
-it('uses actual loaders for owned rollback and preserves replacements, deletion, None and readonly incumbents — UNRUN',()=>{
- probe(independent+String.raw`
+it('uses actual loaders for owned rollback and preserves replacements, deletion, None and readonly incumbents — UNRUN',async()=>{
+ await probe(independent+String.raw`
 c.check_loader();c.check_loader_staging();c.check_loader_rollback()
 d.check_declaring_identity();d.check_cache_contract()
 names=('book_iv_oracle_p15_iv65_evaluation_authority','book_iv_oracle_p13_generalization_authority','book_iv_oracle_p15_decoder_authority')
@@ -319,8 +316,8 @@ assert d._load_authority() is a
 `);
 },150_000);
 
-it('consumes six ordinary indexed reads before downstream/callbacks and preserves raw precedence — UNRUN',()=>{
- probe(String.raw`
+it('consumes six ordinary indexed reads before downstream/callbacks and preserves raw precedence — UNRUN',async()=>{
+ await probe(String.raw`
 r.check_guards_and_words();r.check_storage_and_capture();c.check_once_capture()
 original=s._storage
 reads=[]

@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import { ROOT, launch, python } from '../p13/a_support';
+import { ROOT, launchAsync as launch, pythonAsync as python } from '../p13/a_support';
 import { transport } from '../p13/float_support';
 import { DEFAULT_IV61, deriveIV61 } from '../../../src/parts/p15/model/iv61';
 import { evaluateGrouped, groupState, groupTrace } from '../../../src/parts/p15/model/grouped';
@@ -37,8 +37,8 @@ def identity(marker,action):
 def word(value):return struct.pack('>d',value)
 `;
 
-function admit(packet: Packet, optimized = false) {
-  const report = JSON.parse(python([...(optimized ? ['-O'] : []), authority, '--verify', '-'], transport(packet)));
+async function admit(packet: Packet, optimized = false) {
+  const report = JSON.parse(await python([...(optimized ? ['-O'] : []), authority, '--verify', '-'], transport(packet)));
   const helperKeys: Record<string, string[]> = { DEFAULT_IV61: ['helper'], groupState: ['helper', 'value'],
     evaluateGrouped: ['helper', 'value', 'prefix'], groupTrace: ['helper', 'calls'] };
   const candidate = packet.state?.helper;
@@ -56,8 +56,8 @@ function admit(packet: Packet, optimized = false) {
   expect(Object.keys(report)).toEqual(Object.keys(expected)); expect(report).toEqual(expected);
   return report;
 }
-function reject(packet: Packet, optimized = false) {
-  const result = launch([...(optimized ? ['-O'] : []), authority, '--verify', '-'], transport(packet));
+async function reject(packet: Packet, optimized = false) {
+  const result = await launch([...(optimized ? ['-O'] : []), authority, '--verify', '-'], transport(packet));
   expect(result.error).toBeUndefined(); expect(result.status, result.stderr).toBe(1); expect(result.stderr).toBe('');
   const report = JSON.parse(result.stdout);
   expect(Object.keys(report)).toEqual(['status', 'chapter', 'code', 'reason']);
@@ -138,13 +138,13 @@ function tsHelper(selector: any): Packet {
   return { state: selector, record };
 }
 let saved: { canonical: { roots: Packet[]; helpers: Packet[] }; ts: { roots: Packet[]; helpers: Packet[] } } | undefined;
-function admittedCaptures() {
+async function admittedCaptures() {
   if (saved) return saved;
-  const captured = JSON.parse(python(['-B', '-c', capture, ROOT])) as { roots: Packet[]; helpers: Packet[] };
+  const captured = JSON.parse(await python(['-B', '-c', capture, ROOT])) as { roots: Packet[]; helpers: Packet[] };
   const ts = { roots: captured.roots.map(({ state }) => ({ state, record: deriveIV61(state) })),
     helpers: captured.helpers.map(({ state }) => tsHelper(state)) };
   // Keep BOTH actual producers, each with its own native leaves. No backend word-parity assertion.
-  for (const packet of [...captured.roots, ...captured.helpers, ...ts.roots, ...ts.helpers]) admit(packet);
+  for (const packet of [...captured.roots, ...captured.helpers, ...ts.roots, ...ts.helpers]) await admit(packet);
   saved = { canonical: captured, ts };
   return saved;
 }
@@ -152,8 +152,8 @@ function words(actual: number[], expected: number[]) {
   expect(actual.length).toBe(expected.length);
   actual.forEach((value, i) => expect(Object.is(value, expected[i]), `WORD ${i}`).toBe(true));
 }
-it('captures actual roots ONCE and independently admits full canonical/TS/helper/collector records FIRST — SOURCE ONLY, UNRUN', () => {
-  const captures = admittedCaptures();
+it('captures actual roots ONCE and independently admits full canonical/TS/helper/collector records FIRST — SOURCE ONLY, UNRUN', async () => {
+  const captures = await admittedCaptures();
   for (const producer of [captures.canonical, captures.ts]) for (const packet of producer.roots) {
     const { state, record } = packet;
     if (record.status !== 'defined') continue;
@@ -251,11 +251,11 @@ for value,code in ((dict(raw,Hq=0,v3=float('nan')),'NONFINITE'),(dict(raw,Hq=1,H
     assert c.derive_iv61(value)['code']==code
 print(json.dumps(packets,allow_nan=False))
 `;
-it('binds zero-argument default/replacement/stdin CLI, local309 parser and unknown identities — SOURCE ONLY, UNRUN', () => {
-  const packets = JSON.parse(python(['-B', '-c', strictCli, ROOT])) as Packet[];
-  packets.forEach(packet => admit(packet));
+it('binds zero-argument default/replacement/stdin CLI, local309 parser and unknown identities — SOURCE ONLY, UNRUN', async () => {
+  const packets = JSON.parse(await python(['-B', '-c', strictCli, ROOT])) as Packet[];
+  for (const packet of packets) await admit(packet);
   // D's noargs semantics intentionally differ from canonical noargs.
-  const noargs = launch(['-B', authority]);
+  const noargs = await launch(['-B', authority]);
   expect(noargs.error).toBeUndefined(); expect(noargs.status).toBe(2); expect(noargs.stdout).toBe('');
   expect(noargs.stderr).toBe('Usage: iv61_exact.py --verify [JSON|-] | --self-check\n');
 }, 600_000);
@@ -349,10 +349,10 @@ class Throwing:
 identity(marker,lambda:collector.add('Throw','Throw','x=x','Unknown.',Throwing(),{}))
 print(json.dumps(packets,allow_nan=False))
 `;
-it('retains real frozen helper aliases and callback timing after all scalar/native/read-only storage work — SOURCE ONLY, UNRUN', () => {
-  const packets = JSON.parse(python(['-B', '-c', observer, ROOT])) as Packet[];
-  packets.forEach(packet => admit(packet));
-  const all = admittedCaptures();
+it('retains real frozen helper aliases and callback timing after all scalar/native/read-only storage work — SOURCE ONLY, UNRUN', async () => {
+  const packets = JSON.parse(await python(['-B', '-c', observer, ROOT])) as Packet[];
+  for (const packet of packets) await admit(packet);
+  const all = await admittedCaptures();
   const actual = all.ts.helpers.find(p => p.state.helper === 'evaluateGrouped' && !p.record.error)!.record.result;
   expect(actual.output).toBe(actual.tensors[24]); expect(Object.isFrozen(actual.output.values)).toBe(true);
 }, 600_000);
@@ -492,19 +492,19 @@ try:
 finally:sys.setprofile(previous)
 print(json.dumps(dict(files=sorted(str(p.relative_to(root)) for p in project_files),checks=expected,metadata=metadata)))
 `;
-it('binds real declaration/arity/cache/closure3 and FINAL recursive AST/code/profile graph from hostile cwd — SOURCE ONLY, UNRUN', () => {
+it('binds real declaration/arity/cache/closure3 and FINAL recursive AST/code/profile graph from hostile cwd — SOURCE ONLY, UNRUN', async () => {
   const folder = mkdtempSync(resolve(tmpdir(), 'book-iv61-canonical-'));
   try {
     for (const name of ['iv61.py', 'grouped_reference.py', 'decoder_reference.py', 'iv59.py', 'iv60.py', 'grouped_authority.py'])
       writeFileSync(resolve(folder, name), 'raise AssertionError("hostile cwd imported")\n');
-    const report = JSON.parse(python(['-B', '-c', profiled, ROOT], transport({ checks: checkNames, inventory }), folder));
+    const report = JSON.parse(await python(['-B', '-c', profiled, ROOT], transport({ checks: checkNames, inventory }), folder));
     expect(report.files).toEqual(['code/python/p15/decoder_reference.py', 'code/python/p15/grouped_reference.py', 'code/python/p15/iv61.py']);
     expect(report.checks).toEqual(checkNames);
     expect(report.metadata).toEqual(['source_self_check', ...checkNames].map(name => ({ name, arity: 0,
       module: checkNames.slice(0, 3).includes(name) ? '_book_iv_p15_grouped_reference' : '_iv61_h_canonical',
       file: `code/python/p15/${checkNames.slice(0, 3).includes(name) ? 'grouped_reference' : 'iv61'}.py` })));
-    const record = JSON.parse(python(['-B', canonical], undefined, folder));
-    admit({ state: DEFAULT_IV61, record });
+    const record = JSON.parse(await python(['-B', canonical], undefined, folder));
+    await admit({ state: DEFAULT_IV61, record });
   } finally { rmSync(folder, { recursive: true, force: true }); }
 }, 600_000);
 
@@ -576,8 +576,8 @@ finally:
     sys.modules.update(saved)
 print('actual-file register-before-exec, collision refusal, owned rollback and replacement preservation')
 `;
-it('loads actual adjacent files with transaction-owned rollback and incumbent preservation — SOURCE ONLY, UNRUN', () => {
-  expect(python(['-B', '-c', loading, ROOT])).toBe('actual-file register-before-exec, collision refusal, owned rollback and replacement preservation');
+it('loads actual adjacent files with transaction-owned rollback and incumbent preservation — SOURCE ONLY, UNRUN', async () => {
+  expect(await python(['-B', '-c', loading, ROOT])).toBe('actual-file register-before-exec, collision refusal, owned rollback and replacement preservation');
 }, 600_000);
 
 const realFailures = load + String.raw`
@@ -622,8 +622,8 @@ finally:sys.settrace(previous)
 assert (c.run,c.source_self_check,r.check_mechanism)==(run,aggregate,first)
 print('unchanged real run/aggregate/first-check preserves known and unknown failure identities')
 `;
-it('injects INSIDE the unchanged actual first check; known/parser/resource/assertion failures escape explicit CLI — SOURCE ONLY, UNRUN', () => {
-  expect(python(['-B', '-c', realFailures, ROOT])).toBe('unchanged real run/aggregate/first-check preserves known and unknown failure identities');
+it('injects INSIDE the unchanged actual first check; known/parser/resource/assertion failures escape explicit CLI — SOURCE ONLY, UNRUN', async () => {
+  expect(await python(['-B', '-c', realFailures, ROOT])).toBe('unchanged real run/aggregate/first-check preserves known and unknown failure identities');
 }, 600_000);
 
 // No assert: every requirement in this deferred script must remain live under -O.
@@ -644,11 +644,23 @@ expected={'check_mechanism.<locals>.words','check_captures.<locals>.observe','ch
           '_check_public_binding.<locals>.Observer.add','check_loading.<locals>.LoadHook.__init__',
           'check_loading.<locals>.LoadHook.create_module','check_loading.<locals>.LoadHook.exec_module',
           'check_root.<locals>.capture','check_trace_protocol.<locals>.Items.__init__','check_trace_protocol.<locals>.Items.items'}
-found={}
+import inspect
+declared={}
+for module in (c,r):
+    source=compile(Path(module.__file__).read_bytes(),str(Path(module.__file__).resolve()),'exec',dont_inherit=True,optimize=sys.flags.optimize)
+    declared[module]={code.co_name:code for code in source.co_consts if isinstance(code,CodeType)}
+found={};retained=set()
 for f in functions:
-    for code in codes(f.__code__):
+    module=c if f.__globals__ is vars(c) else r
+    require(f.__globals__ is vars(module),'Explicit check globals differ.')
+    family=codes(f.__code__);compiled=codes(declared[module][f.__name__])
+    require(len(family)==len(compiled) and family==compiled,(f.__qualname__,'Actual compiled source family differs.'))
+    named={code.co_qualname for code in compiled if not code.co_name.startswith('<') and code.co_flags & inspect.CO_NEWLOCALS}
+    require(f.__qualname__ in named and named<={f.__qualname__}|expected,(f.__qualname__,named))
+    retained.update(named-{f.__qualname__})
+    for code in family:
         if code.co_qualname in expected:found[code.co_qualname]=(code,f.__globals__)
-require(set(found)==expected,'Final nested explicit hook inventory drift.')
+require(set(found)==retained,'Final mode-exact nested explicit hook inventory drift.')
 def cell(value):return (lambda:value).__closure__[0]
 for code,scope in found.values():
     functions.append(FunctionType(code,scope,code.co_name,None,tuple(cell(None) for _ in code.co_freevars) if code.co_freevars else None))
@@ -677,14 +689,14 @@ status,out,err=invoke([]);require(status==0 and not err,'Default optimized CLI f
 packets.append(dict(state=dict(c.DEFAULT_IV61),record=c.strict_json(out)))
 print(json.dumps(packets,allow_nan=False))
 `;
-it('refuses EVERY real explicit check/nested hook directly under -O while ordinary grading stays active — SOURCE ONLY, UNRUN', () => {
-  const packets = JSON.parse(python(['-B', '-O', '-c', optimized, ROOT])) as Packet[];
+it('refuses EVERY real explicit check/nested hook directly under -O while ordinary grading stays active — SOURCE ONLY, UNRUN', async () => {
+  const packets = JSON.parse(await python(['-B', '-O', '-c', optimized, ROOT])) as Packet[];
   for (const packet of packets) {
-    admit(packet); admit(packet, true);
+    await admit(packet); await admit(packet, true);
     const changed = structuredClone(packet);
     const value = changed.record.tensors[26].values[1];
     changed.record.tensors[26].values[1] = value === 0 ? 1 : 0;
-    reject(changed, true);
+    await reject(changed, true);
   }
 }, 600_000);
 
@@ -734,34 +746,34 @@ with patch.object(copy,'deepcopy',new=forbidden_copy):
             else:raise AssertionError('Invalid supplied whole baseline accepted.')
 print(json.dumps(report,allow_nan=False))
 `;
-it('uses D whole-binding/mutation hooks only AFTER the same complete actual supplied baseline admitted — SOURCE ONLY, UNRUN', () => {
-  const all = admittedCaptures();
+it('uses D whole-binding/mutation hooks only AFTER the same complete actual supplied baseline admitted — SOURCE ONLY, UNRUN', async () => {
+  const all = await admittedCaptures();
   for (const producer of [all.canonical, all.ts]) {
     const selected = [producer.roots.find(p => p.record.status === 'defined' && p.state.Hq === 1)!,
       ...['DEFAULT_IV61', 'groupState', 'evaluateGrouped'].map(helper => producer.helpers.find(p => p.state.helper === helper && !p.record.error)!),
       producer.helpers.find(p => p.state.calls?.[0]?.id === 'Large')!,
       producer.helpers.find(p => p.record.error && p.record.trace)!];
     for (const packet of selected) {
-      const expected = admit(packet);
-      const report = JSON.parse(python(['-B', '-c', suppliedHooks, ROOT], transport(packet)));
+      const expected = await admit(packet);
+      const report = JSON.parse(await python(['-B', '-c', suppliedHooks, ROOT], transport(packet)));
       expect(report).toEqual(expected); expect(Object.keys(report)).toEqual(Object.keys(expected));
     }
     const signed = producer.roots.find(p => Object.is(p.state.q0, -0) && p.state.Hq === 4)!;
     const signMutation = structuredClone(signed); signMutation.record.tensors[0].values[3] = 0;
-    reject(signMutation);
+    await reject(signMutation);
     const padded = producer.roots.find(p => p.record.status === 'defined' && p.state.key1 === 0)!;
     const valueZero = structuredClone(padded); valueZero.record.tensors[0].values[16] = -0;
-    admit(valueZero);
+    await admit(valueZero);
     const trace = producer.helpers.find(p => p.state.calls?.[0]?.id === 'Large')!;
     const badWord = structuredClone(trace); badWord.record.steps[0].inputs.z = 0;
-    reject(badWord);
+    await reject(badWord);
   }
 }, 600_000);
 
-it('keeps D strict request/helper-selector failure4 protocol separate from canonical CLI — SOURCE ONLY, UNRUN', () => {
+it('keeps D strict request/helper-selector failure4 protocol separate from canonical CLI — SOURCE ONLY, UNRUN', async () => {
   for (const source of ['{}', '{', '{"record":{},"state":{}}', '{"state":{},"state":{},"record":{}}',
     '{"state":{"helper":"groupTrace","calls":[{"id":"missing-fields"}]},"record":{}}']) {
-    const result = launch(['-B', authority, '--verify', '-'], source);
+    const result = await launch(['-B', authority, '--verify', '-'], source);
     expect(result.error).toBeUndefined(); expect(result.status, result.stderr).toBe(1); expect(result.stderr).toBe('');
     const report = JSON.parse(result.stdout);
     expect(Object.keys(report)).toEqual(['status', 'chapter', 'code', 'reason']);

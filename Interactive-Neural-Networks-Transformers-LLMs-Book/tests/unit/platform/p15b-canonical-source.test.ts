@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import { ROOT, launch, python } from '../p13/a_support';
+import { ROOT, launchAsync as launch, pythonAsync as python } from '../p13/a_support';
 import { transport } from '../p13/float_support';
 import type { DefinedTextResult } from '../../../src/parts/p09/model/text';
 
@@ -42,8 +42,8 @@ def unavailable(response,code='INVALID_INPUT',reason=None):
     return record
 `;
 
-function admit(saved: Packet) {
-  const report = JSON.parse(python([authority, '--verify', '-'], transport(saved)));
+async function admit(saved: Packet) {
+  const report = JSON.parse(await python([authority, '--verify', '-'], transport(saved)));
   const selector = saved.state as { helper?: string } | null;
   if (selector?.helper) {
     const error = saved.record.error;
@@ -66,8 +66,8 @@ function words(actual: unknown[], expected: unknown[]) {
   expect(actual.length).toBe(expected.length);
   actual.forEach((value, i) => expect(Object.is(value, expected[i]), `WORD ${i}`).toBe(true));
 }
-function reject(saved: Packet) {
-  const result = launch([authority, '--verify', '-'], transport(saved));
+async function reject(saved: Packet) {
+  const result = await launch([authority, '--verify', '-'], transport(saved));
   expect(result.error).toBeUndefined(); expect(result.status, result.stderr).toBe(1); expect(result.stderr).toBe('');
   const report = JSON.parse(result.stdout);
   expect(Object.keys(report)).toEqual(['status', 'chapter', 'code', 'reason']);
@@ -129,9 +129,9 @@ helper(dict(helper='variantTrace',calls=[call('Large',dict(x=10**300,edge=sys.fl
 print(json.dumps(dict(roots=roots,helpers=helpers),allow_nan=False))
 `;
 
-it('captures and admits each full root/helper/collector with its own leaves FIRST — SOURCE ONLY, UNRUN', () => {
-  const saved = JSON.parse(python(['-c', capture, ROOT])) as { roots: Packet[]; helpers: Packet[] };
-  for (const packet of [...saved.roots, ...saved.helpers]) admit(packet);
+it('captures and admits each full root/helper/collector with its own leaves FIRST — SOURCE ONLY, UNRUN', async () => {
+  const saved = JSON.parse(await python(['-c', capture, ROOT])) as { roots: Packet[]; helpers: Packet[] };
+  for (const packet of [...saved.roots, ...saved.helpers]) await admit(packet);
   // Every numerical/projection/copy assertion below follows whole-record independent admission.
   for (const packet of saved.roots) {
     const record = packet.record as DefinedTextResult;
@@ -190,7 +190,7 @@ it('captures and admits each full root/helper/collector with its own leaves FIRS
       (p: Packet) => { p.record.tensors[30].values[1] = 0; },
       (p: Packet) => { p.record.texts.nativeIds.pop(); },
       (p: Packet) => { const v = p.record.steps[1].outputs.value; p.record.steps[1].outputs.value = v !== 0 ? 0 : 1; },
-    ]) { const changed = structuredClone(packet); mutate(changed); reject(changed); }
+    ]) { const changed = structuredClone(packet); mutate(changed); await reject(changed); }
   }
   const traces = saved.helpers.filter(p => (p.state as { helper: string }).helper === 'variantTrace' && !p.record.error);
   const trace = (id: string) => traces.find(p => (p.state as { calls: Array<{ id: string }> }).calls[0]?.id === id)!.record;
@@ -283,9 +283,9 @@ try:
 finally:json.loads=original_loads
 print(json.dumps(saved,allow_nan=False))
 `;
-it('keeps strict zeroarg/default/replacement/stdin/parser/error boundaries — SOURCE ONLY, UNRUN', () => {
-  const saved = JSON.parse(python(['-c', strictCli, ROOT])) as Packet[];
-  for (const packet of saved) admit(packet);
+it('keeps strict zeroarg/default/replacement/stdin/parser/error boundaries — SOURCE ONLY, UNRUN', async () => {
+  const saved = JSON.parse(await python(['-c', strictCli, ROOT])) as Packet[];
+  for (const packet of saved) await admit(packet);
   for (const packet of saved) {
     const state = packet.state as Record<string, number>, record = packet.record as DefinedTextResult;
     const keys = Object.keys(state);
@@ -486,20 +486,20 @@ finally:sys.setprofile(previous)
 print(json.dumps(dict(projectFiles=sorted(str(p.relative_to(root)) for p in project_files),
                      checks=expected,metadata=metadata)))
 `;
-it('binds exact closure3, cached declaring identities and FINAL real AST/code/profile graph — SOURCE ONLY, UNRUN', () => {
+it('binds exact closure3, cached declaring identities and FINAL real AST/code/profile graph — SOURCE ONLY, UNRUN', async () => {
   const folder = mkdtempSync(resolve(tmpdir(), 'book-iv60-canonical-'));
   try {
     for (const name of ['iv60.py', 'variants_reference.py', 'decoder_reference.py', 'iv59.py', 'variants_authority.py']) {
       writeFileSync(resolve(folder, name), 'raise AssertionError("hostile cwd imported")\n');
     }
-    const report = JSON.parse(python(['-c', closure, ROOT], transport(checkNames), folder));
+    const report = JSON.parse(await python(['-c', closure, ROOT], transport(checkNames), folder));
     expect(report.projectFiles).toEqual(['code/python/p15/decoder_reference.py', 'code/python/p15/iv60.py', 'code/python/p15/variants_reference.py']);
     expect(report.checks).toEqual(checkNames);
     expect(report.metadata).toEqual(['check_self', ...checkNames].map(name => ({ name,
       module: ['check_self', 'check_cli'].includes(name) ? '_iv60_h_canonical' : '_book_iv_p15_variants_reference',
       file: `code/python/p15/${['check_self', 'check_cli'].includes(name) ? 'iv60' : 'variants_reference'}.py`, arity: 0 })));
-    const record = JSON.parse(python([canonical], undefined, folder));
-    admit({ state: record.steps[0].inputs, record });
+    const record = JSON.parse(await python([canonical], undefined, folder));
+    await admit({ state: record.steps[0].inputs, record });
   } finally { rmSync(folder, { recursive: true, force: true }); }
 });
 
@@ -545,8 +545,8 @@ try:
 finally:r._scalar_first=scalar
 print('unchanged CLI/run/aggregate/first-check exception identities preserved')
 `;
-it('injects known/parser/programmer/resource/assertion failures INSIDE the unchanged real first check — SOURCE ONLY, UNRUN', () => {
-  expect(python(['-c', realFailures, ROOT])).toBe('unchanged CLI/run/aggregate/first-check exception identities preserved');
+it('injects known/parser/programmer/resource/assertion failures INSIDE the unchanged real first check — SOURCE ONLY, UNRUN', async () => {
+  expect(await python(['-c', realFailures, ROOT])).toBe('unchanged CLI/run/aggregate/first-check exception identities preserved');
 });
 
 // This script intentionally has no assert statements: its guards must survive -O.
@@ -586,18 +586,18 @@ for mode in (0,1,2):
     saved.append(dict(state=state,record=c.derive_iv60(state)))
 print(json.dumps(saved,allow_nan=False))
 `;
-it('refuses ALL explicit canonical checks under -O while ordinary grading and whole admission stay active — SOURCE ONLY, UNRUN', () => {
-  const saved = JSON.parse(python(['-O', '-c', optimized, ROOT])) as Packet[];
-  for (const packet of saved) admit(packet);
+it('refuses ALL explicit canonical checks under -O while ordinary grading and whole admission stay active — SOURCE ONLY, UNRUN', async () => {
+  const saved = JSON.parse(await python(['-O', '-c', optimized, ROOT])) as Packet[];
+  for (const packet of saved) await admit(packet);
   for (const packet of saved) {
-    const report = JSON.parse(python(['-O', authority, '--verify', '-'], transport(packet)));
+    const report = JSON.parse(await python(['-O', authority, '--verify', '-'], transport(packet)));
     expect(Object.keys(report)).toEqual(['status', 'chapter', 'scope', 'frames', 'tensors', 'outputs', 'texts']);
     expect(report).toEqual({ status: 'verified', chapter: 'IV-60', scope: 'complete-ordered-public-record',
       frames: packet.record.steps.length, tensors: packet.record.tensors.length,
       outputs: Object.keys(packet.record.outputs).length, texts: Object.keys(packet.record.texts).length });
     const changed = structuredClone(packet);
     changed.record.tensors[30].values[1] = 0;
-    const refused = launch(['-O', authority, '--verify', '-'], transport(changed));
+    const refused = await launch(['-O', authority, '--verify', '-'], transport(changed));
     expect(refused.error).toBeUndefined(); expect(refused.status, refused.stderr).toBe(1); expect(refused.stderr).toBe('');
     const failure = JSON.parse(refused.stdout);
     expect(Object.keys(failure)).toEqual(['status', 'chapter', 'code', 'reason']);
@@ -652,16 +652,17 @@ try:
 finally:copy.deepcopy=original_copy
 print(json.dumps(report,allow_nan=False))
 `;
-it('uses supplied-complete-baseline-FIRST hooks before clone/callback, with no generated substitute — SOURCE ONLY, UNRUN', () => {
-  const saved = JSON.parse(python(['-c', capture, ROOT])) as { roots: Packet[]; helpers: Packet[] };
+it('uses supplied-complete-baseline-FIRST hooks before clone/callback, with no generated substitute — SOURCE ONLY, UNRUN', async () => {
+  const saved = JSON.parse(await python(['-c', capture, ROOT])) as { roots: Packet[]; helpers: Packet[] };
   const selected = [saved.roots.find(p => p.record.status === 'defined')!,
     ...['DEFAULT_IV60', 'variantState', 'evaluateVariant', 'variantTrace'].map(helper => saved.helpers.find(p => {
       const state = p.state as { helper: string; calls?: Array<{ id: string }> };
       return state.helper === helper && !p.record.error && (helper !== 'variantTrace' || state.calls?.[0]?.id === 'Large');
     })!), saved.helpers.find(p => p.record.error && 'trace' in p.record)!];
-  const reports = selected.map(admit);
+  const reports = [];
+  for (const packet of selected) reports.push(await admit(packet));
   for (const [index, packet] of selected.entries()) {
-    const actual = JSON.parse(python(['-c', suppliedHooks, ROOT], transport(packet)));
+    const actual = JSON.parse(await python(['-c', suppliedHooks, ROOT], transport(packet)));
     const expected = reports[index];
     expect(actual).toEqual(expected); expect(Object.keys(actual)).toEqual(Object.keys(expected));
   }
@@ -721,9 +722,9 @@ print(json.dumps(dict(packet=packet,tracePacket=trace_packet,events=events,captu
     alias=result['output'] is result['tensors'][29],frozen=frozen,itemsVisits=[inputs.visits,outputs.visits],
     preflight=preflight,unchanged=pre==post),allow_nan=False))
 `;
-it('binds frozen detachment, trusted once-items and callbacks AFTER complete private capture — SOURCE ONLY, UNRUN', () => {
-  const saved = JSON.parse(python(['-c', observerCapture, ROOT]));
-  admit(saved.packet); admit(saved.tracePacket);
+it('binds frozen detachment, trusted once-items and callbacks AFTER complete private capture — SOURCE ONLY, UNRUN', async () => {
+  const saved = JSON.parse(await python(['-c', observerCapture, ROOT]));
+  await admit(saved.packet); await admit(saved.tracePacket);
   expect(saved.captureCount).toBe(1); expect(saved.alias).toBe(true); expect(saved.frozen).toEqual(Array(5).fill(true));
   expect(saved.itemsVisits).toEqual([1, 1]);
   expect(saved.events.slice(0, 9)).toEqual(['capture:start', 'native:sqrt', ...Array(6).fill('native:exp'), 'capture:complete']);
@@ -759,6 +760,6 @@ for owner,loader,key,path in ((c,c._load_reference,'_book_iv_p15_variants_refere
     assert loader() is actual and sys.modules[key] is actual
 print('file-relative cached identity and failure rollback preserved')
 `;
-it('rejects cached path collisions and rolls back only its failed dependency identity — SOURCE ONLY, UNRUN', () => {
-  expect(python(['-c', loaders, ROOT])).toBe('file-relative cached identity and failure rollback preserved');
+it('rejects cached path collisions and rolls back only its failed dependency identity — SOURCE ONLY, UNRUN', async () => {
+  expect(await python(['-c', loaders, ROOT])).toBe('file-relative cached identity and failure rollback preserved');
 });

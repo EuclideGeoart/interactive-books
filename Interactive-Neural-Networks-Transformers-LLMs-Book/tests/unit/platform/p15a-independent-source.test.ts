@@ -1,12 +1,12 @@
 // SOURCE ONLY — every import, actual capture, subprocess, AST/profile and check is UNRUN.
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { NumericalFault } from '../../../src/platform/numerics';
 import { decoderBlock, decoderState, decoderTrace, evaluateDecoder } from '../../../src/parts/p15/model/decoder';
 import { DEFAULT_IV59, deriveIV59 } from '../../../src/parts/p15/model/iv59';
-import { ROOT, launch, python } from '../p13/a_support';
+import { ROOT, launchAsync as launch, pythonAsync as python } from '../p13/a_support';
 import { clone, transport } from '../p13/float_support';
 
 const authorityPath = resolve(ROOT, 'oracle/p15/iv59_exact.py');
@@ -42,8 +42,8 @@ function actual(state: Selector): Capture {
 }
 const helperFields: Record<string, string[]> = { decoderState: ['helper', 'value'], DEFAULT_IV59: ['helper'],
   decoderBlock: ['helper', 'features', 'gains', 'prefix'], evaluateDecoder: ['helper', 'value', 'prefix'], decoderTrace: ['helper', 'calls'] };
-function admit(capture: Capture): void {
-  const report = JSON.parse(python([authorityPath, '--verify', '-'], transport(capture)));
+async function admit(capture: Capture, registerCleanup?: Parameters<typeof python>[3]): Promise<void> {
+  const report = JSON.parse(await python([authorityPath, '--verify', '-'], transport(capture), ROOT, registerCleanup));
   const helper = (capture.state as { helper?: string })?.helper;
   if (capture.record.error) {
     expect(Object.keys(report)).toEqual(['status', 'chapter', 'scope', 'code']);
@@ -62,11 +62,23 @@ function admit(capture: Capture): void {
   }
 }
 let captured: Capture, canonical: Capture, helpers: Capture[], faults: Capture[];
-beforeAll(() => {
+const fixtureCleanups: (() => Promise<void>)[] = [];
+let fixtureFinished = false;
+const ownFixtureChild = (cleanup: () => Promise<void>): void => {
+  if (fixtureFinished) throw new Error('IV59 fixture child owner has finished.');
+  fixtureCleanups.push(cleanup);
+};
+// Register before setup so failed/timed-out beforeAll still has an owner.
+afterAll(async () => {
+  fixtureFinished = true;
+  const results = await Promise.allSettled(fixtureCleanups.map(cleanup => cleanup()));
+  for (const result of results) if (result.status === 'rejected') throw result.reason;
+});
+beforeAll(async () => {
   // ONE actual central TS derivation; full native evidence crosses Node -> oracle before hooks/views.
-  captured = { state: DEFAULT_IV59, record: deriveIV59(DEFAULT_IV59) }; admit(captured);
+  captured = { state: DEFAULT_IV59, record: deriveIV59(DEFAULT_IV59) }; await admit(captured, ownFixtureChild);
   // Complete canonical root is captured in a SEPARATE process before the three-file harness starts.
-  canonical = { state: DEFAULT_IV59, record: JSON.parse(python([canonicalPath, '-'], transport(DEFAULT_IV59))) }; admit(canonical);
+  canonical = { state: DEFAULT_IV59, record: JSON.parse(await python([canonicalPath, '-'], transport(DEFAULT_IV59), ROOT, ownFixtureChild)) }; await admit(canonical, ownFixtureChild);
   helpers = [
     { helper: 'DEFAULT_IV59' }, { helper: 'decoderState', value: { ...DEFAULT_IV59, q1: -0, biasEOS: -0 } },
     { helper: 'decoderBlock', features: [1, -0], gains, prefix: 'One' },
@@ -90,9 +102,9 @@ beforeAll(() => {
     { helper: 'decoderTrace', calls: [call('large', { x: 1e100 }, { y: 1e100 })] },
     { helper: 'decoderTrace', calls: [call('rounded', { x: 1000000000000000100 }, { y: 1000000000000000100 })] },
   ].map(s => actual(s as Selector));
-  for (const capture of helpers) admit(capture);
+  for (const capture of helpers) await admit(capture, ownFixtureChild);
   faults = [{}, { ...DEFAULT_IV59, helper: 'decoderState', value: {} }].map(state => ({ state, record: deriveIV59(state) }));
-  for (const capture of faults) admit(capture);
+  for (const capture of faults) await admit(capture, ownFixtureChild);
 }, 120_000);
 
 const prelude = String.raw`
@@ -561,7 +573,7 @@ print(json.dumps(dict(ordinaryChecks=0,guards=[name for name,_ in entries],gradi
 `;
 
 function packet() { return { central: captured, canonical, helpers, faults }; }
-function hostile(action: (folder: string) => void): void {
+async function hostile(action: (folder: string) => Promise<void>): Promise<void> {
   const folder = mkdtempSync(resolve(tmpdir(), 'book-iv59-independent-'));
   try {
     mkdirSync(resolve(folder, 'oracle/p15'), { recursive: true });
@@ -572,54 +584,54 @@ function hostile(action: (folder: string) => void): void {
       'oracle/p15/iv59_exact.py', 'oracle/p15/decoder_authority.py', 'oracle/p13/generalization_authority.py']) {
       writeFileSync(resolve(folder, name), 'raise AssertionError("hostile cwd project module imported")\n');
     }
-    action(folder);
+    await action(folder);
   } finally { rmSync(folder, { recursive: true, force: true }); }
 }
 
 describe('IV59 independent actual-source harness — SOURCE ONLY, ALL UNRUN', () => {
-  it('binds the three exact cached files, declaring arities, zero ordinary real/nested checks and final real dispatch', () => {
-    hostile(folder => {
-      const report = JSON.parse(python(['-c', closureAndDispatch, ROOT], transport(packet()), folder));
+  it('binds the three exact cached files, declaring arities, zero ordinary real/nested checks and final real dispatch', async () => {
+    await hostile(async folder => {
+      const report = JSON.parse(await python(['-c', closureAndDispatch, ROOT], transport(packet()), folder));
       expect(report).toEqual({ projectFiles: ['oracle/p13/generalization_authority.py', 'oracle/p15/decoder_authority.py', 'oracle/p15/iv59_exact.py'], ordinaryChecks: 0,
         dispatch: ['a.self_check', 'a.check_primitives', 'g.check_primitives', 'a.check_native_references', 'a.check_raw_guards', 'a.check_hand_anchors',
           'a.check_public_mutation', 'a.check_maximum_contracts', 'a.check_loader_identity', 'd.check_cli_contract', 'd.check_loader_identity'] });
-      const direct = launch([authorityPath, '--verify', '-'], transport(captured), folder);
+      const direct = await launch([authorityPath, '--verify', '-'], transport(captured), folder);
       expect(direct.error).toBeUndefined(); expect(direct.status, direct.stderr).toBe(0);
       expect(JSON.parse(direct.stdout).status).toBe('verified');
     });
   }, 120_000);
-  it('keeps strict CLI/envelope/JSON/local integer rules and unchanged real-first error escape', () => {
-    expect(python(['-c', strictBoundaries, ROOT], transport(packet()))).toBe('strict CLI and unchanged real-first exception identities preserved');
-    const misuse = launch([authorityPath]);
+  it('keeps strict CLI/envelope/JSON/local integer rules and unchanged real-first error escape', async () => {
+    expect(await python(['-c', strictBoundaries, ROOT], transport(packet()))).toBe('strict CLI and unchanged real-first exception identities preserved');
+    const misuse = await launch([authorityPath]);
     expect(misuse.error).toBeUndefined(); expect(misuse.status).toBe(2); expect(misuse.stdout).toBe('');
     expect(misuse.stderr).toBe('Usage: iv59_exact.py --verify JSON|- | --self-check\n');
   }, 120_000);
-  it('preserves real loader collisions, exception identities and exact rollback ownership', () => {
-    hostile(folder => expect(python(['-c', loaderBoundaries, ROOT], transport({}), folder))
+  it('preserves real loader collisions, exception identities and exact rollback ownership', async () => {
+    await hostile(async folder => expect(await python(['-c', loaderBoundaries, ROOT], transport({}), folder))
       .toBe('exact loader cache identities, rollback and incumbent replacement preserved'));
   });
-  it('keeps native/RN/whole grading active under -O and refuses each actual guarded check', () => {
-    const report = JSON.parse(python(['-O', '-c', optimizedBoundaries, ROOT], transport(packet())));
+  it('keeps native/RN/whole grading active under -O and refuses each actual guarded check', async () => {
+    const report = JSON.parse(await python(['-O', '-c', optimizedBoundaries, ROOT], transport(packet())));
     expect(report).toEqual({ ordinaryChecks: 0, gradingActive: true, guards: ['main', 'self_check', 'check_primitives', 'check_native_references',
       'check_raw_guards', 'check_hand_anchors', 'check_maximum_contracts', 'authority.check_loader_identity', 'check_whole_binding',
       'check_public_mutation', '_expect_fault', 'check_cli_contract', 'cli.check_loader_identity'] });
   }, 120_000);
-  it('admits the actual native root before checking native guard precedence/reference branches/copy mutations', () => {
-    expect(python(['-c', nativeBoundaries, ROOT], transport(captured)))
+  it('admits the actual native root before checking native guard precedence/reference branches/copy mutations', async () => {
+    expect(await python(['-c', nativeBoundaries, ROOT], transport(captured)))
       .toBe('actual native identity, argument, output, reference branches and copies remain bound');
   }, 120_000);
-  it('supplies TS and separately captured canonical actual roots to arity2/arity3 hooks baseline FIRST', () => {
+  it('supplies TS and separately captured canonical actual roots to arity2/arity3 hooks baseline FIRST', async () => {
     for (const capture of [captured, canonical]) {
       const before = transport(capture);
-      hostile(folder => expect(python(['-c', suppliedHooks, ROOT], before, folder))
+      await hostile(async folder => expect(await python(['-c', suppliedHooks, ROOT], before, folder))
         .toBe('supplied actual whole and mutation hooks completed baseline FIRST'));
       expect(transport(capture)).toBe(before);
     }
   }, 120_000);
-  it('supplies actual state/default, full block/evaluation and large/order/proto trace captures to both explicit hooks', () => {
+  it('supplies actual state/default, full block/evaluation and large/order/proto trace captures to both explicit hooks', async () => {
     for (const capture of [...helpers.slice(0, 8), ...helpers.slice(17)]) {
       const before = transport(capture);
-      expect(python(['-c', suppliedHooks, ROOT], before)).toBe('supplied actual whole and mutation hooks completed baseline FIRST');
+      expect(await python(['-c', suppliedHooks, ROOT], before)).toBe('supplied actual whole and mutation hooks completed baseline FIRST');
       expect(transport(capture)).toBe(before);
     }
   }, 120_000);
@@ -679,7 +691,7 @@ describe('IV59 actual JS trust boundaries and saved witnesses — SOURCE ONLY, A
     }
     expect(observations).toBe(0); expect(trace.steps).toEqual([]);
   });
-  it('keeps complete actual captured features/gains after a trusted public callback mutates their caller', () => {
+  it('keeps complete actual captured features/gains after a trusted public callback mutates their caller', async () => {
     const features = [1, -0, 1, .5], suppliedGains = { ...gains, o: -0 };
     const selector: Selector = { helper: 'decoderBlock', features: clone(features), gains: clone(suppliedGains), prefix: 'Callback' };
     const trace = decoderTrace(); let calls = 0;
@@ -689,7 +701,7 @@ describe('IV59 actual JS trust boundaries and saved witnesses — SOURCE ONLY, A
     } };
     const result = decoderBlock(features, suppliedGains, observer, selector.prefix);
     const capture = { state: selector, record: { result, trace: { outputs: trace.outputs, steps: trace.steps } } };
-    admit(capture); // Full actual callback witness/root binding precedes view assertions.
+    await admit(capture); // Full actual callback witness/root binding precedes view assertions.
     expect(calls).toBe(82); expect(result.features).toEqual([1, -0, 1, .5]);
     expect(result.gains.q).toBe(1); expect(Object.is(result.gains.o, -0)).toBe(true);
     expect(Object.isFrozen(result)).toBe(true); expect(Object.isFrozen(result.features)).toBe(true);
@@ -698,12 +710,12 @@ describe('IV59 actual JS trust boundaries and saved witnesses — SOURCE ONLY, A
     const marker = new Error('trusted observer failure');
     sameError(() => decoderBlock([1, 0], gains, { ...decoderTrace(), add() { throw marker; } }, 'Observe'), marker);
   });
-  it('captures each trace operand once, detaches saved words and preserves partial collectors through precedence faults', () => {
+  it('captures each trace operand once, detaches saved words and preserves partial collectors through precedence faults', async () => {
     const trace = decoderTrace(); let inputReads = 0, outputReads = 0;
     const input = { get x() { inputReads++; return -0; } }, output = { get y() { outputReads++; return -0; } };
     trace.add('keep', 'Saved witness', 'y=x', 'Copy the captured word.', input, output);
     const state: Selector = { helper: 'decoderTrace', calls: [call('keep')] };
-    admit({ state, record: { outputs: trace.outputs, steps: trace.steps } });
+    await admit({ state, record: { outputs: trace.outputs, steps: trace.steps } });
     expect(inputReads).toBe(1); expect(outputReads).toBe(1); expect(Object.is(trace.steps[0].inputs.x, -0)).toBe(true);
     expect(Object.isFrozen(trace.steps[0])).toBe(true); expect(Object.isFrozen(trace.steps[0].outputs)).toBe(true);
     const marker = new Error('operand getter identity');
@@ -720,7 +732,7 @@ describe('IV59 actual JS trust boundaries and saved witnesses — SOURCE ONLY, A
     const mutable = { x: -0 }, saved = decoderTrace(); saved.add('copy', '', '', '', mutable, mutable); mutable.x = 1;
     expect(Object.is(saved.steps[0].inputs.x, -0)).toBe(true); expect(Object.is(saved.steps[0].outputs.x, -0)).toBe(true);
   });
-  it('retains complete partial helper faults and exact helper selector key sets', () => {
+  it('retains complete partial helper faults and exact helper selector key sets', async () => {
     expect(helpers[8].record.error).toEqual({ code: 'NONFINITE', reason: 'state.biasEOS must be an actual finite number.' });
     expect(helpers[9].record.error.reason).toBe('features[1] must be an actual finite number.');
     expect(helpers[10].record.error.reason).toBe('features[0] must be between -16 and 16.');
@@ -729,17 +741,17 @@ describe('IV59 actual JS trust boundaries and saved witnesses — SOURCE ONLY, A
     expect(helpers[15].record.error.code).toBe('NONFINITE'); expect(helpers[15].record.trace.steps).toHaveLength(512);
     expect(helpers[16].record.error.code).toBe('UNSUPPORTED_SIZE'); expect(helpers[16].record.trace.steps).toHaveLength(512);
     const malformed = { helper: 'decoderState', value: DEFAULT_IV59, extra: 0 };
-    const record = deriveIV59(malformed); admit({ state: malformed, record });
+    const record = deriveIV59(malformed); await admit({ state: malformed, record });
     expect(record.status).toBe('unavailable');
     for (const capture of helpers.filter(c => c.record.error)) {
       const changed = clone(capture.record); changed.error.reason += ' changed';
-      const query = launch([authorityPath, '--verify', '-'], transport({ state: capture.state, record: changed }));
+      const query = await launch([authorityPath, '--verify', '-'], transport({ state: capture.state, record: changed }));
       expect(query.error).toBeUndefined(); expect(query.status).toBe(1); expect(JSON.parse(query.stdout).code).toBe('INVALID_WITNESS');
     }
   });
 });
 
-it('binds actual trace numeric index ordering, exact proto alias skip, collisions and finite large words — SOURCE ONLY, UNRUN', () => {
+it('binds actual trace numeric index ordering, exact proto alias skip, collisions and finite large words — SOURCE ONLY, UNRUN', async () => {
   // beforeAll already supplied these COMPLETE actual TS captures to the independent verifier.
   expect(Object.keys(helpers[17].record.steps[0].inputs)).toEqual(['1', '2', '4294967294', '01', '4294967295']);
   expect(Object.is(helpers[17].record.steps[0].inputs['2'], -0)).toBe(true);
@@ -751,7 +763,7 @@ it('binds actual trace numeric index ordering, exact proto alias skip, collision
   expect(helpers[21].record.outputs.rounded_y).toBe(1000000000000000100);
   for (const capture of helpers.slice(17)) {
     const changed = clone(capture.record); changed.steps[0].label += ' changed';
-    const query = launch([authorityPath, '--verify', '-'], transport({ state: capture.state, record: changed }));
+    const query = await launch([authorityPath, '--verify', '-'], transport({ state: capture.state, record: changed }));
     expect(query.error).toBeUndefined(); expect(query.status).toBe(1); expect(JSON.parse(query.stdout).code).toBe('INVALID_WITNESS');
   }
 });

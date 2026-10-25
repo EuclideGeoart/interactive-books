@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { resolve } from 'node:path';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { ROOT, launch, python } from '../p13/a_support';
+import { ROOT, launchAsync as launch, pythonAsync as python } from '../p13/a_support';
 import { clone, transport } from '../p13/float_support';
 import { DEFAULT_IV62, deriveIV62 } from '../../../src/parts/p15/model/iv62';
 import { evaluateMoe, moeState, moeTrace } from '../../../src/parts/p15/model/moe';
@@ -14,8 +14,8 @@ type Packet = { state: any; record: any };
 const entry = resolve(ROOT, 'oracle/p15/iv62_exact.py');
 const selectors: Record<string, string[]> = { DEFAULT_IV62: ['helper'], moeState: ['helper', 'value'],
   evaluateMoe: ['helper', 'value', 'prefix'], moeTrace: ['helper', 'calls'] };
-function admit(packet: Packet, optimized = false) {
-  const report = JSON.parse(python([...(optimized ? ['-O'] : []), entry, '--verify', '-'], transport(packet)));
+async function admit(packet: Packet, optimized = false) {
+  const report = JSON.parse(await python([...(optimized ? ['-O'] : []), entry, '--verify', '-'], transport(packet)));
   const name = packet.state?.helper;
   const helper = typeof name === 'string' && Object.hasOwn(selectors, name)
     && Object.keys(packet.state).length === selectors[name].length
@@ -30,8 +30,8 @@ function admit(packet: Packet, optimized = false) {
   expect(Object.keys(report)).toEqual(Object.keys(expected)); expect(report).toEqual(expected);
   return report;
 }
-function reject(packet: Packet, optimized = false) {
-  const result = launch([...(optimized ? ['-O'] : []), entry, '--verify', '-'], transport(packet));
+async function reject(packet: Packet, optimized = false) {
+  const result = await launch([...(optimized ? ['-O'] : []), entry, '--verify', '-'], transport(packet));
   expect(result.error).toBeUndefined(); expect(result.status, result.stderr).toBe(1); expect(result.stderr).toBe('');
   const report = JSON.parse(result.stdout);
   expect(Object.keys(report)).toEqual(['status', 'chapter', 'code', 'reason']);
@@ -74,8 +74,8 @@ save({ ...DEFAULT_IV62, x00: 0, x01: 0, x10: 0, x11: 0, x20: 0, x21: 0 });
 save({ ...DEFAULT_IV62, topK: 1, capacity: 3, r0: 0, r1: 0, r2: 0, b1: Number.MIN_VALUE, b2: -1 });
 const helpers = [helper({ helper: 'DEFAULT_IV62' }), helper({ helper: 'moeState', value: DEFAULT_IV62 }),
   ...roots.map(p => helper({ helper: 'evaluateMoe', value: p.state, prefix: 'Observed_62' }))];
-it('admits complete actual M3/raw17 roots and full helper collectors before later hooks — UNRUN', () => {
-  [...roots, ...helpers].forEach(p => admit(p));
+it('admits complete actual M3/raw17 roots and full helper collectors before later hooks — UNRUN', async () => {
+  for (const p of [...roots, ...helpers]) await admit(p);
   expect(moeTrace).toBe(decoderTrace); expect(moeTrace.length).toBe(0);
   expect(moeState.length).toBe(1); expect(evaluateMoe.length).toBe(3); expect(deriveIV62.length).toBe(1);
   for (const p of roots) {
@@ -106,10 +106,10 @@ function frozen(value: any): void {
   if (value && typeof value === 'object') { expect(Object.isFrozen(value)).toBe(true); Object.values(value).forEach(frozen); }
 }
 const tensor = (r: any, suffix: string, prefix = 'moe') => r.tensors.find((t: any) => t.id === prefix + '_' + suffix);
-it('binds complete helper selectors, trace WORD operands and captured partial-fault grammar — UNRUN', () => {
-  [...tracePackets, ...faults].forEach(p => admit(p));
+it('binds complete helper selectors, trace WORD operands and captured partial-fault grammar — UNRUN', async () => {
+  for (const p of [...tracePackets, ...faults]) await admit(p);
   const bare = helpers.find(p => p.state.helper === 'evaluateMoe')!;
-  reject({ state: bare.state, record: bare.record.result });
+  await reject({ state: bare.state, record: bare.record.result });
   for (const p of helpers.filter(p => p.state.helper === 'evaluateMoe')) {
     const { result, trace } = p.record; frozen(result); trace.steps.forEach(frozen);
     expect(Object.keys(result)).toEqual(['state', 'output', 'natives', 'tensors', 'texts']);
@@ -120,12 +120,12 @@ it('binds complete helper selectors, trace WORD operands and captured partial-fa
   for (const p of tracePackets.filter(p => p.record.error)) {
     expect(Object.keys(p.record)).toEqual(['error', 'trace']);
     expect(Object.keys(p.record.error)).toEqual(['code', 'reason']);
-    const bad = clone(p); bad.record.trace.steps = []; if (p.record.trace.steps.length) reject(bad);
+    const bad = clone(p); bad.record.trace.steps = []; if (p.record.trace.steps.length) await reject(bad);
   }
 }, 300_000);
-it('binds every branch inventory, native copy, local context, frame grammar and alias after admission — UNRUN', () => {
+it('binds every branch inventory, native copy, local context, frame grammar and alias after admission — UNRUN', async () => {
   for (const p of roots) {
-    admit(p); const r = p.record, K = p.state.topK, A = r.outputs.acceptedAssignments;
+    await admit(p); const r = p.record, K = p.state.topK, A = r.outputs.acceptedAssignments;
     frozen(r); expect(r.steps).toHaveLength(16 + 15 * K + 11 * A); expect(r.tensors).toHaveLength(36 + 10 * A);
     expect(Object.keys(r.outputs)).toHaveLength(117 + 33 * K + 35 * A); expect(Object.keys(r.texts)).toHaveLength(24);
     expect(r.tensors.reduce((n: number, t: any) => n + t.values.length, 0)).toBe(247 + 21 * K + 36 * A);
@@ -154,10 +154,10 @@ it('binds every branch inventory, native copy, local context, frame grammar and 
       expect(tensor(r, 'Context', c).values).toEqual([context.inputs.originalToken, context.inputs.rank, context.inputs.expert,
         context.inputs.slot, context.inputs.sourceOffset, 0, 0]);
     }
-    const changed = clone(p); changed.record.texts.capacityPolicy += ' changed'; reject(changed);
-    const copy = clone(p); tensor(copy.record, 'X').values[0] = p.state.x00 === 0 ? 1 : 0; reject(copy);
-    const metadata = clone(p); metadata.record.tensors[0].axes[0] += 'changed'; reject(metadata);
-    const nativeCopy = clone(p); tensor(nativeCopy.record, 'Terms').values[0] = 2; reject(nativeCopy);
+    const changed = clone(p); changed.record.texts.capacityPolicy += ' changed'; await reject(changed);
+    const copy = clone(p); tensor(copy.record, 'X').values[0] = p.state.x00 === 0 ? 1 : 0; await reject(copy);
+    const metadata = clone(p); metadata.record.tensors[0].axes[0] += 'changed'; await reject(metadata);
+    const nativeCopy = clone(p); tensor(nativeCopy.record, 'Terms').values[0] = 2; await reject(nativeCopy);
   }
 }, 300_000);
 
@@ -297,12 +297,12 @@ need(e._authority_module() is a and a._load_support() is s)
 project={Path(c.co_filename).resolve() for c in import_calls if str(root) in c.co_filename}
 need(project==set(paths+(path,)),project)
 `;
-it('declares the actual final four-file closure, three cached modules, classes, aliases and exact arities — UNRUN', () => {
+it('declares the actual final four-file closure, three cached modules, classes, aliases and exact arities — UNRUN', async () => {
   const cwd = mkdtempSync(resolve(tmpdir(), 'iv62-i-hostile-'));
   try {
     writeFileSync(resolve(cwd, 'moe_authority.py'), "raise AssertionError('hostile cwd must not resolve')\n");
     writeFileSync(resolve(cwd, 'decoder_authority.py'), "raise AssertionError('hostile cwd must not resolve')\n");
-    expect(python(['-B', '-c', load + api + '\nprint("closure")', ROOT], undefined, cwd)).toBe('closure');
+    expect(await python(['-B', '-c', load + api + '\nprint("closure")', ROOT], undefined, cwd)).toBe('closure');
   } finally { rmSync(cwd, { recursive: true, force: true }); }
 });
 
@@ -404,8 +404,8 @@ need(e.self_check.__code__ in captured and a.self_check.__code__ in captured and
 need(captured.index(a.self_check.__code__)<captured.index(a.check_rounding.__code__))
 print('graph')
 `;
-it('authors exact real check graph, recursive code identities, future AST guards and inside-first-check injection — UNRUN', () => {
-  expect(python(['-B', '-c', load + graph, ROOT])).toBe('graph');
+it('authors exact real check graph, recursive code identities, future AST guards and inside-first-check injection — UNRUN', async () => {
+  expect(await python(['-B', '-c', load + graph, ROOT])).toBe('graph');
 }, 300_000);
 
 const ordinary = String.raw`
@@ -451,11 +451,11 @@ except RuntimeError as error:need('-O' in str(error))
 else:raise AssertionError('optimized self-check admitted')
 print('optimized')
 `;
-it('runs ZERO actual check codes on ordinary queries and refuses every named explicit entry immediately under -O — UNRUN', () => {
+it('runs ZERO actual check codes on ordinary queries and refuses every named explicit entry immediately under -O — UNRUN', async () => {
   const packet = roots.find(p => p.state.topK === 2 && p.state.capacity === 2 && p.state.r2 === 1)!;
-  expect(python(['-B', '-c', load + ordinary + '\nprint("ordinary")', ROOT], transport(packet))).toBe('ordinary');
-  expect(python(['-B', '-O', '-c', load + ordinary + optimized, ROOT], transport(packet))).toBe('optimized');
-  admit(packet, true); const changed = clone(packet); changed.record.outputs.tokens = 4; reject(changed, true);
+  expect(await python(['-B', '-c', load + ordinary + '\nprint("ordinary")', ROOT], transport(packet))).toBe('ordinary');
+  expect(await python(['-B', '-O', '-c', load + ordinary + optimized, ROOT], transport(packet))).toBe('optimized');
+  await admit(packet, true); const changed = clone(packet); changed.record.outputs.tokens = 4; await reject(changed, true);
 }, 300_000);
 
 const rollback = String.raw`
@@ -553,8 +553,8 @@ finally:
     for n,p in zip(names,paths):originals[n].__file__=str(p)
 print('rollback')
 `;
-it('preserves prestage spec/create incumbents, exact preexisting/replacement/None/deleted identities and original BaseException — UNRUN', () => {
-  expect(python(['-B', '-c', load + rollback, ROOT])).toBe('rollback');
+it('preserves prestage spec/create incumbents, exact preexisting/replacement/None/deleted identities and original BaseException — UNRUN', async () => {
+  expect(await python(['-B', '-c', load + rollback, ROOT])).toBe('rollback');
 });
 
 const dispatch = String.raw`
@@ -588,8 +588,8 @@ need(seen[:2]==[identity.__code__,e.self_check.__code__])
 need(e.check_integer_guard.__code__ in seen and e._integer is integer)
 print('dispatch')
 `;
-it('keeps own known faults, foreign Fault carriers, parser/resource/assertion identity and explicit dispatch separate — UNRUN', () => {
-  expect(python(['-B', '-c', load + dispatch, ROOT])).toBe('dispatch');
+it('keeps own known faults, foreign Fault carriers, parser/resource/assertion identity and explicit dispatch separate — UNRUN', async () => {
+  expect(await python(['-B', '-c', load + dispatch, ROOT])).toBe('dispatch');
 });
 
 const hooks = String.raw`
@@ -628,26 +628,26 @@ def failed_callback(changed):raise marker
 identity(marker,lambda:a.check_public_mutation(state,record,failed_callback))
 print('bound')
 `;
-it('supplies complete actual TS root and helper captures FIRST to whole-binding2/public-mutation3 hooks — UNRUN; expensive exhaustive source', () => {
+it('supplies complete actual TS root and helper captures FIRST to whole-binding2/public-mutation3 hooks — UNRUN; expensive exhaustive source', async () => {
   const root = roots.find(p => p.state.topK === 2 && p.state.capacity === 2 && p.state.r2 === 1)!;
   const captured = helpers.find(p => p.state.helper === 'evaluateMoe' && p.state.value === root.state)!;
   for (const packet of [root, captured]) {
-    admit(packet);
-    expect(python(['-B', '-c', load + hooks, ROOT], transport(packet))).toBe('bound');
+    await admit(packet);
+    expect(await python(['-B', '-c', load + hooks, ROOT], transport(packet))).toBe('bound');
   }
 }, 300_000);
 
-it('admits ACTUAL synthetic native leaves without imposing exp<=1, then binds every native identity/WORD input before output budgets — UNRUN', () => {
+it('admits ACTUAL synthetic native leaves without imposing exp<=1, then binds every native identity/WORD input before output budgets — UNRUN', async () => {
   const state = { ...DEFAULT_IV62, topK: 1, capacity: 0, r0: 0, r1: 0, r2: 0, b1: Number.MIN_VALUE };
   const exp = Math.exp; let observed = 0; let record: any;
   try {
     Math.exp = (x: number) => { observed++; return x === 0 ? 1 : 1 + 2 ** -51; };
     record = deriveIV62(state);
   } finally { Math.exp = exp; }
-  const packet = { state, record }; admit(packet); expect(observed).toBe(9);
+  const packet = { state, record }; await admit(packet); expect(observed).toBe(9);
   expect(tensor(record, 'Denominators').values.every((n: number) => n > 3 && n < 4)).toBe(true);
   expect(tensor(record, 'SelectedExperts').values).toEqual([1, 1, 1]);
-  expect(python(['-B', '-c', load + String.raw`
+  expect(await python(['-B', '-c', load + String.raw`
 p=decode(sys.stdin.read());query(p)
 natives=a._root_natives(p['record'],'moe');bindings=a._bindings('moe')
 from copy import deepcopy
@@ -702,15 +702,15 @@ for state in states:
                         record=dict(result=result,trace=dict(outputs=trace.outputs,steps=trace.steps))))
 print(json.dumps(packets,allow_nan=False,separators=(',',':')))
 `;
-it('feeds SEPARATE actual canonical entry/full helper/native captures through the full authority before mutation hooks — UNRUN', () => {
-  const packets: Packet[] = JSON.parse(python(['-B', '-c', canonicalCapture, ROOT]));
-  for (const packet of packets) admit(packet);
+it('feeds SEPARATE actual canonical entry/full helper/native captures through the full authority before mutation hooks — UNRUN', async () => {
+  const packets: Packet[] = JSON.parse(await python(['-B', '-c', canonicalCapture, ROOT]));
+  for (const packet of packets) await admit(packet);
   // Exhaustive hooks on a real canonical whole root and helper; remaining branches already received full admission.
   for (const packet of packets.slice(0, 2))
-    expect(python(['-B', '-c', load + hooks, ROOT], transport(packet))).toBe('bound');
+    expect(await python(['-B', '-c', load + hooks, ROOT], transport(packet))).toBe('bound');
 }, 300_000);
 
-it('authors strict --verify/stdin/local309/-0/noargs2 and exact JSON report contracts — UNRUN', () => {
+it('authors strict --verify/stdin/local309/-0/noargs2 and exact JSON report contracts — UNRUN', async () => {
   const invalid = ['', '{}', '[]', '{"state":{},"record":{},"extra":0}',
     '{"state":{},"state":{},"record":{}}', '{"state":{},"record":NaN}',
     '{"state":{},"record":Infinity}', '{"state":{},"record":-Infinity}',
@@ -718,17 +718,17 @@ it('authors strict --verify/stdin/local309/-0/noargs2 and exact JSON report cont
     '{"state":{},"record":' + '9'.repeat(309) + '}', '{"state":{},"record":' + '1'.repeat(310) + '}',
     '{"state":{},"record":-' + '1'.repeat(310) + '}', '{"state":{},"record":{}} {}'];
   for (const text of invalid) {
-    const r = launch([entry, '--verify', '-'], text);
+    const r = await launch([entry, '--verify', '-'], text);
     expect(r.status).toBe(2); expect(r.stdout).toBe(''); expect(r.stderr.length).toBeGreaterThan(0);
   }
   for (const args of [[], ['--verify'], ['--unknown'], ['--self-check', 'extra'], ['--verify', '{}', 'extra']]) {
-    const r = launch([entry, ...args]); expect(r.status).toBe(2); expect(r.stdout).toBe('');
+    const r = await launch([entry, ...args]); expect(r.status).toBe(2); expect(r.stdout).toBe('');
   }
   for (const packet of [roots[0], helpers[0], faults[0], faults[1]]) {
-    admit(packet); const viaArg = JSON.parse(python([entry, '--verify', transport(packet)]));
-    expect(viaArg).toEqual(admit(packet));
+    await admit(packet); const viaArg = JSON.parse(await python([entry, '--verify', transport(packet)]));
+    expect(viaArg).toEqual(await admit(packet));
   }
-  expect(python(['-B', '-c', load + String.raw`
+  expect(await python(['-B', '-c', load + String.raw`
 for spelling in ('-0','-0.0','-0e0'):
     need(a.word(e._request('{"state":{},"record":'+spelling+'}')['record'])=='8000000000000000')
 seen=[]
@@ -743,7 +743,7 @@ print('strict')
 `, ROOT])).toBe('strict');
 });
 
-it('observes zero recursive check codes for supplied actual helper/trace/fault queries and keeps huge-int finite precedence — UNRUN', () => {
+it('observes zero recursive check codes for supplied actual helper/trace/fault queries and keeps huge-int finite precedence — UNRUN', async () => {
   const packets = [helpers.find(p => p.state.helper === 'evaluateMoe')!, ...tracePackets, ...faults];
   const script = load + String.raw`
 p=decode(sys.stdin.read());seen=[]
@@ -769,7 +769,7 @@ for name,arity in {'primitive':3,'scalar':2,'negative':1,'exp_reference':1,'admi
     need(Path(function.__code__.co_filename).resolve()==paths[1])
 print('no-checks')
 `;
-  for (const packet of packets) expect(python(['-B', '-c', script, ROOT], transport(packet))).toBe('no-checks');
+  for (const packet of packets) expect(await python(['-B', '-c', script, ROOT], transport(packet))).toBe('no-checks');
 }, 300_000);
 it('rejects every raw domain and prefix before native/collector use even at inactive C0 — UNRUN', () => {
   let touched = 0; const exp = Math.exp; const trace: any = { add() { touched++; } };
@@ -806,8 +806,8 @@ it('captures operands once, freezes detached frames, preserves exact alias omiss
   expect(alias.outputs.a_b_c).toBe(2);
 });
 
-it('authors direct AST edges inside check callbacks and proves binding hooks verify before copy/traversal — UNRUN', () => {
-  expect(python(['-B', '-c', load + String.raw`
+it('authors direct AST edges inside check callbacks and proves binding hooks verify before copy/traversal — UNRUN', async () => {
+  expect(await python(['-B', '-c', load + String.raw`
 import ast
 entry_tree=ast.parse(path.read_text());authority_tree=ast.parse(paths[2].read_text())
 def node(tree,name):return next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name==name)

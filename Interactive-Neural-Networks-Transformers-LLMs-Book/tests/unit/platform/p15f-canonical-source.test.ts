@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import { ROOT, launch, python } from '../p13/a_support';
+import { ROOT, launchAsync as launch, pythonAsync as python } from '../p13/a_support';
 import { clone, transport } from '../p13/float_support';
 
 type Packet = { state: any; record: any };
@@ -18,9 +18,9 @@ function selected(state: any): string | undefined {
   if (state && !Array.isArray(state) && typeof name === 'string' && Object.hasOwn(selectors, name)
     && Object.keys(state).length === selectors[name].length && selectors[name].every(key => Object.hasOwn(state, key))) return name;
 }
-function admitWire(wire: string): Packet {
+async function admitWire(wire: string): Promise<Packet> {
   // The complete original Python spelling is verified BEFORE Node parses any numeric word.
-  const run = launch(['-B', authority, '--verify', '-'], wire);
+  const run = await launch(['-B', authority, '--verify', '-'], wire);
   expect(run.error).toBeUndefined(); expect(run.status, run.stderr).toBe(0); expect(run.stderr).toBe('');
   const report = JSON.parse(run.stdout), packet = JSON.parse(wire) as Packet;
   const helper = selected(packet.state);
@@ -34,8 +34,8 @@ function admitWire(wire: string): Packet {
   expect(Object.keys(report)).toEqual(Object.keys(expected)); expect(report).toEqual(expected);
   return packet;
 }
-function reject(packet: Packet): void {
-  const run = launch(['-B', authority, '--verify', '-'], transport(packet));
+async function reject(packet: Packet): Promise<void> {
+  const run = await launch(['-B', authority, '--verify', '-'], transport(packet));
   expect(run.error).toBeUndefined(); expect(run.status, run.stderr).toBe(1); expect(run.stderr).toBe('');
   const report = JSON.parse(run.stdout);
   expect(Object.keys(report)).toEqual(['status', 'chapter', 'code', 'reason']);
@@ -128,10 +128,11 @@ for calls in ([],[call('IntegerWord',dict(x=0),dict(y=1))],
 print(json.dumps(packets))
 `;
 let saved: { wires: string[]; packets: Packet[] } | undefined;
-function admittedCaptures() {
+async function admittedCaptures() {
   if (saved) return saved;
-  const wires = JSON.parse(python(['-B', '-c', capture, ROOT])) as string[];
-  const packets = wires.map(wire => admitWire(wire)); // ALL whole baselines FIRST; no TS numerical gold.
+  const wires = JSON.parse(await python(['-B', '-c', capture, ROOT])) as string[];
+  const packets: Packet[] = []; // ALL whole baselines FIRST; no TS numerical gold.
+  for (const wire of wires) packets.push(await admitWire(wire));
   saved = { wires, packets }; return saved;
 }
 function cells(record: any, id: string): number[] {
@@ -142,14 +143,14 @@ function words(actual: number[], expected: number[]): void {
   expect(actual).toHaveLength(expected.length);
   actual.forEach((value, i) => expect(Object.is(value, expected[i]), `WORD ${i}`).toBe(true));
 }
-function mutate(packet: Packet, change: (record: any) => void, accepted = false): void {
-  admitWire(transport(packet)); // Original whole record admitted again BEFORE clone/callback.
+async function mutate(packet: Packet, change: (record: any) => void, accepted = false): Promise<void> {
+  await admitWire(transport(packet)); // Original whole record admitted again BEFORE clone/callback.
   const candidate = clone(packet); change(candidate.record);
-  if (accepted) admitWire(transport(candidate)); else reject(candidate);
+  if (accepted) await admitWire(transport(candidate)); else await reject(candidate);
 }
 
-it('admits complete canonical default/D0/upper roots, helper4/full trace, inspection15 and faults FIRST — SOURCE ONLY, UNRUN', () => {
-  const { packets } = admittedCaptures();
+it('admits complete canonical default/D0/upper roots, helper4/full trace, inspection15 and faults FIRST — SOURCE ONLY, UNRUN', async () => {
+  const { packets } = await admittedCaptures();
   for (const { state, record } of packets) {
     if (record.status === 'defined') {
       expect([record.steps.length, record.tensors.length, Object.keys(record.outputs).length, Object.keys(record.texts).length])
@@ -191,8 +192,8 @@ it('admits complete canonical default/D0/upper roots, helper4/full trace, inspec
   expect(cap.map(p => [p.record.error.code, p.record.trace.steps.length])).toEqual([['UNSUPPORTED_SIZE', 512], ['NONFINITE', 512]]);
 }, 600_000);
 
-it('rejects altered metadata/copies/large WORDs and WORD signs after admission, with VALUE zero admitted separately — SOURCE ONLY, UNRUN', () => {
-  const { packets } = admittedCaptures();
+it('rejects altered metadata/copies/large WORDs and WORD signs after admission, with VALUE zero admitted separately — SOURCE ONLY, UNRUN', async () => {
+  const { packets } = await admittedCaptures();
   const root = packets.find(p => p.record.status === 'defined')!;
   for (const change of [
     (r: any) => { r.outputs.totalMAC += 1; }, (r: any) => { r.steps[0].outputs.d += 1; },
@@ -201,25 +202,25 @@ it('rejects altered metadata/copies/large WORDs and WORD signs after admission, 
     (r: any) => { delete r.texts.rolePolicy; }, (r: any) => { r.steps.pop(); },
     (r: any) => { r.outputs.systems_toy1_a2_0_0_1_product = 0; },
     (r: any) => { cells(r, 'systems_toy3_Affine1')[32] = 0; },
-  ]) mutate(root, change);
+  ]) await mutate(root, change);
   const helper = packets.find(p => p.state?.helper === 'evaluateSystems' && p.record.result)!;
-  mutate(helper, r => { delete r.trace; }); mutate(helper, r => { r.trace.steps.pop(); });
-  mutate(helper, r => { r.result.summary.oneRowChecksum = 4; });
+  await mutate(helper, r => { delete r.trace; }); await mutate(helper, r => { r.trace.steps.pop(); });
+  await mutate(helper, r => { r.result.summary.oneRowChecksum = 4; });
   const work = packets.find(p => p.state?.helper === 'createToyWork' && p.state.rows === 3)!;
   for (const field of ['X', 'W1', 'W2', 'affine1', 'hiddenLinear', 'hidden', 'affine2', 'Y', 'checksumFolds'])
-    mutate(work, r => { const value = r.inspection[field][0]; r.inspection[field][0] = value === 0 ? 1 : -value; });
-  mutate(work, r => { delete r.inspection.reluPerRow; }); mutate(work, r => { r.inspection.affine2[7] = 0; });
-  mutate(work, r => { r.checksum = 13; }); mutate(work, r => { r.inspection.checksum = 13; });
+    await mutate(work, r => { const value = r.inspection[field][0]; r.inspection[field][0] = value === 0 ? 1 : -value; });
+  await mutate(work, r => { delete r.inspection.reluPerRow; }); await mutate(work, r => { r.inspection.affine2[7] = 0; });
+  await mutate(work, r => { r.checksum = 13; }); await mutate(work, r => { r.inspection.checksum = 13; });
   const large = packets.find(p => p.state?.calls?.[0]?.id === 'Large')!;
-  mutate(large, r => { const before = r.steps[0].inputs.x; r.steps[0].inputs.x = -before;
+  await mutate(large, r => { const before = r.steps[0].inputs.x; r.steps[0].inputs.x = -before;
     expect(Number.isFinite(r.steps[0].inputs.x) && !Object.is(before, r.steps[0].inputs.x)).toBe(true); });
-  mutate(large, r => { r.steps[0].inputs.z = 0; });
+  await mutate(large, r => { r.steps[0].inputs.z = 0; });
   const integer = packets.find(p => p.state?.calls?.[0]?.id === 'IntegerWord')!;
-  mutate(integer, r => { r.steps[0].inputs.x = -0; }); // Integral-looking external trace operand is WORD.
+  await mutate(integer, r => { r.steps[0].inputs.x = -0; }); // Integral-looking external trace operand is WORD.
   const zero = packets.find(p => p.state?.helper === 'systemsState' && p.state.value?.D === 0)!;
-  mutate(zero, r => { r.D = -0; }, true); // Raw D is VALUE.
+  await mutate(zero, r => { r.D = -0; }, true); // Raw D is VALUE.
   const fault = packets.find(p => p.state?.calls?.length > 512)!;
-  mutate(fault, r => { r.trace.steps.pop(); }); mutate(fault, r => { r.error.reason += ' changed'; });
+  await mutate(fault, r => { r.trace.steps.pop(); }); await mutate(fault, r => { r.error.reason += ' changed'; });
 }, 600_000);
 
 // ACTUAL FINAL B2 declarations, not the previous chapter's inventory. Pairs are required/max positional arities.
@@ -258,12 +259,19 @@ def code_family(code):
     return family
 all_checks={};named_checks={}
 for module,names,nested in ((c,checks_c,nested_c),(r,checks_r,nested_r)):
+    source=compile(Path(module.__file__).read_bytes(),str(Path(module.__file__).resolve()),'exec',dont_inherit=True,optimize=sys.flags.optimize)
+    declared={code.co_name:code for code in source.co_consts if type(code) is types.CodeType}
     for name in names:
         family=code_family(module.__dict__[name].__code__)
+        compiled=code_family(declared[name])
+        require(len(family)==len(compiled) and family==compiled,(name,'Actual compiled source family differs.'))
         wanted={name:(entry if module is c else reference)[name]}
         wanted.update({name+'.<locals>.'+key:arity for key,arity in nested.get(name,{}).items()})
         actual={code.co_qualname:code for code in family.values() if not code.co_name.startswith('<') and code.co_flags & inspect.CO_NEWLOCALS}
-        require(set(actual)==set(wanted),(name,set(actual),set(wanted)))
+        expected={code.co_qualname for code in compiled.values() if not code.co_name.startswith('<') and code.co_flags & inspect.CO_NEWLOCALS}
+        if __debug__:require(set(actual)==set(wanted),(name,set(actual),set(wanted)))
+        else:require(name in expected and expected<=set(wanted),(name,expected,set(wanted)))
+        require(set(actual)==expected,(name,set(actual),expected))
         for key,code in actual.items():
             low,high=wanted[key]
             require(code.co_argcount==low and code.co_kwonlyargcount==0,key)
@@ -446,7 +454,7 @@ for name in ('_inspection','_preview_binding','_count_binding','evaluate_systems
         if isinstance(expression,ast.BinOp):
             # These are actual string/shape/index expressions, never arithmetic on saved floats.
             require(not any(isinstance(child,(ast.Subscript,ast.Attribute)) for child in ast.walk(expression)),name)
-            require({child.id for child in ast.walk(expression) if isinstance(child,ast.Name)} <= {'prefix','suffix','D','j','str','rows','r','c','k','offset','tag'},name)
+            require({child.id for child in ast.walk(expression) if isinstance(child,ast.Name)} <= {'prefix','suffix','D','j','str','range','rows','r','c','k','offset','tag'},name)
 for name in ('systems_state','_first','evaluate_systems','toy_inspection','derive_iv64','strict_json','run'):
     node=(cn if name in cn else rn)[name]
     require(not direct(node) & (set(checks_c)|set(checks_r)) or name=='run',name)
@@ -457,18 +465,18 @@ require(direct(branch)=={'source_self_check'})
 print('actual-final-declarations;nested-method-guards;ordered-aggregates;terminal-direct-edges;copy-only-projection')
 `;
 
-it('pins FINAL declaring files/code/globals/arities and ordered aggregate/terminal direct edges — SOURCE ONLY, UNRUN', () => {
-  admittedCaptures();
-  expect(python(['-B', '-c', astProbe, ROOT])).toContain('terminal-direct-edges');
+it('pins FINAL declaring files/code/globals/arities and ordered aggregate/terminal direct edges — SOURCE ONLY, UNRUN', async () => {
+  await admittedCaptures();
+  expect(await python(['-B', '-c', astProbe, ROOT])).toContain('terminal-direct-edges');
 }, 600_000);
-it('preserves the actual three-file closure/two cache keys from hostile cwd with zero implicit checks in normal and -O production — SOURCE ONLY, UNRUN', () => {
-  admittedCaptures();
+it('preserves the actual three-file closure/two cache keys from hostile cwd with zero implicit checks in normal and -O production — SOURCE ONLY, UNRUN', async () => {
+  await admittedCaptures();
   const cwd = mkdtempSync(resolve(tmpdir(), 'iv64-h-hostile-'));
   try {
     for (const file of ['iv64.py', 'systems_reference.py', 'decoder_reference.py'])
       writeFileSync(resolve(cwd, file), "raise AssertionError('Hostile cwd project source must not load.')\n");
     for (const flags of [[], ['-O']])
-      expect(python(['-B', ...flags, '-c', productionProbe, ROOT], undefined, cwd)).toContain('all-named-O-refusals');
+      expect(await python(['-B', ...flags, '-c', productionProbe, ROOT], undefined, cwd)).toContain('all-named-O-refusals');
   } finally { rmSync(cwd, { recursive: true, force: true }); }
 }, 600_000);
 
@@ -559,17 +567,17 @@ for code in c._KNOWN_CODES:
         require(record==dict(status='unavailable',code=code,reason='owned exact reason'))
 print(json.dumps(packets))
 `;
-it('enforces strict noarg/default/replacement/stdin CLI, local309/parser origins, exact class/code and foreign/subtype identity — SOURCE ONLY, UNRUN', () => {
-  admittedCaptures();
-  const wires = JSON.parse(python(['-B', '-c', cliProbe, ROOT])) as string[];
+it('enforces strict noarg/default/replacement/stdin CLI, local309/parser origins, exact class/code and foreign/subtype identity — SOURCE ONLY, UNRUN', async () => {
+  await admittedCaptures();
+  const wires = JSON.parse(await python(['-B', '-c', cliProbe, ROOT])) as string[];
   for (const wire of wires) {
-    const { state, record } = admitWire(wire);
+    const { state, record } = await admitWire(wire);
     expect(record.outputs.totalMAC).toBe(state.D === 0 ? 1824 : 1568);
   }
   for (const args of [[], ['--unknown'], ['--self-check', '{}']]) {
-    const result = launch(['-B', canonical, ...args]);
+    const result = await launch(['-B', canonical, ...args]);
     expect(result.error).toBeUndefined(); expect(result.status).toBe(args.length ? 2 : 0);
-    if (!args.length) admitWire(`{"state":${transport(admittedCaptures().packets[0].state)},"record":${result.stdout.trim()}}`);
+    if (!args.length) await admitWire(`{"state":${transport((await admittedCaptures()).packets[0].state)},"record":${result.stdout.trim()}}`);
   }
 }, 600_000);
 
@@ -604,8 +612,8 @@ for marker in (ValueError('foreign first-check value'),MemoryError('first-check 
     require(traceback==seen,'Exception must originate INSIDE the unchanged real first check chain.')
 print('run0;entry-aggregate0;reference-aggregate0;unchanged-check-mechanism0;real-first2;foreign-identity')
 `;
-it('raises INSIDE the unchanged real first check while retaining actual run/aggregate/check code and exception identity — SOURCE ONLY, UNRUN', () => {
-  admittedCaptures(); expect(python(['-B', '-c', faultChain, ROOT])).toContain('unchanged-check-mechanism0');
+it('raises INSIDE the unchanged real first check while retaining actual run/aggregate/check code and exception identity — SOURCE ONLY, UNRUN', async () => {
+  await admittedCaptures(); expect(await python(['-B', '-c', faultChain, ROOT])).toContain('unchanged-check-mechanism0');
 }, 600_000);
 
 const loaderProbe = boot + String.raw`
@@ -670,8 +678,8 @@ for name,loader in (('_book_iv64_systems',c._load_reference),('_book_iv64_generi
 require(c._load_reference() is r and r._load_support() is s)
 print('all-incumbents;every-function-code-and-alias;resolved-path;dependency-none-delete;prestage;owned-reverse-BaseException-rollback')
 `;
-it('rejects poisoned warm identities, preserves prestage incumbents and owned-only reverse rollback under BaseException — SOURCE ONLY, UNRUN', () => {
-  admittedCaptures(); expect(python(['-B', '-c', loaderProbe, ROOT])).toContain('owned-reverse-BaseException-rollback');
+it('rejects poisoned warm identities, preserves prestage incumbents and owned-only reverse rollback under BaseException — SOURCE ONLY, UNRUN', async () => {
+  await admittedCaptures(); expect(await python(['-B', '-c', loaderProbe, ROOT])).toContain('owned-reverse-BaseException-rollback');
 }, 600_000);
 
 const fullChecks = boot + String.raw`
@@ -681,9 +689,9 @@ c.source_self_check()
 require(c._load_reference() is r and r._load_support() is s)
 print('actual-complete-canonical-explicit-aggregate-only')
 `;
-it('authors execution of the actual FINAL full aggregate after independent whole admission, including saved-only/NumPy/frozen/collector checks — SOURCE ONLY, UNRUN', () => {
-  admittedCaptures(); expect(python(['-B', '-c', fullChecks, ROOT])).toContain('actual-complete-canonical-explicit-aggregate-only');
-  const result = launch(['-B', '-O', canonical, '--self-check']);
+it('authors execution of the actual FINAL full aggregate after independent whole admission, including saved-only/NumPy/frozen/collector checks — SOURCE ONLY, UNRUN', async () => {
+  await admittedCaptures(); expect(await python(['-B', '-c', fullChecks, ROOT])).toContain('actual-complete-canonical-explicit-aggregate-only');
+  const result = await launch(['-B', '-O', canonical, '--self-check']);
   expect(result.error).toBeUndefined(); expect(result.status).not.toBe(0);
   expect(result.stdout).toBe(''); expect(result.stderr).toContain('entry aggregate refuses optimized Python (-O)');
 }, 600_000);

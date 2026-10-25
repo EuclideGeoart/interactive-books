@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import { ROOT, launch, python } from '../p13/a_support';
+import { ROOT, launchAsync as launch, pythonAsync as python } from '../p13/a_support';
 import { transport } from '../p13/float_support';
 
 const canonical = resolve(ROOT, 'code/python/p15/iv62.py');
@@ -36,8 +36,8 @@ def word(value):
     return struct.pack('>d',value)
 `;
 
-function admit(packet: Packet, optimized = false) {
-  const report = JSON.parse(python([...(optimized ? ['-O'] : []), authority, '--verify', '-'], transport(packet)));
+async function admit(packet: Packet, optimized = false) {
+  const report = JSON.parse(await python([...(optimized ? ['-O'] : []), authority, '--verify', '-'], transport(packet)));
   const selectors: Record<string, string[]> = { DEFAULT_IV62: ['helper'], moeState: ['helper', 'value'],
     evaluateMoe: ['helper', 'value', 'prefix'], moeTrace: ['helper', 'calls'] };
   const name = packet.state?.helper;
@@ -56,8 +56,8 @@ function admit(packet: Packet, optimized = false) {
   expect(report).toEqual(expected);
   return report;
 }
-function reject(packet: Packet, optimized = false) {
-  const result = launch([...(optimized ? ['-O'] : []), authority, '--verify', '-'], transport(packet));
+async function reject(packet: Packet, optimized = false) {
+  const result = await launch([...(optimized ? ['-O'] : []), authority, '--verify', '-'], transport(packet));
   expect(result.error).toBeUndefined(); expect(result.status, result.stderr).toBe(1); expect(result.stderr).toBe('');
   const report = JSON.parse(result.stdout);
   expect(Object.keys(report)).toEqual(['status', 'chapter', 'code', 'reason']);
@@ -65,17 +65,17 @@ function reject(packet: Packet, optimized = false) {
   expect(typeof report.code).toBe('string'); expect(typeof report.reason).toBe('string');
 }
 
-it('uses the actual zero-argument canonical entry and independently verifies its complete root FIRST — SOURCE ONLY, UNRUN', () => {
-  const actual = launch(['-B', canonical]);
+it('uses the actual zero-argument canonical entry and independently verifies its complete root FIRST — SOURCE ONLY, UNRUN', async () => {
+  const actual = await launch(['-B', canonical]);
   expect(actual.error).toBeUndefined(); expect(actual.status, actual.stderr).toBe(0); expect(actual.stderr).toBe('');
-  const packet = JSON.parse(python(['-B', '-c', load + String.raw`
+  const packet = JSON.parse(await python(['-B', '-c', load + String.raw`
 print(json.dumps(dict(state=c.DEFAULT_IV62,record=c._parse(sys.stdin.read())),allow_nan=False))
 `, ROOT], actual.stdout));
-  admit(packet);
+  await admit(packet);
   expect(Object.keys(packet.record)).toEqual(['status', 'outputs', 'steps', 'tensors', 'texts']);
   expect(packet.record.outputs.expCalls).toBe(9);
   for (const args of [['--stdin'], ['--self-check', 'extra']]) {
-    const misuse = launch(['-B', canonical, ...args]);
+    const misuse = await launch(['-B', canonical, ...args]);
     expect(misuse.error).toBeUndefined(); expect(misuse.status).toBe(2); expect(misuse.stdout).toBe('');
     expect(misuse.stderr).toBe('Usage: iv62.py [JSON | - | --self-check]\n');
   }
@@ -155,11 +155,11 @@ print(json.dumps(dict(roots=roots,helpers=helpers,observations=observations,help
 type NativeRun = { input: number; output: number }[];
 type Captures = { roots: Packet[]; helpers: Packet[]; observations: NativeRun[]; helperObservations: NativeRun[] };
 let saved: Captures | undefined;
-function admittedCaptures() {
+async function admittedCaptures() {
   if (saved) return saved;
-  const captured = JSON.parse(python(['-B', '-c', capture, ROOT])) as Captures;
+  const captured = JSON.parse(await python(['-B', '-c', capture, ROOT])) as Captures;
   // Complete independent admission of EVERY actual envelope precedes copy/projection/numerical assertions.
-  for (const packet of [...captured.roots, ...captured.helpers]) admit(packet);
+  for (const packet of [...captured.roots, ...captured.helpers]) await admit(packet);
   saved = captured;
   return captured;
 }
@@ -171,8 +171,8 @@ function cells(record: any, suffix: string, prefix = 'moe'): number[] {
   const tensor = record.tensors.find((item: any) => item.id === prefix + '_' + suffix);
   expect(tensor, suffix).toBeDefined(); return tensor.values;
 }
-it('admits complete actual canonical roots/helpers and all own nine-native captures before checking the M3 graph — SOURCE ONLY, UNRUN', () => {
-  const captures = admittedCaptures();
+it('admits complete actual canonical roots/helpers and all own nine-native captures before checking the M3 graph — SOURCE ONLY, UNRUN', async () => {
+  const captures = await admittedCaptures();
   for (const { state, record } of captures.roots) {
     if (record.status !== 'defined') continue;
     const K = state.topK, A = record.outputs.acceptedAssignments;
@@ -258,8 +258,8 @@ it('admits complete actual canonical roots/helpers and all own nine-native captu
   words(cells(partialRoute.record, 'Y').slice(4), [cells(partialRoute.record, 'Gates')[5], cells(partialRoute.record, 'Gates')[5]]);
 }, 600_000);
 
-it('rejects complete-capture mutations with contextual WORD/VALUE and full evaluator/partial-fault envelopes — SOURCE ONLY, UNRUN', () => {
-  const captures = admittedCaptures();
+it('rejects complete-capture mutations with contextual WORD/VALUE and full evaluator/partial-fault envelopes — SOURCE ONLY, UNRUN', async () => {
+  const captures = await admittedCaptures();
   const baseline = captures.roots.find(p => p.record.status === 'defined' && p.state.capacity === 0 && p.state.topK === 2)!;
   for (const mutate of [
     (p: Packet) => { p.record.tensors.find((t: any) => t.id === 'moe_Y').values[0] = 1; },
@@ -268,19 +268,19 @@ it('rejects complete-capture mutations with contextual WORD/VALUE and full evalu
     (p: Packet) => { p.record.outputs.moe_softmax_0_term0 = 2; },
     (p: Packet) => { p.record.texts.nativeIds[0] = 'wrong'; },
     (p: Packet) => { p.record.tensors[0].provenance += ' altered'; },
-  ]) { const packet = structuredClone(baseline); mutate(packet); reject(packet); }
-  const valueZero = structuredClone(baseline); valueZero.record.outputs.capacity = -0; admit(valueZero);
+  ]) { const packet = structuredClone(baseline); mutate(packet); await reject(packet); }
+  const valueZero = structuredClone(baseline); valueZero.record.outputs.capacity = -0; await admit(valueZero);
   const helper = captures.helpers.find(p => p.state.helper === 'evaluateMoe' && !p.record.error)!;
-  const bare = structuredClone(helper); bare.record = bare.record.result; reject(bare);
-  const missing = structuredClone(helper); delete missing.record.trace; reject(missing);
-  const native = structuredClone(helper); native.record.result.natives[0].input = -1; reject(native);
+  const bare = structuredClone(helper); bare.record = bare.record.result; await reject(bare);
+  const missing = structuredClone(helper); delete missing.record.trace; await reject(missing);
+  const native = structuredClone(helper); native.record.result.natives[0].input = -1; await reject(native);
   const trace = captures.helpers.find(p => p.state.calls?.[0]?.id === 'saved')!;
-  const wordZero = structuredClone(trace); wordZero.record.steps[0].inputs.count = 3; reject(wordZero);
-  const changedSign = structuredClone(trace); changedSign.record.steps[0].inputs.x = 0; reject(changedSign);
+  const wordZero = structuredClone(trace); wordZero.record.steps[0].inputs.count = 3; await reject(wordZero);
+  const changedSign = structuredClone(trace); changedSign.record.steps[0].inputs.x = 0; await reject(changedSign);
   const integerWord = structuredClone(captures.helpers.find(p => p.state.calls?.[0]?.id === 'IntegerWord')!);
-  integerWord.record.steps[0].inputs.x = -0; reject(integerWord);
+  integerWord.record.steps[0].inputs.x = -0; await reject(integerWord);
   const partial = captures.helpers.find(p => p.state.calls?.length === 513)!;
-  const incomplete = structuredClone(partial); incomplete.record.trace.steps.pop(); reject(incomplete);
+  const incomplete = structuredClone(partial); incomplete.record.trace.steps.pop(); await reject(incomplete);
 }, 600_000);
 
 const cli = load + String.raw`
@@ -347,14 +347,14 @@ with patch.object(r.math,'exp',known_exp):
     assert c.derive_iv62(raw)==dict(status='unavailable',code='NONFINITE',reason='owned sentinel')
 print(json.dumps(packets,allow_nan=False))
 `;
-it('pins actual noargs/default/full replacement/stdin/strict parser/known JSON0/misuse2 and exception identities — SOURCE ONLY, UNRUN', () => {
-  admittedCaptures();
-  for (const packet of JSON.parse(python(['-B', '-c', cli, ROOT]))) admit(packet);
+it('pins actual noargs/default/full replacement/stdin/strict parser/known JSON0/misuse2 and exception identities — SOURCE ONLY, UNRUN', async () => {
+  await admittedCaptures();
+  for (const packet of JSON.parse(await python(['-B', '-c', cli, ROOT]))) await admit(packet);
 }, 600_000);
 
-it('admits controlled CAP4 boundary actual canonical captures and rejects CAP5 plus a perturbed exp(0) — SOURCE ONLY, UNRUN', () => {
-  admittedCaptures();
-  const captures = JSON.parse(python(['-B', '-c', load + String.raw`
+it('admits controlled CAP4 boundary actual canonical captures and rejects CAP5 plus a perturbed exp(0) — SOURCE ONLY, UNRUN', async () => {
+  await admittedCaptures();
+  const captures = JSON.parse(await python(['-B', '-c', load + String.raw`
 if not __debug__:raise RuntimeError('Explicit CAP probe refuses -O.')
 from unittest.mock import patch
 raw=dict(c.DEFAULT_IV62,topK=1,capacity=3,r0=0.0,r1=0.0,r2=0.0,b0=0.0,b1=float.fromhex('0x0.0000000000001p-1022'),b2=0.0)
@@ -370,8 +370,8 @@ for units,perturb_zero in ((2,False),(4,False),(5,False),(0,True)):
                             record=dict(result=helper,trace=dict(outputs=trace.outputs,steps=trace.steps))))
 print(json.dumps(packets,allow_nan=False))
 `, ROOT])) as Packet[];
-  for (const packet of captures.slice(0, 2)) admit(packet);
-  for (const packet of captures.slice(2)) reject(packet);
+  for (const packet of captures.slice(0, 2)) await admit(packet);
+  for (const packet of captures.slice(2)) await reject(packet);
   for (const packet of captures.slice(0, 2)) {
     const result = packet.record.result;
     expect(cells(result, 'Denominators', 'Boundary').every(n => n > 3 && n < 4)).toBe(true);
@@ -629,13 +629,13 @@ assert status==0 and not err.getvalue() and c._parse(out.getvalue())==report
 assert collections.Counter(code.co_qualname for code in seen)==counts
 print('actual declaring identity, closure and real ordered aggregate observed')
 `;
-it('pins hostile-cwd three-file closure, declaring identities, direct AST edges and real FINAL B2 ordered check graph — SOURCE ONLY, UNRUN', () => {
-  admittedCaptures();
+it('pins hostile-cwd three-file closure, declaring identities, direct AST edges and real FINAL B2 ordered check graph — SOURCE ONLY, UNRUN', async () => {
+  await admittedCaptures();
   const hostile = mkdtempSync(resolve(tmpdir(), 'iv62-canonical-hostile-'));
   try {
     for (const name of ['iv62.py', 'moe_reference.py', 'decoder_reference.py'])
       writeFileSync(resolve(hostile, name), 'raise AssertionError("Hostile cwd project module was imported.")\n');
-    expect(python(['-B', '-c', identityProbe, ROOT], undefined, hostile)).toBe('actual declaring identity, closure and real ordered aggregate observed');
+    expect(await python(['-B', '-c', identityProbe, ROOT], undefined, hostile)).toBe('actual declaring identity, closure and real ordered aggregate observed');
   } finally { rmSync(hostile, { recursive: true, force: true }); }
 }, 600_000);
 
@@ -644,15 +644,24 @@ if __debug__:raise RuntimeError('This probe requires actual optimized Python.')
 # Traverse real optimized lexical code constants at top level; never invoke a check to obtain a hook.
 all_checks={}
 for module,top,nested in ((c,checks_c,nested_c),(r,checks_r,nested_r)):
+    source=compile(Path(module.__file__).read_bytes(),str(Path(module.__file__).resolve()),'exec',dont_inherit=True,optimize=sys.flags.optimize)
+    declared={code.co_name:code for code in source.co_consts if type(code) is types.CodeType}
     for name in top:
-        pending=[module.__dict__[name].__code__];family={}
-        while pending:
-            code=pending.pop();family[code.co_qualname]=code
-            pending.extend(v for v in code.co_consts if type(v) is types.CodeType)
-        expected={name}|{name+'.<locals>.'+suffix for suffix in nested.get(name,())}
-        actual={q for q,code in family.items() if not code.co_name.startswith('<') and code.co_flags & inspect.CO_NEWLOCALS}
-        if actual!=expected:raise AssertionError((name,actual,expected))
-        for q in expected:all_checks[family[q]]=module.__dict__
+        families=[]
+        for root_code in (module.__dict__[name].__code__,declared[name]):
+            pending=[root_code];family=set()
+            while pending:
+                code=pending.pop();family.add(code)
+                pending.extend(v for v in code.co_consts if type(v) is types.CodeType)
+            families.append(family)
+        family,compiled=families
+        if len(family)!=len(compiled) or family!=compiled:raise AssertionError((name,'Actual compiled source family differs.'))
+        wanted={name}|{name+'.<locals>.'+suffix for suffix in nested.get(name,())}
+        expected={code.co_qualname for code in compiled if not code.co_name.startswith('<') and code.co_flags & inspect.CO_NEWLOCALS}
+        actual={code.co_qualname:code for code in family if not code.co_name.startswith('<') and code.co_flags & inspect.CO_NEWLOCALS}
+        if name not in expected or not expected<=wanted:raise AssertionError((name,expected,wanted))
+        if set(actual)!=expected:raise AssertionError((name,set(actual),expected))
+        for q in expected:all_checks[actual[q]]=module.__dict__
 poison=object();refused=[]
 for code,namespace in all_checks.items():
     closure=tuple(types.CellType(poison) for _ in code.co_freevars) if code.co_freevars else None
@@ -688,9 +697,9 @@ print(json.dumps([
     dict(state=c.DEFAULT_IV62,record=root_record),dict(state={},record=fault),
     dict(state=dict(helper='evaluateMoe',value=c.DEFAULT_IV62,prefix='Optimized'),record=dict(result=result,trace=dict(outputs=trace.outputs,steps=trace.steps)))],allow_nan=False))
 `;
-it('calls every actual explicit and nested check code under -O, refusing immediately while ordinary grading stays active — SOURCE ONLY, UNRUN', () => {
-  admittedCaptures();
-  for (const packet of JSON.parse(python(['-B', '-O', '-c', optimized, ROOT]))) admit(packet, true);
+it('calls every actual explicit and nested check code under -O, refusing immediately while ordinary grading stays active — SOURCE ONLY, UNRUN', async () => {
+  await admittedCaptures();
+  for (const packet of JSON.parse(await python(['-B', '-O', '-c', optimized, ROOT]))) await admit(packet, true);
 }, 600_000);
 
 const injectedChecks = load + inventory + String.raw`
@@ -724,9 +733,9 @@ for route in ('aggregate','cli'):
         assert len(hits)==2 and hits[0] is first_code and hits[1] is maths_code
 print('real first-check and inner maths identities retained for all failures')
 `;
-it('injects known/unknown/resource/assertion faults INSIDE unchanged real first-check maths and real CLI self-check — SOURCE ONLY, UNRUN', () => {
-  admittedCaptures();
-  expect(python(['-B', '-c', injectedChecks, ROOT])).toBe('real first-check and inner maths identities retained for all failures');
+it('injects known/unknown/resource/assertion faults INSIDE unchanged real first-check maths and real CLI self-check — SOURCE ONLY, UNRUN', async () => {
+  await admittedCaptures();
+  expect(await python(['-B', '-c', injectedChecks, ROOT])).toBe('real first-check and inner maths identities retained for all failures');
 }, 600_000);
 
 const loaderTransactions = load + String.raw`
@@ -813,7 +822,7 @@ assert c._reference is r and r._support is s
 assert all(sys.modules[name] is value for name,value in originals.items() if value is not absent)
 print('actual shared staged ledger, dependent rollback, replacements and incumbent identities retained')
 `;
-it('pins the real NEW shared staging ledger, resource-error rollback, None/deletion/replacements and preexisting identities — SOURCE ONLY, UNRUN', () => {
-  admittedCaptures();
-  expect(python(['-B', '-c', loaderTransactions, ROOT])).toBe('actual shared staged ledger, dependent rollback, replacements and incumbent identities retained');
+it('pins the real NEW shared staging ledger, resource-error rollback, None/deletion/replacements and preexisting identities — SOURCE ONLY, UNRUN', async () => {
+  await admittedCaptures();
+  expect(await python(['-B', '-c', loaderTransactions, ROOT])).toBe('actual shared staged ledger, dependent rollback, replacements and incumbent identities retained');
 }, 600_000);

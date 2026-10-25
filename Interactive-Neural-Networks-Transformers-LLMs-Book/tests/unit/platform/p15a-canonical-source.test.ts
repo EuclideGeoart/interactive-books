@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import { ROOT, launch, python } from '../p13/a_support';
+import { ROOT, launchAsync as launch, pythonAsync as python } from '../p13/a_support';
 import { transport } from '../p13/float_support';
 
 const canonicalPath = resolve(ROOT, 'code/python/p15/iv59.py');
@@ -119,9 +119,9 @@ try:
 finally:c.strict_json=original_parser;r._evaluate_decoder_mechanics=original_scalar
 print(json.dumps(captured_queries,allow_nan=False))
 `;
-it('keeps zeroarg/default/replacement/stdin and narrow parser boundaries — SOURCE ONLY, UNRUN', () => {
-  const queries = JSON.parse(python(['-c', strictCli, ROOT])) as SavedRoot[];
-  for (const saved of queries) admitRoot(saved);
+it('keeps zeroarg/default/replacement/stdin and narrow parser boundaries — SOURCE ONLY, UNRUN', async () => {
+  const queries = JSON.parse(await python(['-c', strictCli, ROOT])) as SavedRoot[];
+  for (const saved of queries) await admitRoot(saved);
   for (const { state, record } of queries) {
     expect(Object.keys(record.steps[0].inputs)).toEqual(Object.keys(state));
     Object.entries(state).forEach(([key, value], i) => {
@@ -216,13 +216,13 @@ type SavedRoot = {
   };
 };
 type SavedHelper = { state: Record<string, unknown>; record: Record<string, unknown> };
-function admitRoot(saved: SavedRoot) {
-  const report = JSON.parse(python([authorityPath, '--verify', '-'], transport(saved)));
+async function admitRoot(saved: SavedRoot) {
+  const report = JSON.parse(await python([authorityPath, '--verify', '-'], transport(saved)));
   expect(Object.keys(report)).toEqual(['status', 'chapter', 'scope', 'frames', 'tensors', 'outputs', 'texts']);
   expect(report).toEqual({ status: 'verified', chapter: 'IV-59', scope: 'complete-ordered-public-record', frames: 198, tensors: 115, outputs: 642, texts: 25 });
 }
-function admitHelper(saved: SavedHelper) {
-  const report = JSON.parse(python([authorityPath, '--verify', '-'], transport(saved)));
+async function admitHelper(saved: SavedHelper) {
+  const report = JSON.parse(await python([authorityPath, '--verify', '-'], transport(saved)));
   if ('error' in saved.record) {
     expect(Object.keys(report)).toEqual(['status', 'chapter', 'scope', 'code']);
     expect(report).toEqual({ status: 'verified-expected-helper-fault', chapter: 'IV-59', scope: 'complete-captured-helper-fault', code: (saved.record.error as { code: string }).code });
@@ -254,15 +254,15 @@ packet=entry.read_json(sys.stdin.read())
 a.check_whole_binding(packet['state'],packet['record'])
 print('supplied actual large trace whole-binding hook completed')
 `;
-it('admits each actual whole root and full helper collector with its OWN native leaves before claims — SOURCE ONLY, UNRUN', () => {
-  const saved = JSON.parse(python(['-c', captureActual, ROOT])) as { roots: SavedRoot[]; helpers: SavedHelper[] };
-  for (const root of saved.roots) admitRoot(root);
-  for (const helper of saved.helpers) admitHelper(helper);
+it('admits each actual whole root and full helper collector with its OWN native leaves before claims — SOURCE ONLY, UNRUN', async () => {
+  const saved = JSON.parse(await python(['-c', captureActual, ROOT])) as { roots: SavedRoot[]; helpers: SavedHelper[] };
+  for (const root of saved.roots) await admitRoot(root);
+  for (const helper of saved.helpers) await admitHelper(helper);
   type TraceProjection = { outputs: Record<string, number>; steps: Array<{ inputs: Record<string, number>; outputs: Record<string, number> }> };
   const tracePacket = (id: string) => saved.helpers.find(h => h.state.helper === 'decoderTrace'
     && (h.state.calls as Array<{ id: string }>)[0]?.id === id)!;
   const projected = (id: string) => tracePacket(id).record as TraceProjection;
-  expect(python(['-c', suppliedTraceWholeBinding, ROOT], transport(tracePacket('large'))))
+  expect(await python(['-c', suppliedTraceWholeBinding, ROOT], transport(tracePacket('large'))))
     .toBe('supplied actual large trace whole-binding hook completed');
   const ordered = projected('entryOrder');
   expect(Object.keys(ordered.steps[0].inputs)).toEqual(['0', '2', '10', '4294967294', 'beta', '01', '4294967295', '-0', '1e0', '__proto__']);
@@ -354,7 +354,7 @@ it('admits each actual whole root and full helper collector with its OWN native 
     (root: SavedRoot) => { table(root, 'decoder_Raw').values[3] = 0; },
   ]) {
     const changed = structuredClone(signed); mutate(changed);
-    const result = launch([authorityPath, '--verify', '-'], transport(changed));
+    const result = await launch([authorityPath, '--verify', '-'], transport(changed));
     expect(result.error).toBeUndefined(); expect(result.status, result.stderr).toBe(1); expect(result.stderr).toBe('');
     const report = JSON.parse(result.stdout);
     expect(Object.keys(report)).toEqual(['status', 'chapter', 'code', 'reason']);
@@ -524,13 +524,13 @@ finally:sys.setprofile(previous)
 print(json.dumps(dict(projectFiles=sorted(str(path.relative_to(root)) for path in project_files),
                      checks=expected,watchedCalls=watched_calls,metadata=metadata)))
 `;
-it('binds two-file hostile-cwd closure, declaring identities and real ordered check code — SOURCE ONLY, UNRUN', () => {
+it('binds two-file hostile-cwd closure, declaring identities and real ordered check code — SOURCE ONLY, UNRUN', async () => {
   const folder = mkdtempSync(resolve(tmpdir(), 'book-iv59-canonical-'));
   try {
     for (const name of ['iv59.py', 'decoder_reference.py', 'decoder_authority.py', 'iv59_exact.py']) {
       writeFileSync(resolve(folder, name), 'raise AssertionError("hostile cwd shadow imported")\n');
     }
-    const report = JSON.parse(python(['-c', closureAndGraph, ROOT], transport(checkOrder), folder));
+    const report = JSON.parse(await python(['-c', closureAndGraph, ROOT], transport(checkOrder), folder));
     expect(report.projectFiles).toEqual(['code/python/p15/decoder_reference.py', 'code/python/p15/iv59.py']);
     expect(report.checks).toEqual(checkOrder);
     expect(report.watchedCalls).toEqual(['source_self_check', 'check_mechanism', 'check_public',
@@ -541,8 +541,8 @@ it('binds two-file hostile-cwd closure, declaring identities and real ordered ch
       return { name, module: helper ? '_p15_iv59_decoder_reference' : '_iv59_h_canonical',
         file: `code/python/p15/${helper ? 'decoder_reference' : 'iv59'}.py`, arity: name === '_check_native_copies' ? 5 : 0 };
     }));
-    const root = JSON.parse(python([canonicalPath], undefined, folder));
-    admitRoot({ state: root.steps[0].inputs, record: root });
+    const root = JSON.parse(await python([canonicalPath], undefined, folder));
+    await admitRoot({ state: root.steps[0].inputs, record: root });
   } finally { rmSync(folder, { recursive: true, force: true }); }
 });
 
@@ -588,8 +588,8 @@ try:
 finally:r._evaluate_decoder_mechanics=scalar
 print('real first-check failures escape identity')
 `;
-it('preserves real run/aggregate/check_mechanism while failures escape from INSIDE it — SOURCE ONLY, UNRUN', () => {
-  expect(python(['-c', realCheckFailures, ROOT])).toBe('real first-check failures escape identity');
+it('preserves real run/aggregate/check_mechanism while failures escape from INSIDE it — SOURCE ONLY, UNRUN', async () => {
+  expect(await python(['-c', realCheckFailures, ROOT])).toBe('real first-check failures escape identity');
 });
 
 const frozenCaptureAndGuards = loadCanonical + String.raw`
@@ -723,8 +723,8 @@ try:
 finally:r.math.sqrt,r.math.exp=original_sqrt,original_exp
 print('frozen captures guards and native timing preserved')
 `;
-it('uses JSON-compatible detached frozen records, guarded integers and post-scalar callbacks — SOURCE ONLY, UNRUN', () => {
-  expect(python(['-c', frozenCaptureAndGuards, ROOT])).toBe('frozen captures guards and native timing preserved');
+it('uses JSON-compatible detached frozen records, guarded integers and post-scalar callbacks — SOURCE ONLY, UNRUN', async () => {
+  expect(await python(['-c', frozenCaptureAndGuards, ROOT])).toBe('frozen captures guards and native timing preserved');
 });
 
 // These checks deliberately use explicit raises: Python -O removes ordinary assert statements.
@@ -774,10 +774,10 @@ for args,payload,expected in (([],'','defined'),([json.dumps(raw)],'','defined')
     if status!=0 or err.getvalue() or json.loads(out.getvalue())['status']!=expected:raise RuntimeError('CLI query grading disabled under -O.')
 print(json.dumps(dict(state=raw,record=record),allow_nan=False))
 `;
-it('refuses every actual explicit check under -O while normal grading stays active — SOURCE ONLY, UNRUN', () => {
-  const optimized = JSON.parse(python(['-O', '-c', optimizedGuards, ROOT])) as SavedRoot;
-  admitRoot(optimized);
-  const result = launch(['-O', canonicalPath, '--self-check']);
+it('refuses every actual explicit check under -O while normal grading stays active — SOURCE ONLY, UNRUN', async () => {
+  const optimized = JSON.parse(await python(['-O', '-c', optimizedGuards, ROOT])) as SavedRoot;
+  await admitRoot(optimized);
+  const result = await launch(['-O', canonicalPath, '--self-check']);
   expect(result.error).toBeUndefined(); expect(result.status).toBe(1); expect(result.stdout).toBe('');
   expect(result.stderr).toContain('RuntimeError: Explicit IV59 self-check refuses optimized Python (-O).');
 });

@@ -1,7 +1,7 @@
 // SOURCE ONLY — every import, actual capture, subprocess, mutation and assertion UNRUN.
 import { expect, it } from 'vitest';
 import { resolve } from 'node:path';
-import { ROOT, launch, python } from '../p13/a_support';
+import { ROOT, launchAsync as launch, pythonAsync as python } from '../p13/a_support';
 import { clone, transport } from '../p13/float_support';
 import { NumericalFault } from '../../../src/platform/numerics';
 import { DEFAULT_IV64, deriveIV64 } from '../../../src/parts/p15/model/iv64';
@@ -18,8 +18,8 @@ function selected(state: any): string | undefined {
   if (typeof name === 'string' && Object.hasOwn(selectors,name) && Reflect.ownKeys(state).length === selectors[name].length
     && selectors[name].every(key => Object.hasOwn(state,key))) return name;
 }
-function admit(packet: Packet): void {
-  const run = launch(['-B',authority,'--verify','-'],transport(packet));
+async function admit(packet: Packet): Promise<void> {
+  const run = await launch(['-B',authority,'--verify','-'],transport(packet));
   expect(run.error).toBeUndefined(); expect(run.status,run.stderr).toBe(0); expect(run.stderr).toBe('');
   const helper = selected(packet.state), actual = JSON.parse(run.stdout);
   const expected = helper ? packet.record.error
@@ -31,19 +31,19 @@ function admit(packet: Packet): void {
         tensors:packet.record.tensors.length,outputs:Object.keys(packet.record.outputs).length,texts:Object.keys(packet.record.texts).length};
   expect(Object.keys(actual)).toEqual(Object.keys(expected)); expect(actual).toEqual(expected);
 }
-function reject(packet: Packet): void {
-  const run = launch(['-B',authority,'--verify','-'],transport(packet));
+async function reject(packet: Packet): Promise<void> {
+  const run = await launch(['-B',authority,'--verify','-'],transport(packet));
   expect(run.error).toBeUndefined(); expect(run.status,run.stderr).toBe(1); expect(run.stderr).toBe('');
   const report = JSON.parse(run.stdout);
   expect(Object.keys(report)).toEqual(['status','chapter','code','reason']);
   expect(report.status).toBe('verification-failed'); expect(report.chapter).toBe('IV-64');
   expect(report.code).not.toBe('BINDING_PENDING'); expect(typeof report.reason).toBe('string');
 }
-function changed(packet: Packet, mutate: (record: any) => void, accepted = false): void {
-  admit(packet); // Entire supplied baseline BEFORE clone, traversal or callback.
-  const copy = clone(packet); mutate(copy.record); if (accepted) admit(copy); else reject(copy);
+async function changed(packet: Packet, mutate: (record: any) => void, accepted = false): Promise<void> {
+  await admit(packet); // Entire supplied baseline BEFORE clone, traversal or callback.
+  const copy = clone(packet); mutate(copy.record); if (accepted) await admit(copy); else await reject(copy);
 }
-function captureTs(state: any): Packet {
+async function captureTs(state: any): Promise<Packet> {
   const helper = selected(state), trace = systemsTrace(); let record: any;
   try {
     if (!helper) record = deriveIV64(state);
@@ -64,7 +64,7 @@ function captureTs(state: any): Packet {
     record = {error:{code:error.code,reason:error.message}};
     if (helper === 'evaluateSystems' || helper === 'systemsTrace') record.trace = {outputs:trace.outputs,steps:trace.steps};
   }
-  const packet = {state,record}; admit(packet); return packet;
+  const packet = {state,record}; await admit(packet); return packet;
 }
 const captureCanonical = String.raw`
 import importlib.util,json,sys
@@ -99,9 +99,9 @@ except c.NumericalFault as error:
     if helper in ('evaluateSystems','systemsTrace'):record['trace']={'outputs':trace.outputs,'steps':trace.steps}
 print(json.dumps(record,allow_nan=False))
 `;
-function capturePython(state: any): Packet {
-  const record = JSON.parse(python(['-B','-c',captureCanonical,ROOT],transport(state)));
-  const packet = {state,record}; admit(packet); return packet;
+async function capturePython(state: any): Promise<Packet> {
+  const record = JSON.parse(await python(['-B','-c',captureCanonical,ROOT],transport(state)));
+  const packet = {state,record}; await admit(packet); return packet;
 }
 const call = (id: string, inputs: any = {}, outputs: any = {}) => ({id,label:'Captured label',equation:'Saved values',explanation:'Actual public trace operands.',inputs,outputs});
 const numericKeys: any = {}; numericKeys['2']=-0; numericKeys['1']=1; numericKeys['4294967294']=2;
@@ -117,37 +117,37 @@ const queries: any[] = [DEFAULT_IV64,{...DEFAULT_IV64,D:0},{...DEFAULT_IV64,D:-0
   {helper:'systemsTrace',calls:[call('good',{}, {x:1}),call('bad',{x:false})]},
   {helper:'systemsTrace',calls:[call('repeat'),call('repeat')]},
   {helper:'systemsState',value:DEFAULT_IV64,extra:0},{...DEFAULT_IV64,helper:'DEFAULT_IV64'}];
-it('admits each actual TS helper/root and separate canonical capture before any projection or copy claim — UNRUN', () => {
-  for (const query of queries) { captureTs(query); capturePython(query); }
+it('admits each actual TS helper/root and separate canonical capture before any projection or copy claim — UNRUN', async () => {
+  for (const query of queries) { await captureTs(query); await capturePython(query); }
 },300_000);
-it('rejects missing collector/evidence, any metadata alteration, VALUE count changes and WORD sign changes — UNRUN', () => {
+it('rejects missing collector/evidence, any metadata alteration, VALUE count changes and WORD sign changes — UNRUN', async () => {
   for (const capture of [captureTs,capturePython]) {
-    const packet = capture({helper:'evaluateSystems',value:DEFAULT_IV64,prefix:'Public'});
-    changed(packet,r => { delete r.trace; }); changed(packet,r => { delete r.result.texts.rolePolicy; });
-    changed(packet,r => { r.result.tensors[0].provenance += ' changed'; });
-    changed(packet,r => { r.result.summary.totalMAC += 1; });
-    changed(packet,r => { const tensor=r.result.tensors.find((t:any)=>t.id==='Public_toy1_Affine2');tensor.values[7]=0; });
-    const work = capture({helper:'createToyWork',rows:3});
-    changed(work,r => { r.checksum=0; }); changed(work,r => { r.inspection.affine1[12]=0; });
-    changed(work,r => { delete r.inspection.hiddenLinear; });
-    const raw = capture({helper:'systemsState',value:{...DEFAULT_IV64,D:0}});
-    changed(raw,r => { r.D=-0; },true);
+    const packet = await capture({helper:'evaluateSystems',value:DEFAULT_IV64,prefix:'Public'});
+    await changed(packet,r => { delete r.trace; }); await changed(packet,r => { delete r.result.texts.rolePolicy; });
+    await changed(packet,r => { r.result.tensors[0].provenance += ' changed'; });
+    await changed(packet,r => { r.result.summary.totalMAC += 1; });
+    await changed(packet,r => { const tensor=r.result.tensors.find((t:any)=>t.id==='Public_toy1_Affine2');tensor.values[7]=0; });
+    const work = await capture({helper:'createToyWork',rows:3});
+    await changed(work,r => { r.checksum=0; }); await changed(work,r => { r.inspection.affine1[12]=0; });
+    await changed(work,r => { delete r.inspection.hiddenLinear; });
+    const raw = await capture({helper:'systemsState',value:{...DEFAULT_IV64,D:0}});
+    await changed(raw,r => { r.D=-0; },true);
   }
 },300_000);
-it('binds the complete finite-before-cap collector prefix rather than admitting a truncated view — UNRUN', () => {
+it('binds the complete finite-before-cap collector prefix rather than admitting a truncated view — UNRUN', async () => {
   const calls=Array.from({length:512},(_,index)=>call(`row${index}`,{x:-0},{value:index}));
   calls.push(call('overflow',{x:false}));
-  const packet=captureTs({helper:'systemsTrace',calls});
+  const packet=await captureTs({helper:'systemsTrace',calls});
   expect(packet.record.error.code).toBe('NONFINITE'); expect(packet.record.trace.steps).toHaveLength(512);
-  changed(packet,r=>{r.trace.steps.pop();});
-  const full=captureTs({helper:'systemsTrace',calls:[...calls.slice(0,512),call('overflow')]});
+  await changed(packet,r=>{r.trace.steps.pop();});
+  const full=await captureTs({helper:'systemsTrace',calls:[...calls.slice(0,512),call('overflow')]});
   expect(full.record.error.code).toBe('UNSUPPORTED_SIZE');
 },300_000);
-it('rejects forged expected-helper faults for malformed invocation packets instead of grading harness errors as producer returns — UNRUN',()=>{
+it('rejects forged expected-helper faults for malformed invocation packets instead of grading harness errors as producer returns — UNRUN',async ()=>{
   for(const state of [{helper:'systemsTrace',calls:1},{helper:'systemsTrace',calls:[{id:'missing_call_fields'}]},
     {helper:'systemsTrace',calls:[{label:'wrong order',id:'x',equation:'e',explanation:'x',inputs:{},outputs:{}}]}]){
     const forged={error:{code:'INVALID_REQUEST',reason:'Trace calls must be a list.'},trace:{outputs:{},steps:[]}};
-    const run=launch(['-B',authority,'--verify','-'],transport({state,record:forged}));
+    const run=await launch(['-B',authority,'--verify','-'],transport({state,record:forged}));
     expect(run.error).toBeUndefined();expect(run.status,run.stderr).toBe(1);expect(run.stderr).toBe('');
     const report=JSON.parse(run.stdout);
     expect(Object.keys(report)).toEqual(['status','chapter','code','reason']);

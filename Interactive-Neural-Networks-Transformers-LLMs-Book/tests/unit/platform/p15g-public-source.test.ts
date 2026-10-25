@@ -1,7 +1,7 @@
 // Actual adopted public protocol SOURCE. ALL model imports/captures/processes/checks UNRUN.
 import {expect,it} from 'vitest';
 import {resolve} from 'node:path';
-import {ROOT,launch,python} from '../p13/a_support';
+import {ROOT,launchAsync as launch,pythonAsync as python} from '../p13/a_support';
 import {clone,transport} from '../p13/float_support';
 import {NumericalFault} from '../../../src/platform/numerics';
 import {DEFAULT_IV65,deriveIV65} from '../../../src/parts/p15/model/iv65';
@@ -21,8 +21,8 @@ function capture(state:any):Packet {
  }catch(error){if(!(error instanceof NumericalFault))throw error;record={error:{code:error.code,reason:error.message}};if(h==='evaluateReliability'||h==='reliabilityTrace')record.trace={outputs:tr.outputs,steps:tr.steps};}
  return{state,record};
 }
-function admitWire(wire:string) {
- const report=JSON.parse(python(['-B',oracle,'--verify','-'],wire));
+async function admitWire(wire:string) {
+ const report=JSON.parse(await python(['-B',oracle,'--verify','-'],wire));
  expect(report.chapter).toBe('IV-65');
  const p:Packet=JSON.parse(wire),h=helper(p.state),code=p.record.error?.code??p.record.code;
  const expected=h?(code?{status:'verified-expected-helper-fault',chapter:'IV-65',scope:'complete-captured-helper-fault',code}:{status:'verified-helper',chapter:'IV-65',scope:'complete-ordered-public-helper',helper:h})
@@ -30,8 +30,8 @@ function admitWire(wire:string) {
   :{status:'verified',chapter:'IV-65',scope:'complete-ordered-public-record',frames:p.record.steps.length,tensors:p.record.tensors.length,outputs:Object.keys(p.record.outputs).length,texts:Object.keys(p.record.texts).length};
  expect(Object.keys(report)).toEqual(Object.keys(expected));expect(report).toEqual(expected);return p;
 }
-function admit(p:Packet){return admitWire(transport(p));}
-function reject(p:Packet,code='INVALID_WITNESS') {const r=launch(['-B',oracle,'--verify','-'],transport(p));expect(r.error).toBeUndefined();expect(r.status,r.stderr).toBe(1);expect(r.stderr).toBe('');const report=JSON.parse(r.stdout);expect(Object.keys(report)).toEqual(['status','chapter','code','reason']);expect(report.status).toBe('verification-failed');expect(report.code).toBe(code);}
+async function admit(p:Packet){return await admitWire(transport(p));}
+async function reject(p:Packet,code='INVALID_WITNESS') {const r=await launch(['-B',oracle,'--verify','-'],transport(p));expect(r.error).toBeUndefined();expect(r.status,r.stderr).toBe(1);expect(r.stderr).toBe('');const report=JSON.parse(r.stdout);expect(Object.keys(report)).toEqual(['status','chapter','code','reason']);expect(report.status).toBe('verification-failed');expect(report.code).toBe(code);}
 const call=(id:string,inputs:any={},outputs:any={})=>({id,label:'Actual capture',equation:'copy actual operands',explanation:'Complete actual collector record.',inputs,outputs});
 const traceCalls=()=>[call('Large',{'10':1000000000000000100,'2':-0,'01':-1e300,'4294967295':Number.MAX_VALUE},{x:-0,big:1e300}),call('_',{}, {proto__:1}),call('a',{}, {b_c:1}),call('a_b',{}, {c:2})];
 const states=()=>[
@@ -71,28 +71,28 @@ except c.NumericalFault as error:
 if any('/oracle/' in str(getattr(m,'__file__','')) for m in tuple(sys.modules.values()) if m is not None):raise AssertionError('Oracle loaded by canonical producer capture.')
 print(json.dumps(dict(state=state,record=record),allow_nan=False))
 `;
-it('admits actual once-captured TS and separate canonical COMPLETE roots/helpers/faults before projections — UNRUN',()=>{
+it('admits actual once-captured TS and separate canonical COMPLETE roots/helpers/faults before projections — UNRUN',async ()=>{
  for(const state of states()) {
-  const p=capture(state);admit(p);
-  const wire=python(['-B','-c',canonicalCapture,ROOT],transport(state));const reference=admitWire(wire);
+  const p=capture(state);await admit(p);
+  const wire=await python(['-B','-c',canonicalCapture,ROOT],transport(state));const reference=await admitWire(wire);
   expect(Object.keys(reference.record)).toEqual(Object.keys(p.record));
   if(!helper(state)&&p.record.status==='defined')for(const step of p.record.steps)for(const[key,value]of Object.entries(step.outputs))expect(Object.is(p.record.outputs[step.id+'_'+key],value)).toBe(true);
   if(p.record.result)expect(Object.keys(p.record.result)).toEqual(['state','summary','tensors','texts']);
  }
 },300_000);
-it('rejects missing/altered metadata and WORD zero copies while admitting only declared VALUE-zero equivalence — UNRUN',()=>{
- const p=capture({...DEFAULT_IV65});admit(p);
- for(const change of [(r:any)=>{r.steps[0].label+=' changed';},(r:any)=>{r.tensors[0].provenance+=' changed';},(r:any)=>{r.texts.fullLooAvailability+=' changed';},(r:any)=>{delete r.texts;},(r:any)=>{r.outputs={};},(r:any)=>{r.steps=[];},(r:any)=>{r.tensors=[];},(r:any)=>{r.tensors[0].values[8]=-0;},(r:any)=>{r.tensors.find((t:any)=>t.id==='reliability_Rows').values[8]=-0;},(r:any)=>{r.tensors.find((t:any)=>t.id==='reliability_RowDecisions').values[0]=false;}]) {const changed=clone(p);change(changed.record);reject(changed);}
- const value=clone(p);value.record.tensors[0].values[7]=-0;admit(value);
- const h=capture({helper:'evaluateReliability',value:{...DEFAULT_IV65},prefix:'p'});admit(h);
- for(const key of ['result','trace']){const changed=clone(h);delete changed.record[key];reject(changed);}
- const t=capture({helper:'reliabilityTrace',calls:traceCalls()});admit(t);expect(Object.keys(t.record.steps[0].inputs)).toEqual(['2','10','01','4294967295']);expect(Object.hasOwn(t.record.outputs,'__proto__')).toBe(false);expect(t.record.outputs.a_b_c).toBe(2);
- const sign=clone(t);sign.record.steps[0].inputs['2']=0;reject(sign);
+it('rejects missing/altered metadata and WORD zero copies while admitting only declared VALUE-zero equivalence — UNRUN',async ()=>{
+ const p=capture({...DEFAULT_IV65});await admit(p);
+ for(const change of [(r:any)=>{r.steps[0].label+=' changed';},(r:any)=>{r.tensors[0].provenance+=' changed';},(r:any)=>{r.texts.fullLooAvailability+=' changed';},(r:any)=>{delete r.texts;},(r:any)=>{r.outputs={};},(r:any)=>{r.steps=[];},(r:any)=>{r.tensors=[];},(r:any)=>{r.tensors[0].values[8]=-0;},(r:any)=>{r.tensors.find((t:any)=>t.id==='reliability_Rows').values[8]=-0;},(r:any)=>{r.tensors.find((t:any)=>t.id==='reliability_RowDecisions').values[0]=false;}]) {const changed=clone(p);change(changed.record);await reject(changed);}
+ const value=clone(p);value.record.tensors[0].values[7]=-0;await admit(value);
+ const h=capture({helper:'evaluateReliability',value:{...DEFAULT_IV65},prefix:'p'});await admit(h);
+ for(const key of ['result','trace']){const changed=clone(h);delete changed.record[key];await reject(changed);}
+ const t=capture({helper:'reliabilityTrace',calls:traceCalls()});await admit(t);expect(Object.keys(t.record.steps[0].inputs)).toEqual(['2','10','01','4294967295']);expect(Object.hasOwn(t.record.outputs,'__proto__')).toBe(false);expect(t.record.outputs.a_b_c).toBe(2);
+ const sign=clone(t);sign.record.steps[0].inputs['2']=0;await reject(sign);
 },300_000);
-it('binds complete stopped prefixes and rejects malformed request faults as captured producer successes — UNRUN',()=>{
- for(const calls of [1,[{label:'',id:'bad',equation:'',explanation:'',inputs:{},outputs:{}}]])reject({state:{helper:'reliabilityTrace',calls},record:{error:{code:'INVALID_REQUEST',reason:'forged harness failure'},trace:{outputs:{},steps:[]}}},'INVALID_REQUEST');
+it('binds complete stopped prefixes and rejects malformed request faults as captured producer successes — UNRUN',async ()=>{
+ for(const calls of [1,[{label:'',id:'bad',equation:'',explanation:'',inputs:{},outputs:{}}]])await reject({state:{helper:'reliabilityTrace',calls},record:{error:{code:'INVALID_REQUEST',reason:'forged harness failure'},trace:{outputs:{},steps:[]}}},'INVALID_REQUEST');
  const calls=Array.from({length:513},(_,i)=>call('s'+i,{},i===0?{x:-0}:{}));
- const p=capture({helper:'reliabilityTrace',calls});admit(p);expect(p.record.trace.steps).toHaveLength(512);
- const missing=clone(p);missing.record.trace.steps.pop();reject(missing);
- const changed=clone(p);changed.record.trace.outputs.s0_x=0;reject(changed);
+ const p=capture({helper:'reliabilityTrace',calls});await admit(p);expect(p.record.trace.steps).toHaveLength(512);
+ const missing=clone(p);missing.record.trace.steps.pop();await reject(missing);
+ const changed=clone(p);changed.record.trace.outputs.s0_x=0;await reject(changed);
 },300_000);

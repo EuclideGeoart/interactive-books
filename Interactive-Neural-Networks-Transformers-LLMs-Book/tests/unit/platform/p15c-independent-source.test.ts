@@ -1,10 +1,9 @@
 // SOURCE ONLY — all imports, captures, subprocesses, AST/profile probes and checks UNRUN.
 import { expect, it } from 'vitest';
 import { resolve } from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { ROOT, launch, python } from '../p13/a_support';
+import { ROOT, launchAsync as launch, pythonAsync as python } from '../p13/a_support';
 import { clone, transport } from '../p13/float_support';
 import { DEFAULT_IV61, deriveIV61 } from '../../../src/parts/p15/model/iv61';
 import { evaluateGrouped, groupState, groupTrace } from '../../../src/parts/p15/model/grouped';
@@ -31,8 +30,8 @@ for (const patch of [{q0:-0},{q2:-0},{v1:-1},{q0:0},{k0:0},{v0:0},
   {key0:0},{Hq:3,Hkv:2}]) {
   const state = {...DEFAULT_IV61,...patch}; saveRoot(state);
 }
-function admit(packet: Packet) {
-  const verdict = JSON.parse(python([entry,'--verify','-'],transport(packet)));
+async function admit(packet: Packet) {
+  const verdict = JSON.parse(await python([entry,'--verify','-'],transport(packet)));
   const {state,record} = packet;
   const selectors:Record<string,string[]> = {groupState:['helper','value'],DEFAULT_IV61:['helper'],evaluateGrouped:['helper','value','prefix'],groupTrace:['helper','calls']};
   const fields=selectors[state?.helper];
@@ -46,8 +45,8 @@ function admit(packet: Packet) {
   expect(Object.keys(verdict)).toEqual(Object.keys(expected)); expect(verdict).toEqual(expected);
   return verdict;
 }
-it('admits every complete actual head/key/byte/gain root before numerical assertions',()=>{
-  roots.forEach(admit);
+it('admits every complete actual head/key/byte/gain root before numerical assertions',async()=>{
+  for(const packet of roots) await admit(packet);
   for(const {state,record} of roots) if(record.status==='defined') {
     const H=state.Hq,K=state.Hkv,A=H*(2+state.key1);
     expect(record.tensors).toHaveLength(28); expect(Object.keys(record.texts)).toHaveLength(20);
@@ -114,8 +113,8 @@ const tensorAt=(record:any,suffix:string)=>record.tensors.find((t:any)=>t.id==='
 function frozen(value:any):void {
   if(value&&typeof value==='object') {expect(Object.isFrozen(value)).toBe(true);Object.values(value).forEach(frozen);}
 }
-it('admits complete fresh helper captures, including full known-fault partial traces',()=>{
-  [...helpers,extra].forEach(admit);
+it('admits complete fresh helper captures, including full known-fault partial traces',async()=>{
+  for(const packet of [...helpers,extra]) await admit(packet);
   expect(groupTrace).toBe(decoderTrace); expect(groupTrace.length).toBe(0);
   expect(groupState.length).toBe(1);expect(evaluateGrouped.length).toBe(3);expect(deriveIV61.length).toBe(1);
   for(const p of helpers) if(p.state.helper==='evaluateGrouped'&&!p.record.error) {
@@ -128,8 +127,8 @@ it('admits complete fresh helper captures, including full known-fault partial tr
     for(const leaf of result.natives) expect(Object.keys(leaf)).toEqual(['id','kind','input','output']);
   }
 },300_000);
-it('binds all saved tensor schemas, output aliases and native/copy witnesses after admission',()=>{
-  roots.forEach(admit);
+it('binds all saved tensor schemas, output aliases and native/copy witnesses after admission',async()=>{
+  for(const packet of roots) await admit(packet);
   for(const {state,record:r} of roots) if(r.status==='defined') {
     frozen(r);expect(Object.keys(r)).toEqual(['status','outputs','steps','tensors','texts']);
     expect(r.tensors.map((t:any)=>t.id)).toEqual(suffixes.map(s=>'grouped_'+s));
@@ -237,25 +236,25 @@ try:reports=[e.verify(p['state'],p['record']) for p in packets]
 finally:sys.setprofile(prior)
 need(not check_codes.intersection(query_calls),'Ordinary query executed a real check.')
 `;
-function independent(source:string,packets:Packet[],optimized=false,timeout=120_000) {
+async function independent(source:string,packets:Packet[],optimized=false,timeout=120_000) {
   const cwd=mkdtempSync(resolve(tmpdir(),'iv61-independent-'));
   try {
     for(const name of ['iv61_exact.py','grouped_authority.py','decoder_authority.py','generalization_authority.py','numpy.py'])
       writeFileSync(resolve(cwd,name),"raise RuntimeError('hostile cwd import')\n");
-    const r=spawnSync(process.env.BOOK_PYTHON||'python3',['-E','-B',...(optimized?['-O']:[]),'-c',load+source,ROOT],
-      {cwd,input:transport(packets),encoding:'utf8',maxBuffer:64*1024*1024,timeout});
+    const r=await launch(['-B',...(optimized?['-O']:[]),'-c',load+source,ROOT],
+      transport(packets),cwd,timeout,64*1024*1024);
     expect(r.error).toBeUndefined();expect(r.status,r.stderr).toBe(0);return r.stdout.trim();
   } finally {rmSync(cwd,{recursive:true,force:true});}
 }
-function rejectPayload(payload:string,code?:string) {
-  const r=launch([entry,'--verify','-'],payload);
+async function rejectPayload(payload:string,code?:string) {
+  const r=await launch([entry,'--verify','-'],payload);
   expect(r.error).toBeUndefined();expect(r.status,r.stderr).toBe(1);expect(r.stderr).toBe('');
   const report=JSON.parse(r.stdout);expect(Object.keys(report)).toEqual(['status','chapter','code','reason']);
   expect(report.status).toBe('verification-failed');expect(report.chapter).toBe('IV-61');
   if(code)expect(report.code).toBe(code);expect(typeof report.reason).toBe('string');
 }
-it('invokes actual baseline-FIRST hooks and every default cell/frame/text mutation',()=>{
-  independent(String.raw`
+it('invokes actual baseline-FIRST hooks and every default cell/frame/text mutation',async()=>{
+  await independent(String.raw`
 for p in packets:
     # The prelude already admitted EACH complete actual baseline, separately.
     state,record=p['state'],p['record']
@@ -301,21 +300,21 @@ print('actual supplied-baseline hooks authored')
 `,[baseline,helperBaseline,...roots.filter(p=>p!==baseline),...helpers.filter(p=>p!==helperBaseline),extra],false,1_200_000);
 },1_260_000);
 
-it('keeps the independent CLI strict, ordered and finite, including local309digits and -0',()=>{
+it('keeps the independent CLI strict, ordered and finite, including local309digits and -0',async()=>{
   for(const args of [[],['--unknown'],['--verify','{}','{}'],['--self-check','{}']]) {
-    const r=launch([entry,...args],'');expect(r.error).toBeUndefined();expect(r.status).toBe(2);
+    const r=await launch([entry,...args],'');expect(r.error).toBeUndefined();expect(r.status).toBe(2);
   }
-  admit(baseline);admit(helperBaseline);
+  await admit(baseline);await admit(helperBaseline);
   for(const args of [['--verify',transport(baseline)],['--verify'],['--verify','-']]) {
-    const r=launch([entry,...args],transport(baseline));expect(r.status,r.stderr).toBe(0);
+    const r=await launch([entry,...args],transport(baseline));expect(r.status,r.stderr).toBe(0);
     expect(Object.keys(JSON.parse(r.stdout))).toEqual(['status','chapter','scope','frames','tensors','outputs','texts']);
   }
   for(const text of ['{}','{','{"record":{},"state":{}}',
-    '{"state":{},"state":{},"record":{}}','{"state":{},"record":{"x":1,"x":2}}']) rejectPayload(text,'INVALID_INPUT');
+    '{"state":{},"state":{},"record":{}}','{"state":{},"record":{"x":1,"x":2}}']) await rejectPayload(text,'INVALID_INPUT');
   for(const token of ['NaN','Infinity','-Infinity','1e999','9'.repeat(309)])
-    rejectPayload('{"state":{},"record":'+token+'}','NONFINITE');
-  rejectPayload('{"state":{},"record":'+'9'.repeat(310)+'}','INVALID_INPUT');
-  independent(String.raw`
+    await rejectPayload('{"state":{},"record":'+token+'}','NONFINITE');
+  await rejectPayload('{"state":{},"record":'+'9'.repeat(310)+'}','INVALID_INPUT');
+  await independent(String.raw`
 need(e._request('{"state":{},"record":-0}')['record']==0)
 need(a.word(e._request('{"state":{},"record":-0}')['record'])==a.word(-0.0))
 limit=sys.get_int_max_str_digits()
@@ -350,8 +349,8 @@ finally:a._capture=original
 print('strict independent protocol source')
 `,[baseline,helperBaseline,extra]);
 },180_000);
-it('rejects partial records, schema/order/text/copy/native corruption only after full admission',()=>{
-  admit(baseline);admit(helperBaseline);
+it('rejects partial records, schema/order/text/copy/native corruption only after full admission',async()=>{
+  await admit(baseline);await admit(helperBaseline);
   for(const mutate of [
     (r:any)=>{r.tensors.pop();},(r:any)=>{r.steps.pop();},(r:any)=>{delete r.texts.mappingPolicy;},
     (r:any)=>{r.texts.nativeIds[0]='wrong';},(r:any)=>{r.texts.nativeKinds[0]='exp';},
@@ -360,26 +359,26 @@ it('rejects partial records, schema/order/text/copy/native corruption only after
     (r:any)=>{r.outputs.grouped_row_0_0_probability1=-0;},
     (r:any)=>{r.steps[0].label+='!';},(r:any)=>{r.tensors[10].axes=['B','Hq','Tk','Dk'];},
     (r:any)=>{r.texts.validationPolicy+='!';},
-  ]) {const record=clone(baseline.record);mutate(record);rejectPayload(transport({state:baseline.state,record}));}
+  ]) {const record=clone(baseline.record);mutate(record);await rejectPayload(transport({state:baseline.state,record}));}
   for(const record of [helperBaseline.record.result,{result:helperBaseline.record.result},
     {result:helperBaseline.record.result,trace:{outputs:{},steps:[]}}])
-    rejectPayload(transport({state:helperBaseline.state,record}));
+    await rejectPayload(transport({state:helperBaseline.state,record}));
 },180_000);
 
-it('captures external trace operands once with exact index order, __proto__, collision and sign words',()=>{
+it('captures external trace operands once with exact index order, __proto__, collision and sign words',async()=>{
   const inputs:any={},outputs:any={};let reads=0;
   Object.defineProperty(inputs,'x',{enumerable:true,get(){reads++;return -0;}});
   Object.defineProperty(outputs,'y',{enumerable:true,get(){reads++;return -0;}});
   const trace=groupTrace();trace.add('Once','Capture','y=x','Copy actual operands.',inputs,outputs);
   const p:Packet={state:{helper:'groupTrace',calls:[call('Once',{x:-0},{y:-0})]},record:{outputs:trace.outputs,steps:trace.steps}};
-  admit(p);expect(reads).toBe(2);expect(Object.is(trace.steps[0].inputs.x,-0)).toBe(true);
+  await admit(p);expect(reads).toBe(2);expect(Object.is(trace.steps[0].inputs.x,-0)).toBe(true);
   expect(Object.is(trace.steps[0].outputs.y,-0)).toBe(true);frozen(trace.steps[0]);
   const proto=helpers.find(p=>p.state.helper==='groupTrace'&&p.state.calls[0]?.id==='_')!;
-  admit(proto);expect(Object.hasOwn(proto.record.outputs,'__proto__')).toBe(false);
+  await admit(proto);expect(Object.hasOwn(proto.record.outputs,'__proto__')).toBe(false);
   expect(Object.hasOwn(proto.record.steps[0].outputs,'proto__')).toBe(true);
   const collision=helpers.find(p=>p.state.helper==='groupTrace'&&p.state.calls[0]?.id==='a')!;
-  admit(collision);expect(collision.record.outputs.a_b_c).toBe(2);
-  independent(String.raw`
+  await admit(collision);expect(collision.record.outputs.a_b_c).toBe(2);
+  await independent(String.raw`
 # Supplied actual JS capture drives comparison, never a Python-generated baseline.
 p=packets[0];e.check_whole_binding(p['state'],p['record'])
 from copy import deepcopy
@@ -396,7 +395,7 @@ fault(lambda:g.bit_exact(9007199254740993,9007199254740992.0),'INVALID_WITNESS')
 print('external trace WORD source')
 `,[p,proto,collision]);
 },180_000);
-it('preserves raw descriptor/domain/prefix/mask precedence and collector state without observing accessors',()=>{
+it('preserves raw descriptor/domain/prefix/mask precedence and collector state without observing accessors',async()=>{
   const reject=(value:any,code:string,reason:string)=>{
     try{groupState(value);throw Error('accepted invalid state');}catch(error){
       expect(error).toBeInstanceOf(NumericalFault);expect((error as NumericalFault).code).toBe(code);expect((error as Error).message).toBe(reason);
@@ -411,7 +410,7 @@ it('preserves raw descriptor/domain/prefix/mask precedence and collector state w
     getOwnPropertyDescriptor(target,key){descriptors.push(String(key));return Object.getOwnPropertyDescriptor(target,key);},
   });
   const reflected=groupState(reflection);
-  admit({state:{helper:'groupState',value:{...DEFAULT_IV61}},record:reflected});
+  await admit({state:{helper:'groupState',value:{...DEFAULT_IV61}},record:reflected});
   expect(descriptors).toEqual(Object.keys(DEFAULT_IV61));
   for(const field of Object.keys(DEFAULT_IV61))for(const word of [NaN,Infinity,-Infinity,'1',true,null])
     reject({...DEFAULT_IV61,[field]:word},'NONFINITE',`state.${field} must be an actual finite number.`);
@@ -422,7 +421,7 @@ it('preserves raw descriptor/domain/prefix/mask precedence and collector state w
   for(const value of [{...DEFAULT_IV61,[Symbol('extra')]:1},{...DEFAULT_IV61,extra:1},Object.assign(Object.create({q0:1}),DEFAULT_IV61)])
     reject(value,'INVALID_INPUT',Object.getPrototypeOf(value)===Object.prototype?expectedFields:'state must be a plain object.');
   const state=Object.assign(Object.create(null),DEFAULT_IV61),captured=groupState(state);
-  admit({state:{helper:'groupState',value:{...DEFAULT_IV61}},record:captured});
+  await admit({state:{helper:'groupState',value:{...DEFAULT_IV61}},record:captured});
   expect(Object.keys(captured)).toEqual(Object.keys(DEFAULT_IV61));expect(captured).not.toBe(state);frozen(captured);
   state.q0=-1;expect(captured.q0).toBe(1);
   const trace=groupTrace();trace.add('seed','','','',{x:-0},{y:-0});const before=clone({outputs:trace.outputs,steps:trace.steps});
@@ -476,7 +475,7 @@ def declarations(tree):
             else:visit(child,prefix)
     visit(tree)
     return result,classes
-parsed={};runtime={}
+parsed={};runtime={};mode_codes={}
 for module,expected,classes in ((a,A,{'NativeGraph','_ReferenceGraph','BoundGraph','check_loader_identity.BrokenLoader','_check_loader_transactions.ProbeLoader'}),
  (e,E,{'check_loader_identity.BrokenLoader'})):
     tree=ast.parse(Path(module.__file__).read_text(encoding='utf8'),filename=module.__file__)
@@ -491,14 +490,21 @@ for module,expected,classes in ((a,A,{'NativeGraph','_ReferenceGraph','BoundGrap
                 if isinstance(method,types.FunctionType):
                     need(method.__globals__ is vars(module));module_codes.update(nested(method.__code__))
     runtime[module]=module_codes
+    mode_codes[module]=nested(compile(Path(module.__file__).read_bytes(),str(Path(module.__file__).resolve()),
+                                      'exec',dont_inherit=True,optimize=sys.flags.optimize))
     for name,node in defs.items():
         args=node.args.posonlyargs+node.args.args
         self_count=int(bool(args) and args[0].arg=='self')
         need((len(args)-self_count,len(args)-self_count-len(node.args.defaults))==expected[name],name)
         need(not node.args.vararg and not node.args.kwarg and not node.args.kwonlyargs,name)
         matching=[c for c in module_codes if c.co_name==node.name and c.co_firstlineno==node.lineno]
-        need(len(matching)==1,'Actual source/code identity '+name)
-        code=matching[0];need(Path(code.co_filename).resolve()==Path(module.__file__).resolve())
+        reference=[c for c in mode_codes[module] if c.co_name==node.name and c.co_firstlineno==node.lineno]
+        need(len(reference)<=1 and len(matching)==len(reference),'Mode-exact source/code family '+name)
+        if not reference:
+            need(not __debug__,'Normal source declaration was omitted: '+name)
+            continue
+        code=matching[0];need(code==reference[0],'Actual compiled source code differs: '+name)
+        need(Path(code.co_filename).resolve()==Path(module.__file__).resolve())
         need(code.co_consts[0]==ast.get_docstring(node),'Preserved actual docstring '+name)
         need(code.co_argcount==len(args) and code.co_kwonlyargcount==0)
         # Bind function defaults/globals/module for every directly reachable declaration.
@@ -565,7 +571,8 @@ for module,names in ((a,check_names_a),(e,check_names_e)):
         need(isinstance(error,ast.Call) and isinstance(error.func,ast.Name) and error.func.id=='RuntimeError',name)
         need(not error.keywords and len(error.args)==1 and isinstance(error.args[0],ast.Constant)
              and error.args[0].value=='IV61 explicit checks require non-optimized mode.',name)
-        explicit_nodes.append((module,name,node))
+        if any(code.co_name==node.name and code.co_firstlineno==node.lineno for code in mode_codes[module]):
+            explicit_nodes.append((module,name,node))
 # Bind the SAVED eager declaration and its CURRENT loaded code, never predecessor bytecode.
 entries_node=parsed[a]['_entries']
 need(isinstance(entries_node,ast.FunctionDef))
@@ -611,8 +618,8 @@ for fun in (e.verify,a.verify,a._capture,a._expected_public,a._prepare,a._suppli
  a._projection,a._root_projection,d.Graph.op,d.Graph.sum,d.Graph.maximum,d.Graph.save,d.Graph.finish,
  d.primitive,d.sqrt_reference,d.exp_reference,g.rn,g.bit_exact):need(fun.__code__ in query_calls,fun.__qualname__)
 `;
-it('binds all FOUR actual files, declarations, arities, globals, direct edges and real code profiles',()=>{
-  independent(inventory+String.raw`
+it('binds all FOUR actual files, declarations, arities, globals, direct edges and real code profiles',async()=>{
+  await independent(inventory+String.raw`
 # Nonnumerical traversal fixture: root first, dict insertion order, then list indices.
 leaf=object()
 tree={'10':[leaf,{'inner':-0.0}],'2':[],'tail':{'label':'saved'}}
@@ -632,14 +639,16 @@ marker=AssertionError('native math entered independent proof')
 def no_native(*args,**kwargs):raise marker
 with patch.object(math,'sqrt',no_native),patch.object(math,'exp',no_native):
     for p in packets:e.verify(p['state'],p['record'])
-need(d.isqrt.__module__=='math' and d.decimal.__name__=='_pydecimal')
+need(d.isqrt is math.isqrt,'Real integer-isqrt identity differs.')
+need(d.decimal is sys.modules['_pydecimal'] and d.decimal.__spec__.name=='_pydecimal'
+     and Path(d.decimal.__file__).name=='_pydecimal.py','Pure-Python Decimal module identity differs.')
 need(a.CAP==4 and a.sqrt_reference is d.sqrt_reference and a.exp_reference is d.exp_reference)
 print('actual code/closure identity source')
 `,[baseline,helperBaseline,helpers.find(p=>p.state.helper==='groupTrace'&&p.state.calls[0]?.id==='Large')!]);
 },180_000);
 
-it('dispatches the REAL final aggregate in order and injects INSIDE unchanged first-check terminal',()=>{
-  independent(inventory+String.raw`
+it('dispatches the REAL final aggregate in order and injects INSIDE unchanged first-check terminal',async()=>{
+  await independent(inventory+String.raw`
 fixture=json.loads((root/'fixtures/p15/iv61.json').read_text(encoding='utf8'))
 ordered=[]
 def dispatched(frame,event,arg):
@@ -674,8 +683,8 @@ print('real aggregate/injection source')
 `,[baseline,helperBaseline],false,300_000);
 },360_000);
 
-it('refuses EVERY declared explicit entry under REAL -O while ordinary grading remains active',()=>{
-  independent(inventory+String.raw`
+it('refuses EVERY declared explicit entry under REAL -O while ordinary grading remains active',async()=>{
+  await independent(inventory+String.raw`
 need(not __debug__,'This test must launch real -O.')
 def cell(value):
     return (lambda:value).__closure__[0]
@@ -717,8 +726,8 @@ print('real optimized refusal source')
 `,[baseline,helperBaseline],true);
 },180_000);
 
-it('uses generic exact RN/isqrt256/RN120 isolation, CAP4 and fail-closed reference paths',()=>{
-  independent(String.raw`
+it('uses generic exact RN/isqrt256/RN120 isolation, CAP4 and fail-closed reference paths',async()=>{
+  await independent(String.raw`
 from fractions import Fraction as Q
 from copy import deepcopy
 need(a.rn is g.rn and a.primitive is d.primitive)
@@ -744,7 +753,8 @@ for kind,arg in (('sqrt',2.0),('exp',-4.0),('exp',-1.0),('exp',-0.0),('exp',0.0)
 bracket=d.sqrt_reference(2.0);scale=1<<256;k=d.isqrt(2*scale*scale)
 need(bracket['lower']==Q(k,scale) and bracket['upper']==Q(k+1,scale))
 # Independent exp uses the PURE provider's private RN120 context and neighbors.
-need(d.decimal.__name__=='_pydecimal')
+need(d.decimal is sys.modules['_pydecimal'] and d.decimal.__spec__.name=='_pydecimal'
+     and Path(d.decimal.__file__).name=='_pydecimal.py','Pure-Python Decimal module identity differs.')
 context=d.decimal.Context(prec=120,rounding=d.decimal.ROUND_HALF_EVEN,Emin=-999999,Emax=999999)
 center=context.exp(d.decimal.Decimal.from_float(-1.0))
 bracket=d.exp_reference(-1.0)
@@ -832,14 +842,14 @@ if any('oracle' in str(getattr(module,'__file__','')) for module in list(sys.mod
     raise AssertionError('Canonical process imported independent authority.')
 print(json.dumps(result,allow_nan=False))
 `;
-it('sends separate actual canonical captures to D, without canonical verifier or cross-native word parity',()=>{
+it('sends separate actual canonical captures to D, without canonical verifier or cross-native word parity',async()=>{
   const states=[...roots.map(p=>p.state),...helpers.map(p=>p.state)];
-  const r=spawnSync(process.env.BOOK_PYTHON||'python3',['-E','-B','-c',canonicalCapture,ROOT],
-    {cwd:ROOT,input:transport(states),encoding:'utf8',timeout:120_000,maxBuffer:64*1024*1024});
+  const r=await launch(['-B','-c',canonicalCapture,ROOT],
+    transport(states),ROOT,120_000,64*1024*1024);
   expect(r.error).toBeUndefined();expect(r.status,r.stderr).toBe(0);
   const captured:Packet[]=JSON.parse(r.stdout);
   // D independently admits EACH complete ACTUAL backend capture before any hook/assertion.
-  independent(String.raw`
+  await independent(String.raw`
 for p in packets:
     def mutation(c):c['__actual_canonical_mutation__']=1
     e.check_public_mutation(p['state'],p['record'],mutation)

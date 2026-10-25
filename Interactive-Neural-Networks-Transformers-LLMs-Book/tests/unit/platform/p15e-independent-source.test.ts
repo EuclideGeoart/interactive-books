@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { resolve } from 'node:path';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { ROOT, launch, python } from '../p13/a_support';
+import { ROOT, launchAsync as launch, pythonAsync as python } from '../p13/a_support';
 import { clone, transport } from '../p13/float_support';
 import { DEFAULT_IV63, deriveIV63 } from '../../../src/parts/p15/model/iv63';
 import { evaluateQuantization, quantizationState, quantizationTrace, roundTiesToEven } from '../../../src/parts/p15/model/quantization';
@@ -12,8 +12,8 @@ import { NumericalFault } from '../../../src/platform/numerics';
 
 type Packet = { state: any; record: any };
 const entry = resolve(ROOT, 'oracle/p15/iv63_exact.py');
-function admit(packet: Packet, optimized = false) {
-  const report = JSON.parse(python(['-B', ...(optimized ? ['-O'] : []), entry, '--verify', '-'], transport(packet)));
+async function admit(packet: Packet, optimized = false) {
+  const report = JSON.parse(await python(['-B', ...(optimized ? ['-O'] : []), entry, '--verify', '-'], transport(packet)));
   const name = packet.state?.helper;
   const keys: Record<string, string[]> = { DEFAULT_IV63: ['helper'], quantizationState: ['helper', 'value'],
     roundTiesToEven: ['helper', 'value'], evaluateQuantization: ['helper', 'value', 'prefix'], quantizationTrace: ['helper', 'calls'] };
@@ -28,8 +28,8 @@ function admit(packet: Packet, optimized = false) {
         tensors: packet.record.tensors.length, outputs: Object.keys(packet.record.outputs).length, texts: Object.keys(packet.record.texts).length };
   expect(Object.keys(report)).toEqual(Object.keys(expected)); expect(report).toEqual(expected); return report;
 }
-function reject(packet: Packet, optimized = false) {
-  const result = launch(['-B', ...(optimized ? ['-O'] : []), entry, '--verify', '-'], transport(packet));
+async function reject(packet: Packet, optimized = false) {
+  const result = await launch(['-B', ...(optimized ? ['-O'] : []), entry, '--verify', '-'], transport(packet));
   expect(result.error).toBeUndefined(); expect(result.status, result.stderr).toBe(1); expect(result.stderr).toBe('');
   const report = JSON.parse(result.stdout);
   expect(Object.keys(report)).toEqual(['status', 'chapter', 'code', 'reason']);
@@ -188,28 +188,28 @@ for marker in (ValueError('callback'),json.JSONDecodeError('callback','x',0),Mem
 unchanged();print('bound')
 `;
 
-it('admits one actual TS root and mandatory full helper envelopes before supplied-baseline hooks — UNRUN', () => {
+it('admits one actual TS root and mandatory full helper envelopes before supplied-baseline hooks — UNRUN', async () => {
   // This whole root is captured ONCE; admission and both actual hooks receive that saved packet.
   const rootPacket: Packet = { state: { ...DEFAULT_IV63 }, record: deriveIV63(DEFAULT_IV63) };
   const helperPacket = capture({ helper: 'evaluateQuantization', value: rootPacket.state, prefix: 'p' });
   expect(quantizationTrace).toBe(decoderTrace);
   for (const packet of [rootPacket, helperPacket]) {
-    admit(packet);
+    await admit(packet);
     if (packet === helperPacket) expect(packet.record.result.output).toBe(packet.record.result.tensors[packet.record.result.tensors.length - 37]);
-    expect(python(['-B', '-c', load + hooks, ROOT], transport(packet))).toBe('bound');
+    expect(await python(['-B', '-c', load + hooks, ROOT], transport(packet))).toBe('bound');
     for (const optimized of [false, true]) {
-      admit(packet, optimized);
-      expect(python(['-B', ...(optimized ? ['-O'] : []), '-c', load + ordinary, ROOT], transport(packet))).toBe('ordinary');
+      await admit(packet, optimized);
+      expect(await python(['-B', ...(optimized ? ['-O'] : []), '-c', load + ordinary, ROOT], transport(packet))).toBe('ordinary');
     }
     const missing = clone(packet); delete missing.record.texts;
     if (packet === helperPacket) delete missing.record.trace;
-    reject(missing);
+    await reject(missing);
   }
   expect(Object.keys(helperPacket.record)).toEqual(['result', 'trace']);
   expect(Object.keys(helperPacket.record.result)).toEqual(['state', 'output', 'tensors', 'texts']);
   expect(rootPacket.record.outputs.nativeElementaryCalls).toBe(0);
-  for (const key of ['steps', 'tensors']) { const bad = clone(rootPacket); bad.record[key] = []; reject(bad); }
-  for (const key of ['outputs', 'texts']) { const bad = clone(rootPacket); bad.record[key] = {}; reject(bad); }
+  for (const key of ['steps', 'tensors']) { const bad = clone(rootPacket); bad.record[key] = []; await reject(bad); }
+  for (const key of ['outputs', 'texts']) { const bad = clone(rootPacket); bad.record[key] = {}; await reject(bad); }
 }, 300_000);
 
 const inventory = String.raw`
@@ -324,8 +324,8 @@ for module in (e,a):
             need(not function.__code__.co_flags & (0x20|0x80|0x200),('deferred check',name))
 unchanged();print('inventory')
 `;
-it('pins four actual files, declaring functions/classes/globals/required-max arities/nested code and direct ordered checks — UNRUN', () => {
-  expect(python(['-B', '-c', load + inventory, ROOT])).toBe('inventory');
+it('pins four actual files, declaring functions/classes/globals/required-max arities/nested code and direct ordered checks — UNRUN', async () => {
+  expect(await python(['-B', '-c', load + inventory, ROOT])).toBe('inventory');
 });
 
 const ordinary = String.raw`
@@ -391,13 +391,13 @@ if not __debug__:
         else:raise AssertionError('self-check admitted under -O')
 unchanged();print('ordinary')
 `;
-it('keeps actual imports/raw/RNE/RN/Graph/root/helper/fault queries active with ZERO check code calls in normal and -O modes — UNRUN', () => {
+it('keeps actual imports/raw/RNE/RN/Graph/root/helper/fault queries active with ZERO check code calls in normal and -O modes — UNRUN', async () => {
   const packets = [capture({ helper: 'evaluateQuantization', value: DEFAULT_IV63, prefix: 'q' }),
     capture({ helper: 'roundTiesToEven', value: -0.5 }),
     { state: null, record: deriveIV63(null) }, capture({ helper: 'quantizationState', value: null })];
   for (const optimized of [false, true]) for (const packet of packets) {
-    admit(packet, optimized);
-    expect(python(['-B', ...(optimized ? ['-O'] : []), '-c', load + ordinary, ROOT], transport(packet))).toBe('ordinary');
+    await admit(packet, optimized);
+    expect(await python(['-B', ...(optimized ? ['-O'] : []), '-c', load + ordinary, ROOT], transport(packet))).toBe('ordinary');
   }
 }, 300_000);
 
@@ -512,12 +512,12 @@ for path,name in ((paths[0],'_authority'),(paths[1],'_support_module')):
     need(isinstance(cleanup.body[0],ast.If) and any(isinstance(n,ast.Is) for n in ast.walk(cleanup.body[0].test)))
 unchanged();print('rollback')
 `;
-it('uses both actual loaders under hostile cwd and preserves preexisting/incumbent/replacement/None/deleted identities at every stage — UNRUN', () => {
+it('uses both actual loaders under hostile cwd and preserves preexisting/incumbent/replacement/None/deleted identities at every stage — UNRUN', async () => {
   const cwd = mkdtempSync(resolve(tmpdir(), 'iv63-independent-'));
   try {
     for (const name of ['iv63_exact.py', 'quantization_authority.py', 'decoder_authority.py', 'generalization_authority.py'])
       writeFileSync(resolve(cwd, name), 'raise AssertionError("hostile cwd import")\n');
-    expect(python(['-B', '-c', load + rollback, ROOT], undefined, cwd)).toBe('rollback');
+    expect(await python(['-B', '-c', load + rollback, ROOT], undefined, cwd)).toBe('rollback');
   } finally { rmSync(cwd, { recursive: true, force: true }); }
 }, 300_000);
 
@@ -582,8 +582,8 @@ for marker in known+markers:
     with patch.object(e,'_JSON_DECODE',side_effect=marker):identity(marker,e.check_json_boundary)
 unchanged();print('dispatch')
 `;
-it('preserves actual-parser/known-Fault classification and real unchanged first-check AssertionError identity through run/aggregate — UNRUN', () => {
-  expect(python(['-B', '-c', load + dispatch, ROOT])).toBe('dispatch');
+it('preserves actual-parser/known-Fault classification and real unchanged first-check AssertionError identity through run/aggregate — UNRUN', async () => {
+  expect(await python(['-B', '-c', load + dispatch, ROOT])).toBe('dispatch');
 });
 
 const zeroWeights = { w00: 0, w01: 0, w10: 0, w11: 0, w20: 0, w21: 0 };
@@ -593,11 +593,11 @@ const scaleFaults = [
   { value: { ...DEFAULT_IV63, mode: 1, w01: 0, w11: 0, w21: Number.MIN_VALUE }, frames: 22, aliases: 71, group: 1, prior: 'nonzero' },
   { value: { ...DEFAULT_IV63, ...zeroWeights, bits: 8, mode: 1, w21: Number.MIN_VALUE }, frames: 21, aliases: 56, group: 1, prior: 'zero' },
 ];
-it('requires all four actual complete stopped-scale prefixes and rejects empty/partial/sign-changed witnesses — UNRUN', () => {
+it('requires all four actual complete stopped-scale prefixes and rejects empty/partial/sign-changed witnesses — UNRUN', async () => {
   for (const c of scaleFaults) {
     const packet = capture({ helper: 'evaluateQuantization', value: c.value, prefix: 'p' });
     const rootPacket = { state: c.value, record: deriveIV63(c.value) };
-    admit(packet); admit(rootPacket); admit(packet, true);
+    await admit(packet); await admit(rootPacket); await admit(packet, true);
     expect(Object.keys(packet.record)).toEqual(['error', 'trace']);
     expect(Object.keys(packet.record.error)).toEqual(['code', 'reason']);
     expect(Object.keys(packet.record.trace)).toEqual(['outputs', 'steps']);
@@ -626,21 +626,21 @@ it('requires all four actual complete stopped-scale prefixes and rejects empty/p
       (p: Packet) => { p.record.trace.steps.pop(); },
       (p: Packet) => { p.record.trace.steps[p.record.trace.steps.length - 1].outputs.scale = -0; },
       (p: Packet) => { p.record.trace.steps[0].explanation += ' altered'; },
-    ]) { const changed = clone(packet); mutate(changed); reject(changed); }
+    ]) { const changed = clone(packet); mutate(changed); await reject(changed); }
   }
 }, 300_000);
 
-it('binds actual external trace large integer spellings/index ordering/proto/collision/-0 without relaxing root WORD guards — UNRUN', () => {
+it('binds actual external trace large integer spellings/index ordering/proto/collision/-0 without relaxing root WORD guards — UNRUN', async () => {
   const packet = capture({ helper: 'quantizationTrace', calls: [
     call('Large', { '10': 1000000000000000100, '2': -0, '01': -1000000000000000100, '4294967295': 1e300 }, { x: -0 }),
     call('_', {}, { proto__: 1 }), call('a', {}, { b_c: 1 }), call('a_b', {}, { c: 2 }),
   ] });
-  admit(packet); admit(packet, true);
+  await admit(packet); await admit(packet, true);
   expect(Object.keys(packet.record.steps[0].inputs)).toEqual(['2', '10', '01', '4294967295']);
   expect(Object.is(packet.record.steps[0].inputs['2'], -0)).toBe(true);
   expect(Object.hasOwn(packet.record.outputs, '__proto__')).toBe(false);
   expect(packet.record.outputs.a_b_c).toBe(2);
-  expect(python(['-B', '-c', load + String.raw`
+  expect(await python(['-B', '-c', load + String.raw`
 p=decode(sys.stdin.read());query(p)
 need(type(p['state']['calls'][0]['inputs']['10']) is int)
 need(p['state']['calls'][0]['inputs']['10']!=int(float(p['state']['calls'][0]['inputs']['10'])),'large spelling was exact')
@@ -650,8 +650,8 @@ except a.Fault:pass
 else:raise AssertionError('root WORD guard weakened')
 query(p);print('trace-only')
 `, ROOT], transport(packet))).toBe('trace-only');
-  const changed = clone(packet); changed.record.steps[0].inputs['2'] = 0; reject(changed);
-  const numeric = clone(packet); numeric.record.steps[0].inputs['4294967295'] = 1e300 * (1 + Number.EPSILON); reject(numeric);
+  const changed = clone(packet); changed.record.steps[0].inputs['2'] = 0; await reject(changed);
+  const numeric = clone(packet); numeric.record.steps[0].inputs['4294967295'] = 1e300 * (1 + Number.EPSILON); await reject(numeric);
 }, 300_000);
 
 // Producer captures happen in a separate future process with NO oracle or expectation factory.
@@ -687,36 +687,36 @@ for value in faults:
     packets.append(dict(state=dict(helper='evaluateQuantization',value=value,prefix='p'),record=record))
 print(json.dumps(packets,allow_nan=False,separators=(',',':')))
 `;
-it('feeds separate actual canonical run/full-helper/all-four-fault captures through strict admission before baseline hooks — UNRUN', () => {
-  const packets: Packet[] = JSON.parse(python(['-B', '-c', canonicalCapture, ROOT]));
-  for (const packet of packets) admit(packet);
+it('feeds separate actual canonical run/full-helper/all-four-fault captures through strict admission before baseline hooks — UNRUN', async () => {
+  const packets: Packet[] = JSON.parse(await python(['-B', '-c', canonicalCapture, ROOT]));
+  for (const packet of packets) await admit(packet);
   expect(packets).toHaveLength(6);
-  for (const packet of packets.slice(0, 2)) { expect(python(['-B', '-c', load + hooks, ROOT], transport(packet))).toBe('bound');
+  for (const packet of packets.slice(0, 2)) { expect(await python(['-B', '-c', load + hooks, ROOT], transport(packet))).toBe('bound');
     for (const optimized of [false, true]) {
-      admit(packet, optimized);
-      expect(python(['-B', ...(optimized ? ['-O'] : []), '-c', load + ordinary, ROOT], transport(packet))).toBe('ordinary');
+      await admit(packet, optimized);
+      expect(await python(['-B', ...(optimized ? ['-O'] : []), '-c', load + ordinary, ROOT], transport(packet))).toBe('ordinary');
     }
   }
   expect(packets.slice(2).map(p => p.record.trace.steps.length)).toEqual([15, 12, 22, 21]);
 }, 300_000);
 
-it('requires strict --verify JSON or stdin, exact reports, noargs2, local309, duplicate/nonfinite rejection and signed zero — UNRUN', () => {
+it('requires strict --verify JSON or stdin, exact reports, noargs2, local309, duplicate/nonfinite rejection and signed zero — UNRUN', async () => {
   for (const args of [[], ['--verify'], ['--unknown'], ['--self-check', 'extra'], ['--verify', '{}', 'extra'], ['{}']]) {
-    const result = launch(['-B', entry, ...args]); expect(result.status).toBe(2); expect(result.stdout).toBe('');
+    const result = await launch(['-B', entry, ...args]); expect(result.status).toBe(2); expect(result.stdout).toBe('');
   }
   for (const text of ['', '{}', '[]', '{"record":2,"state":{}}', '{"state":{},"record":{},"extra":0}',
     '{"state":{},"state":{},"record":{}}', '{"state":{},"record":{"x":0,"x":1}}',
     '{"state":NaN,"record":null}', '{"state":Infinity,"record":null}', '{"state":-Infinity,"record":null}',
     '{"state":1e309,"record":null}', '{"state":' + '9'.repeat(309) + ',"record":null}',
     '{"state":' + '1'.repeat(310) + ',"record":null}', '{"state":0.' + '1'.repeat(310) + ',"record":null}', '{} {}']) {
-    const result = launch(['-B', entry, '--verify', '-'], text);
+    const result = await launch(['-B', entry, '--verify', '-'], text);
     expect(result.status, result.stderr).toBe(1); expect(result.stderr).toBe('');
     const report = JSON.parse(result.stdout); expect(Object.keys(report)).toEqual(['status', 'chapter', 'code', 'reason']);
     expect(report.status).toBe('verification-failed'); expect(report.code).toBe('INVALID_JSON');
   }
   const packet = capture({ helper: 'roundTiesToEven', value: -0.5 });
-  admit(packet); const viaArg = JSON.parse(python(['-B', entry, '--verify', transport(packet)])); expect(viaArg).toEqual(admit(packet));
-  expect(python(['-B', '-c', load + String.raw`
+  await admit(packet); const viaArg = JSON.parse(await python(['-B', entry, '--verify', transport(packet)])); expect(viaArg).toEqual(await admit(packet));
+  expect(await python(['-B', '-c', load + String.raw`
 for spelling in ('-0','-0.0','-0e0'):need(a.word(decode(spelling))=='8000000000000000')
 need(e._integer('1'+'0'*308)==10**308)
 for token in ('1'+'0'*309,'-'+'1'*310):
@@ -735,8 +735,8 @@ print('strict')
 `, ROOT])).toBe('strict');
 }, 300_000);
 
-it('pins the repaired exact parser/catch class and code boundaries as source — UNRUN', () => {
-  expect(python(['-B', '-c', load + String.raw`
+it('pins the repaired exact parser/catch class and code boundaries as source — UNRUN', async () => {
+  expect(await python(['-B', '-c', load + String.raw`
 for path,function_name,classes,declared in (
  (paths[0],'run',('authority.Fault','authority._SUPPORT._GENERIC.SemanticFault'),
   ('INVALID_INPUT','NONFINITE','UNAVAILABLE','UNSUPPORTED_SIZE','INVALID_WITNESS')),
