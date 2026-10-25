@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import { ROOT, launch, python } from '../p13/a_support';
+import { ROOT, launchAsync as launch, pythonAsync as python } from '../p13/a_support';
 import { transport } from '../p13/float_support';
 
 const canonical = resolve(ROOT, 'code/python/p15/iv63.py');
@@ -35,8 +35,8 @@ def word(value):return struct.pack('>d',value)
 `;
 
 // Admit the original Python wire BEFORE JSON.parse can round a large integer spelling.
-function admitWire(wire: string, optimized = false): Packet {
-  const report = JSON.parse(python(['-B', ...(optimized ? ['-O'] : []), authority, '--verify', '-'], wire));
+async function admitWire(wire: string, optimized = false): Promise<Packet> {
+  const report = JSON.parse(await python(['-B', ...(optimized ? ['-O'] : []), authority, '--verify', '-'], wire));
   const packet = JSON.parse(wire) as Packet;
   const selectors: Record<string, string[]> = { DEFAULT_IV63: ['helper'], quantizationState: ['helper', 'value'],
     roundTiesToEven: ['helper', 'value'], evaluateQuantization: ['helper', 'value', 'prefix'], quantizationTrace: ['helper', 'calls'] };
@@ -55,8 +55,8 @@ function admitWire(wire: string, optimized = false): Packet {
   expect(Object.keys(report)).toEqual(Object.keys(expected)); expect(report).toEqual(expected);
   return packet;
 }
-function reject(packet: Packet, optimized = false) {
-  const result = launch(['-B', ...(optimized ? ['-O'] : []), authority, '--verify', '-'], transport(packet));
+async function reject(packet: Packet, optimized = false) {
+  const result = await launch(['-B', ...(optimized ? ['-O'] : []), authority, '--verify', '-'], transport(packet));
   expect(result.error).toBeUndefined(); expect(result.status, result.stderr).toBe(1); expect(result.stderr).toBe('');
   const report = JSON.parse(result.stdout);
   expect(Object.keys(report)).toEqual(['status', 'chapter', 'code', 'reason']);
@@ -119,11 +119,12 @@ for calls in ([],[call('saved')],[call('IntegerWord',dict(x=0),dict(y=1))],
 print(json.dumps(packets))
 `;
 let captured: { wires: string[]; packets: Packet[] } | undefined;
-function admittedCaptures() {
+async function admittedCaptures() {
   if (captured) return captured;
-  const wires = JSON.parse(python(['-B', '-c', capture, ROOT])) as string[];
+  const wires = JSON.parse(await python(['-B', '-c', capture, ROOT])) as string[];
   // Every COMPLETE original envelope is independently admitted before any claim below.
-  const packets = wires.map(wire => admitWire(wire));
+  const packets: Packet[] = [];
+  for (const wire of wires) packets.push(await admitWire(wire));
   captured = { wires, packets }; return captured;
 }
 function cells(record: any, suffix: string, prefix = 'quantization'): number[] {
@@ -135,8 +136,8 @@ function words(actual: number[], expected: number[]) {
   actual.forEach((value, i) => expect(Object.is(value, expected[i]), `WORD ${i}`).toBe(true));
 }
 
-it('admits complete actual canonical root/helper/fault/trace wires before inspecting saved copies — SOURCE ONLY, UNRUN', () => {
-  const { packets } = admittedCaptures();
+it('admits complete actual canonical root/helper/fault/trace wires before inspecting saved copies — SOURCE ONLY, UNRUN', async () => {
+  const { packets } = await admittedCaptures();
   for (const { state, record } of packets) {
     if (record.status === 'defined') {
       const G = state.mode === 0 ? 1 : 2;
@@ -177,8 +178,8 @@ it('admits complete actual canonical root/helper/fault/trace wires before inspec
   }
 }, 600_000);
 
-it('rejects whole-envelope/copy/sign mutations after actual admission, with VALUE zero separate — SOURCE ONLY, UNRUN', () => {
-  const { packets } = admittedCaptures();
+it('rejects whole-envelope/copy/sign mutations after actual admission, with VALUE zero separate — SOURCE ONLY, UNRUN', async () => {
+  const { packets } = await admittedCaptures();
   const baseline = packets.find(p => p.record.status === 'defined')!;
   for (const mutate of [
     (p: Packet) => { p.record.tensors[0].values[2] = 3; },
@@ -186,21 +187,21 @@ it('rejects whole-envelope/copy/sign mutations after actual admission, with VALU
     (p: Packet) => { p.record.steps[0].inputs.w10 = -0; },
     (p: Packet) => { p.record.outputs.quantization_original_0_0_product = 0; },
     (p: Packet) => { delete p.record.texts.rawPolicy; },
-  ]) { const packet = structuredClone(baseline); mutate(packet); reject(packet); }
-  const choice = structuredClone(baseline); choice.record.outputs.mode = -0; admitWire(transport(choice));
+  ]) { const packet = structuredClone(baseline); mutate(packet); await reject(packet); }
+  const choice = structuredClone(baseline); choice.record.outputs.mode = -0; await admitWire(transport(choice));
   const helper = packets.find(p => p.state?.helper === 'evaluateQuantization' && p.record.result)!;
-  const bare = structuredClone(helper); bare.record = bare.record.result; reject(bare);
-  const missing = structuredClone(helper); delete missing.record.trace; reject(missing);
-  const outputCopy = structuredClone(helper); outputCopy.record.result.output.values[0] = 0; reject(outputCopy);
+  const bare = structuredClone(helper); bare.record = bare.record.result; await reject(bare);
+  const missing = structuredClone(helper); delete missing.record.trace; await reject(missing);
+  const outputCopy = structuredClone(helper); outputCopy.record.result.output.values[0] = 0; await reject(outputCopy);
   for (const p of packets.filter(p => p.state?.helper === 'evaluateQuantization' && p.record.error?.code === 'UNAVAILABLE')) {
-    const incomplete = structuredClone(p); incomplete.record.trace.steps.pop(); reject(incomplete);
-    const changed = structuredClone(p); changed.record.trace.steps.at(-1).outputs.scale = -0; reject(changed);
+    const incomplete = structuredClone(p); incomplete.record.trace.steps.pop(); await reject(incomplete);
+    const changed = structuredClone(p); changed.record.trace.steps.at(-1).outputs.scale = -0; await reject(changed);
   }
   for (const id of ['saved', 'IntegerWord', 'Large']) {
     const trace = structuredClone(packets.find(p => p.state?.calls?.[0]?.id === id)!);
     const key = id === 'Large' ? 'z' : 'x';
     trace.record.steps[0].inputs[key] = Object.is(trace.record.steps[0].inputs[key], -0) ? 0 : -0;
-    reject(trace);
+    await reject(trace);
   }
 }, 600_000);
 
@@ -237,13 +238,20 @@ def code_family(code):
     return result
 def check_family(module,names,nested):
     found={};named={}
+    source=compile(Path(module.__file__).read_bytes(),str(Path(module.__file__).resolve()),'exec',dont_inherit=True,optimize=sys.flags.optimize)
+    declared={code.co_name:code for code in source.co_consts if type(code) is types.CodeType}
     for name in names:
         family=code_family(module.__dict__[name].__code__)
         wanted={name:0}
         wanted.update({name+'.<locals>.'+suffix:arity for suffix,arity in nested.get(name,{}).items()})
         actual={key:code for key,code in family.items() if not code.co_name.startswith('<') and code.co_flags & inspect.CO_NEWLOCALS}
-        require(set(actual)==set(wanted),(name,set(actual),set(wanted)))
+        compiled=code_family(declared[name])
+        expected={key:code for key,code in compiled.items() if not code.co_name.startswith('<') and code.co_flags & inspect.CO_NEWLOCALS}
+        if __debug__:require(set(expected)==set(wanted),(name,set(expected),set(wanted)))
+        else:require(name in expected and set(expected)<=set(wanted),(name,set(expected),set(wanted)))
+        require(set(actual)==set(expected),(name,set(actual),set(expected)))
         for key,code in actual.items():
+            require(code==expected[key],(key,'actual compiled source code differs'))
             require(code.co_argcount==wanted[key] and code.co_kwonlyargcount==0,(key,code.co_argcount))
             require(not code.co_flags & (inspect.CO_VARARGS|inspect.CO_VARKEYWORDS|inspect.CO_GENERATOR|inspect.CO_COROUTINE|inspect.CO_ASYNC_GENERATOR),key)
             require(Path(code.co_filename).resolve()==Path(module.__file__).resolve(),key)
@@ -443,7 +451,7 @@ terminals={
 'check_root':{'derive_iv63'},'check_parser':{'strict_json'},'check_cli':{'run','derive_iv63'},
 'check_loader':{'_load_reference'},
 'check_loader_support':{'_load_reference','original._load_support','cold.evaluate_quantization','cold.quantization_trace'}}
-project_names=set(entry)|set(helper)|{'_Capture','trace.add','proto.add','quantization_trace().add',
+project_names=set(entry)|set(helper)|{'quantization_trace','_Capture','trace.add','proto.add','quantization_trace().add',
 'original._load_support','cold.evaluate_quantization','cold.quantization_trace'}|set(aggregate)
 def direct(node):
     if not __debug__:raise RuntimeError('Explicit H edge traversal refuses -O.')
@@ -461,19 +469,19 @@ require(direct(cn['source_self_check'])==set(aggregate))
 print('final-declarations; actual-nested-check-codes; immediate-guards; exact-aggregate-and-terminal-edges')
 `;
 
-it('pins actual declaring files/globals/arities/nested check code and exact explicit direct edges — SOURCE ONLY, UNRUN', () => {
-  admittedCaptures();
-  expect(python(['-B', '-c', astProbe, ROOT])).toContain('exact-aggregate-and-terminal-edges');
+it('pins actual declaring files/globals/arities/nested check code and exact explicit direct edges — SOURCE ONLY, UNRUN', async () => {
+  await admittedCaptures();
+  expect(await python(['-B', '-c', astProbe, ROOT])).toContain('exact-aggregate-and-terminal-edges');
 }, 600_000);
 
-it('imports only the real three project files from hostile cwd and calls zero actual check codes in normal AND -O queries — SOURCE ONLY, UNRUN', () => {
-  admittedCaptures();
+it('imports only the real three project files from hostile cwd and calls zero actual check codes in normal AND -O queries — SOURCE ONLY, UNRUN', async () => {
+  await admittedCaptures();
   const cwd = mkdtempSync(resolve(tmpdir(), 'iv63-h-hostile-'));
   try {
     for (const file of ['iv63.py', 'quantization_reference.py', 'decoder_reference.py'])
       writeFileSync(resolve(cwd, file), "raise AssertionError('Hostile cwd source must not load.')\n");
     for (const flags of [[], ['-O']])
-      expect(python(['-B', ...flags, '-c', productionProbe, ROOT], undefined, cwd)).toContain('zero-implicit-check-code');
+      expect(await python(['-B', ...flags, '-c', productionProbe, ROOT], undefined, cwd)).toContain('zero-implicit-check-code');
   } finally { rmSync(cwd, { recursive: true, force: true }); }
 }, 600_000);
 
@@ -526,15 +534,15 @@ with patch.object(r,'_finite',known_scalar):
     status,out,err=invoke([]);require(status==0 and not err and c.strict_json(out)['reason']=='owned sentinel')
 print(json.dumps(packets))
 `;
-it('pins run0/noargs/full replacement/stdin/local309/-0/known JSON0/misuse2 and escaping error identity — SOURCE ONLY, UNRUN', () => {
-  admittedCaptures();
-  for (const wire of JSON.parse(python(['-B', '-c', cliProbe, ROOT])) as string[]) admitWire(wire);
-  const result = launch(['-B', canonical]);
+it('pins run0/noargs/full replacement/stdin/local309/-0/known JSON0/misuse2 and escaping error identity — SOURCE ONLY, UNRUN', async () => {
+  await admittedCaptures();
+  for (const wire of JSON.parse(await python(['-B', '-c', cliProbe, ROOT])) as string[]) await admitWire(wire);
+  const result = await launch(['-B', canonical]);
   expect(result.error).toBeUndefined(); expect(result.status, result.stderr).toBe(0); expect(result.stderr).toBe('');
-  const wire = python(['-B', '-c', load + String.raw`
+  const wire = await python(['-B', '-c', load + String.raw`
 print(json.dumps(dict(state=c.DEFAULT_IV63,record=c.strict_json(sys.stdin.read())),allow_nan=False))
 `, ROOT], result.stdout);
-  admitWire(wire);
+  await admitWire(wire);
 }, 600_000);
 
 // These observers record facts only. Independent admission precedes assertions on them.
@@ -587,10 +595,10 @@ print(json.dumps(dict(wire=json.dumps(packet,allow_nan=False),events=events,read
     captureCount=len(captured),projectCount=len(projected),outputIdentity=result['output'] is result['tensors'][-37],
     originalDetached=result['state']['w00']==-1.0 and raw['w00']==4.0,frozen=frozen),allow_nan=False))
 `;
-it('pins one frozen capture, actual indexed NumPy Y consumption and complete saved projection before callbacks — SOURCE ONLY, UNRUN', () => {
-  admittedCaptures();
-  const facts = JSON.parse(python(['-B', '-c', storageProbe, ROOT]));
-  admitWire(facts.wire);
+it('pins one frozen capture, actual indexed NumPy Y consumption and complete saved projection before callbacks — SOURCE ONLY, UNRUN', async () => {
+  await admittedCaptures();
+  const facts = JSON.parse(await python(['-B', '-c', storageProbe, ROOT]));
+  await admitWire(facts.wire);
   expect(facts.captureCount).toBe(1); expect(facts.projectCount).toBe(1);
   expect(facts.events.slice(0, 10)).toEqual([['storage', 1, 2, true, 'float64'], 'weight_clipping', 'weight_quantization',
     'weight_total', 'output_clipping', 'output_quantization', 'output_total', 'captured', 'frames', 'projected']);
@@ -658,9 +666,9 @@ intact();require(status==0 and out=='IV63 explicit source checks completed.\n' a
 require(visits==[(code,aggregate_code) for code in check_objects],visits)
 print('real-first-check; same-known-unknown-error; actual-assertion-origin; unchanged-real-aggregate')
 `;
-it('injects inside the unchanged REAL first check, pins exception/assertion identity and then its full normal aggregate — SOURCE ONLY, UNRUN', () => {
-  admittedCaptures();
-  expect(python(['-B', '-c', realChecks, ROOT])).toContain('unchanged-real-aggregate');
+it('injects inside the unchanged REAL first check, pins exception/assertion identity and then its full normal aggregate — SOURCE ONLY, UNRUN', async () => {
+  await admittedCaptures();
+  expect(await python(['-B', '-c', realChecks, ROOT])).toContain('unchanged-real-aggregate');
 }, 600_000);
 
 const faultProbe = load + String.raw`
@@ -702,10 +710,11 @@ with patch.object(r,'_capture_quantization',stopped),patch.object(s,'_storage',n
             else:unknowns.append(False)
 print(json.dumps(dict(wires=packets,facts=facts,unknowns=unknowns,storageCalls=storage_calls)))
 `;
-it('admits ALL four complete stopped prefixes, preserving the same owned fault and unknown collector identities — SOURCE ONLY, UNRUN', () => {
-  admittedCaptures();
-  const observed = JSON.parse(python(['-B', '-c', faultProbe, ROOT]));
-  const packets = observed.wires.map((wire: string) => admitWire(wire));
+it('admits ALL four complete stopped prefixes, preserving the same owned fault and unknown collector identities — SOURCE ONLY, UNRUN', async () => {
+  await admittedCaptures();
+  const observed = JSON.parse(await python(['-B', '-c', faultProbe, ROOT]));
+  const packets: Packet[] = [];
+  for (const wire of observed.wires) packets.push(await admitWire(wire));
   const first = ['p_inputs', ...Array.from({ length: 6 }, (_, cell) => `p_clip_${cell}`)];
   const fit = (group: number, members: number[]) => [...members.map(cell => `p_g${group}_fit_${cell}`), `p_g${group}_span`];
   const failed1 = [...fit(1, [1, 3, 5]), 'p_g1_scale'];
@@ -856,13 +865,13 @@ finally:restore()
 require(c._load_reference() is r and r._load_support() is s)
 print('real-adjacent-source; both-cache-incumbents; spec-create-guards; real-exec-reverse-owned-rollback; same-error')
 `;
-it('preserves None/object/preexisting/spec/create/rollback identities for both canonical loaders from hostile cwd — SOURCE ONLY, UNRUN', () => {
-  admittedCaptures();
+it('preserves None/object/preexisting/spec/create/rollback identities for both canonical loaders from hostile cwd — SOURCE ONLY, UNRUN', async () => {
+  await admittedCaptures();
   const cwd = mkdtempSync(resolve(tmpdir(), 'iv63-h-loader-'));
   try {
     for (const file of ['iv63.py', 'quantization_reference.py', 'decoder_reference.py'])
       writeFileSync(resolve(cwd, file), "raise AssertionError('Hostile cwd file executed.')\n");
-    expect(python(['-B', '-c', loaderProbe, ROOT], undefined, cwd)).toContain('real-exec-reverse-owned-rollback');
+    expect(await python(['-B', '-c', loaderProbe, ROOT], undefined, cwd)).toContain('real-exec-reverse-owned-rollback');
   } finally { rmSync(cwd, { recursive: true, force: true }); }
 }, 600_000);
 
@@ -925,16 +934,16 @@ for value in (0.0,-0.0,1.0,-1.0,sys.float_info.max,-sys.float_info.max,float.fro
     require(a.word(changed)!=a.word(value) and changed!=value)
 print('actual-supplied-baseline-FIRST; whole2-mutation3; distinct-finite-word; separate-WORD-and-VALUE-zero')
 `;
-it('runs whole2/mutation3 only on independently admitted actual supplied captures, including exact trace and all fault envelopes — SOURCE ONLY, UNRUN', () => {
-  const { wires } = admittedCaptures();
-  expect(python(['-B', '-c', baselineProbe, ROOT], JSON.stringify(wires))).toContain('actual-supplied-baseline-FIRST');
+it('runs whole2/mutation3 only on independently admitted actual supplied captures, including exact trace and all fault envelopes — SOURCE ONLY, UNRUN', async () => {
+  const { wires } = await admittedCaptures();
+  expect(await python(['-B', '-c', baselineProbe, ROOT], JSON.stringify(wires))).toContain('actual-supplied-baseline-FIRST');
 }, 600_000);
 
-it('keeps complete canonical envelopes independently verifiable under -O and rejects changed WORDs there — SOURCE ONLY, UNRUN', () => {
-  const { wires, packets } = admittedCaptures();
-  for (let i = 0; i < wires.length; i++) admitWire(wires[i], true);
+it('keeps complete canonical envelopes independently verifiable under -O and rejects changed WORDs there — SOURCE ONLY, UNRUN', async () => {
+  const { wires, packets } = await admittedCaptures();
+  for (let i = 0; i < wires.length; i++) await admitWire(wires[i], true);
   const changed = structuredClone(packets.find(p => p.record.status === 'defined')!);
-  changed.record.tensors[0].values[2] = 3; reject(changed, true);
+  changed.record.tensors[0].values[2] = 3; await reject(changed, true);
   const script = authorityLoad + String.raw`
 require(not __debug__)
 require(a.require is a._SUPPORT.require)
@@ -947,5 +956,5 @@ for name,args in (('check_whole_binding',(None,None)),('check_public_mutation',(
     else:raise AssertionError('Explicit authority hook must refuse -O synchronously.')
 print('optimized-production-require-active; supplied-baseline-hooks-refuse')
 `;
-  expect(python(['-B', '-O', '-c', script, ROOT])).toContain('optimized-production-require-active');
+  expect(await python(['-B', '-O', '-c', script, ROOT])).toContain('optimized-production-require-active');
 }, 600_000);
