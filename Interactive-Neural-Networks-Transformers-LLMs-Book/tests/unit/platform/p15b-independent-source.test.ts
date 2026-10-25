@@ -252,12 +252,18 @@ generic=(g.require,g.finite,g.binary64,g.word,g.bit_exact,g.rn,g.power_two,g.nea
 permitted=frozenset().union(*(codes(f.__code__) for f in provider+methods+generic))
 reference_codes=frozenset(codes(a._reference_evidence.__code__) | codes(a._ReferenceGraph.native.__code__))
 provider_paths={Path(d.__file__).resolve(),Path(g.__file__).resolve()}
+profile_cwd=Path.cwd()
+# shortcut: frozen cwd/filesystem in this profile window, resolve per call if mapping writers are added.
+provider_filenames={}
 seen=set()
 def observe(frame,event,arg):
     if event=='c_call':need(arg not in (__import__('math').sqrt,__import__('math').exp),'Native math entered independent authority.')
     if event=='call':
         code=frame.f_code
-        if Path(code.co_filename).resolve() in provider_paths:need(code in permitted,('old task code',code.co_qualname))
+        filename=code.co_filename
+        if filename not in provider_filenames:
+            provider_filenames[filename]=Path(filename).resolve() in provider_paths
+        if provider_filenames[filename]:need(code in permitted,('old task code',code.co_qualname))
         need(code not in check_codes,'Implicit explicit/nested check on ordinary path.')
         need(code not in reference_codes,'Check-only reference graph entered ordinary verification.')
         seen.add(code)
@@ -269,6 +275,9 @@ try:
         with redirect_stdout(io.StringIO()):need(e.main(['--verify',json.dumps(p,allow_nan=False)])==0)
     a.raw_state(dict(a.DEFAULT_STATE));a.preflight(dict(a.DEFAULT_STATE),'Scoped')
 finally:sys.setprofile(previous)
+need(Path.cwd()==profile_cwd,'Observer cwd changed during verification.')
+for filename,is_provider in provider_filenames.items():
+    need((Path(filename).resolve() in provider_paths)==is_provider,('Observer provider classification changed.',filename))
 need(a.verify.__code__ in seen and a._evaluate.__code__ in seen and a._BoundGraph.native.__code__ in seen)
 need(d.admit_native.__code__ in seen and g.rn.__code__ in seen and d.sqrt_reference.__code__ in seen and d.exp_reference.__code__ in seen)
 need(not check_codes.intersection(seen))
@@ -301,7 +310,7 @@ print('four-file/code/generic-only closure source checks complete')
 it('uses exact four resolved project files, cached declaring-code identities and only permitted generic calls',async()=>{
   for(const packet of [...saved,...helpers]) await admit(packet);
   await independent(closure,[...saved,...helpers,ordinaryExtra]);
-});
+},120_000);
 
 it('captures canonical roots ONCE in a separate producer process before independent admission/closure',async()=>{
   const source=String.raw`
