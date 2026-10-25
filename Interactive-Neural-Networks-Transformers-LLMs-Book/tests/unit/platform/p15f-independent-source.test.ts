@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { resolve } from 'node:path';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { ROOT, launch, python } from '../p13/a_support';
+import { ROOT, launchAsync as launch, pythonAsync as python } from '../p13/a_support';
 import { clone, transport } from '../p13/float_support';
 import { DEFAULT_IV64, deriveIV64 } from '../../../src/parts/p15/model/iv64';
 import { evaluateSystems, systemsState, systemsTrace } from '../../../src/parts/p15/model/systems';
@@ -15,8 +15,8 @@ type Packet = { state: any; record: any };
 const entry = resolve(ROOT, 'oracle/p15/iv64_exact.py');
 const selectors: Record<string, string[]> = { DEFAULT_IV64: ['helper'], systemsState: ['helper', 'value'],
   evaluateSystems: ['helper', 'value', 'prefix'], systemsTrace: ['helper', 'calls'], createToyWork: ['helper', 'rows'] };
-function admitWire(wire: string, optimized = false) {
-  const report = JSON.parse(python(['-B', ...(optimized ? ['-O'] : []), entry, '--verify', '-'], wire));
+async function admitWire(wire: string, optimized = false) {
+  const report = JSON.parse(await python(['-B', ...(optimized ? ['-O'] : []), entry, '--verify', '-'], wire));
   expect(report.chapter).toBe('IV-64');
   expect(['verified', 'verified-helper', 'verified-expected-fault', 'verified-expected-helper-fault']).toContain(report.status);
   const keys = report.status === 'verified' ? ['status', 'chapter', 'scope', 'frames', 'tensors', 'outputs', 'texts']
@@ -31,9 +31,9 @@ function admitWire(wire: string, optimized = false) {
   else expect(report.code).toBe(packet.record.error?.code ?? packet.record.code);
   return report;
 }
-function admit(packet: Packet, optimized = false) { return admitWire(transport(packet), optimized); }
-function rejectWire(wire: string, code = 'INVALID_WITNESS', optimized = false) {
-  const r = launch(['-B', ...(optimized ? ['-O'] : []), entry, '--verify', '-'], wire);
+async function admit(packet: Packet, optimized = false) { return await admitWire(transport(packet), optimized); }
+async function rejectWire(wire: string, code = 'INVALID_WITNESS', optimized = false) {
+  const r = await launch(['-B', ...(optimized ? ['-O'] : []), entry, '--verify', '-'], wire);
   expect(r.error).toBeUndefined(); expect(r.status, r.stderr).toBe(1); expect(r.stderr).toBe('');
   const report = JSON.parse(r.stdout);
   expect(Object.keys(report)).toEqual(['status', 'chapter', 'code', 'reason']);
@@ -219,16 +219,19 @@ bad=dict(packets);bad['root-default']=dict(state=[],record=dict(status='unavaila
 need(a.verify(**bad['root-default'])['status']=='verified-expected-fault')
 refused(lambda:a.check_actual_packets(bad),AssertionError)
 # Positive root-label and helper/preset requirements are REAL, beyond field membership.
-for left,right in (('root-default','root-B2'),('helper-toy1','helper-toy3'),('helper-state','helper-default')):
+bad=dict(packets);bad['root-default']=packets['root-B2']
+error=a._expect_error(a.Fault,lambda:a.check_actual_packets(bad))
+need(error.code=='INVALID_WITNESS' and str(error)=='record.B: integer value differs.')
+for left,right in (('helper-toy1','helper-toy3'),('helper-state','helper-default')):
     bad=dict(packets);bad[left]=packets[right]
     refused(lambda:a.check_actual_packets(bad),AssertionError)
 print('complete-actual-packets')
 `;
 
-it('binds ALL thirteen once-captured actual Node packets through ordinary verify then actual aggregate/whole/mutation hooks — UNRUN', () => {
+it('binds ALL thirteen once-captured actual Node packets through ordinary verify then actual aggregate/whole/mutation hooks — UNRUN', async () => {
   expect(systemsTrace).toBe(decoderTrace);
   const packets = nodePackets();
-  for (const packet of Object.values(packets)) admit(packet);
+  for (const packet of Object.values(packets)) await admit(packet);
   for (const [name, packet] of Object.entries(packets)) if (name.startsWith('root-')) {
     const s = packet.state, r = packet.record;
     expect([r.steps.length, r.tensors.length, Object.keys(r.outputs).length, Object.keys(r.texts).length])
@@ -241,7 +244,7 @@ it('binds ALL thirteen once-captured actual Node packets through ordinary verify
       expect(r.outputs.finalCacheBytes).toBe(r.outputs.prefillCacheBytes); expect(r.outputs.appendMAC).toBe(0);
     }
   }
-  expect(python(['-B', '-c', load + packetsHook, ROOT], transport(packets))).toBe('complete-actual-packets');
+  expect(await python(['-B', '-c', load + packetsHook, ROOT], transport(packets))).toBe('complete-actual-packets');
 }, 300_000);
 
 // A separate future producer process imports ONLY canonical code; no authority/gold/expectation factory.
@@ -279,15 +282,15 @@ for rows in (1,3):
 # Return ORIGINAL wires as strings; Node must not parse binary64 words before ordinary admission.
 print(json.dumps({name:json.dumps(packet,allow_nan=False,separators=(',',':')) for name,packet in packets.items()}))
 `;
-it('closes H historical direct-hook pending with a separate COMPLETE canonical capture admitted before real D hooks — UNRUN', () => {
-  const wires: Record<string, string> = JSON.parse(python(['-B', '-c', canonicalCapture, ROOT]));
-  for (const wire of Object.values(wires)) admitWire(wire);
+it('closes H historical direct-hook pending with a separate COMPLETE canonical capture admitted before real D hooks — UNRUN', async () => {
+  const wires: Record<string, string> = JSON.parse(await python(['-B', '-c', canonicalCapture, ROOT]));
+  for (const wire of Object.values(wires)) await admitWire(wire);
   const whole = '{' + Object.entries(wires).map(([name, wire]) => JSON.stringify(name) + ':' + wire).join(',') + '}';
-  expect(python(['-B', '-c', load + packetsHook, ROOT], whole)).toBe('complete-actual-packets');
+  expect(await python(['-B', '-c', load + packetsHook, ROOT], whole)).toBe('complete-actual-packets');
   for (const wire of [wires['root-default'], wires['helper-evaluate'], wires['helper-trace'], wires['helper-toy3']])
     for (const optimized of [false, true]) {
-      admitWire(wire, optimized);
-      expect(python(['-B', ...(optimized ? ['-O'] : []), '-c', load + ordinary, ROOT], wire)).toBe('ordinary');
+      await admitWire(wire, optimized);
+      expect(await python(['-B', ...(optimized ? ['-O'] : []), '-c', load + ordinary, ROOT], wire)).toBe('ordinary');
     }
 }, 300_000);
 
@@ -345,30 +348,30 @@ for marker in (ValueError('callback'),json.JSONDecodeError('callback','x',0),Mem
     identity(marker,lambda:a.check_public_mutation(state,record,fail))
 print('baseline-first')
 `;
-it('uses real whole/mutation hooks with baseline-first monitors, finite distinct words and WORD-sign/VALUE-zero roles — UNRUN', () => {
+it('uses real whole/mutation hooks with baseline-first monitors, finite distinct words and WORD-sign/VALUE-zero roles — UNRUN', async () => {
   for (const packet of [capture({ ...DEFAULT_IV64, D: -0 }), capture({ helper: 'evaluateSystems', value: { ...DEFAULT_IV64, D: -0 }, prefix: 'p' }), capture({ helper: 'createToyWork', rows: 3 })]) {
-    admit(packet);
-    expect(python(['-B', '-c', load + baseline, ROOT], transport(packet))).toBe('baseline-first');
+    await admit(packet);
+    expect(await python(['-B', '-c', load + baseline, ROOT], transport(packet))).toBe('baseline-first');
   }
 }, 300_000);
 
-it('rejects forged malformed systemsTrace INVALID_REQUEST captures at D-PUBLIC-1 and admits genuine complete stopped collectors — UNRUN', () => {
+it('rejects forged malformed systemsTrace INVALID_REQUEST captures at D-PUBLIC-1 and admits genuine complete stopped collectors — UNRUN', async () => {
   for (const calls of [1, [{ label: '', id: 'bad', equation: '', explanation: '', inputs: {}, outputs: {} }]])
-    for (const optimized of [false, true]) rejectWire(transport({ state: { helper: 'systemsTrace', calls }, record: { error: { code: 'INVALID_REQUEST', reason: typeof calls === 'number' ? 'Trace calls must be a list.' : 'Each trace call requires ordered id,label,equation,explanation,inputs,outputs.' }, trace: { outputs: {}, steps: [] } } }), 'INVALID_REQUEST', optimized);
+    for (const optimized of [false, true]) await rejectWire(transport({ state: { helper: 'systemsTrace', calls }, record: { error: { code: 'INVALID_REQUEST', reason: typeof calls === 'number' ? 'Trace calls must be a list.' : 'Each trace call requires ordered id,label,equation,explanation,inputs,outputs.' }, trace: { outputs: {}, steps: [] } } }), 'INVALID_REQUEST', optimized);
   const first = call('keep', {}, { x: -0 });
   const cap = Array.from({ length: 513 }, (_, i) => call('s' + i, {}, i === 0 ? { x: -0 } : {}));
   for (const [calls, frames] of [[ [first, call('keep')], 1 ], [ [first, call('bad', { x: 'invalid' })], 1 ], [cap, 512]] as const) {
     const packet = capture({ helper: 'systemsTrace', calls });
-    admit(packet); expect(packet.record.trace.steps).toHaveLength(frames);
-    const changed = clone(packet); changed.record.trace.steps.pop(); rejectWire(transport(changed));
-    const noTrace = clone(packet); delete noTrace.record.trace; rejectWire(transport(noTrace));
+    await admit(packet); expect(packet.record.trace.steps).toHaveLength(frames);
+    const changed = clone(packet); changed.record.trace.steps.pop(); await rejectWire(transport(changed));
+    const noTrace = clone(packet); delete noTrace.record.trace; await rejectWire(transport(noTrace));
   }
   // JSON excludes infinity. Preserve the ACTUAL infinity-fault record; use its equally invalid finite-JSON scalar for CLI admission,
   // then restore infinity only in the in-process request to bind that SAME supplied actual stopped collector.
   const infinite = capture({ helper: 'systemsTrace', calls: [first, call('bad', { x: Infinity })] });
   const serial = { state: { helper: 'systemsTrace', calls: [first, call('bad', { x: 'invalid' })] }, record: infinite.record };
-  admit(serial);
-  expect(python(['-B', '-c', load + String.raw`
+  await admit(serial);
+  expect(await python(['-B', '-c', load + String.raw`
 p=e.read_json(sys.stdin.read());e.verify_request(p)
 p['state']['calls'][1]['inputs']['x']=float('inf')
 report=a.verify(p['state'],p['record'])
@@ -376,7 +379,7 @@ need(report['status']=='verified-expected-helper-fault' and report['code']=='NON
 need(len(p['record']['trace']['steps'])==1 and a.word(p['record']['trace']['outputs']['keep_x'])=='8000000000000000')
 print('actual-nonfinite-prefix')
 `, ROOT], transport(serial))).toBe('actual-nonfinite-prefix');
-  expect(python(['-B', '-c', load + String.raw`
+  expect(await python(['-B', '-c', load + String.raw`
 if not __debug__:raise RuntimeError('Role I checks require assertions enabled.')
 class NoProjection(s.PublicTrace):
     def snapshot(self):
@@ -408,25 +411,25 @@ print('producer-gate')
 `, ROOT])).toBe('producer-gate');
 }, 300_000);
 
-it('binds external trace WORD numeric ordering/proto/collision/large spellings and all inspection15 copies — UNRUN', () => {
-  const trace = capture({ helper: 'systemsTrace', calls: traceCalls() }); admit(trace);
+it('binds external trace WORD numeric ordering/proto/collision/large spellings and all inspection15 copies — UNRUN', async () => {
+  const trace = capture({ helper: 'systemsTrace', calls: traceCalls() }); await admit(trace);
   expect(Object.keys(trace.record.steps[0].inputs)).toEqual(['2', '10', '01', '4294967295']);
   expect(Object.hasOwn(trace.record.outputs, '__proto__')).toBe(false); expect(trace.record.outputs.a_b_c).toBe(2);
   for (const mutate of [(p: Packet) => { p.record.steps[0].inputs['2'] = 0; }, (p: Packet) => { p.record.steps[0].inputs['01'] = 1e300; },
     (p: Packet) => { p.record.steps[0].inputs['4294967295'] = -Number.MAX_VALUE; }]) {
-    const changed = clone(trace); mutate(changed); rejectWire(transport(changed));
+    const changed = clone(trace); mutate(changed); await rejectWire(transport(changed));
   }
   for (const rows of [1, 3]) {
-    const packet = capture({ helper: 'createToyWork', rows }); admit(packet);
+    const packet = capture({ helper: 'createToyWork', rows }); await admit(packet);
     expect(Object.keys(packet.record.inspection)).toEqual(['algorithm', 'rows', 'X', 'W1', 'W2', 'affine1', 'hiddenLinear', 'hidden', 'affine2', 'Y', 'checksumFolds', 'checksum', 'productsPerRow', 'additionsPerRow', 'reluPerRow']);
     for (const field of ['X', 'W1', 'W2', 'affine1', 'hiddenLinear', 'hidden', 'affine2', 'Y', 'checksumFolds']) {
-      const changed = clone(packet); changed.record.inspection[field][0] += 0.5; rejectWire(transport(changed));
+      const changed = clone(packet); changed.record.inspection[field][0] += 0.5; await rejectWire(transport(changed));
     }
-    const missing = clone(packet); delete missing.record.inspection; rejectWire(transport(missing));
+    const missing = clone(packet); delete missing.record.inspection; await rejectWire(transport(missing));
     const sign = clone(packet); expect(Object.is(sign.record.inspection.affine2[7], -0)).toBe(true);
-    sign.record.inspection.affine2[7] = 0; rejectWire(transport(sign));
+    sign.record.inspection.affine2[7] = 0; await rejectWire(transport(sign));
   }
-  expect(python(['-B', '-c', load + String.raw`
+  expect(await python(['-B', '-c', load + String.raw`
 p=e.read_json(sys.stdin.read());e.verify_request(p)
 v=p['state']['calls'][0]['inputs']['10']
 need(type(v) is int and v!=int(float(v)))
@@ -594,8 +597,8 @@ for path,name in ((paths[0],'_authority_module'),(paths[1],'_support_module')):
     need(isinstance(handlers[0].body[0].body[0],ast.If) and ' is module' in ast.unparse(handlers[0].body[0].body[0].test))
 print('declarations-graph')
 `;
-it('pins complete actual declarations/arities/classes/recursive code/certificates and ordered aggregate/terminal direct graph — UNRUN', () => {
-  expect(python(['-B', '-c', load + inventory, ROOT])).toBe('declarations-graph');
+it('pins complete actual declarations/arities/classes/recursive code/certificates and ordered aggregate/terminal direct graph — UNRUN', async () => {
+  expect(await python(['-B', '-c', load + inventory, ROOT])).toBe('declarations-graph');
 });
 
 const optimized = String.raw`
@@ -624,12 +627,12 @@ with patch.object(Path,'read_text',side_effect=AssertionError('fixture I/O befor
     else:raise AssertionError('optimized self-check admitted')
 print('eager-optimized')
 `;
-it('requires immediate synchronous -O refusal for every new real checker/helper/hook/class method while ordinary grading stays active — UNRUN', () => {
-  expect(python(['-B', '-O', '-c', load + optimized, ROOT])).toBe('eager-optimized');
+it('requires immediate synchronous -O refusal for every new real checker/helper/hook/class method while ordinary grading stays active — UNRUN', async () => {
+  expect(await python(['-B', '-O', '-c', load + optimized, ROOT])).toBe('eager-optimized');
   for (const packet of [capture({ ...DEFAULT_IV64 }), capture({ helper: 'evaluateSystems', value: { ...DEFAULT_IV64 }, prefix: 'p' }), capture({ helper: 'createToyWork', rows: 3 })]) {
     for (const opt of [false, true]) {
-      admit(packet, opt);
-      expect(python(['-B', ...(opt ? ['-O'] : []), '-c', load + ordinary, ROOT], transport(packet))).toBe('ordinary');
+      await admit(packet, opt);
+      expect(await python(['-B', ...(opt ? ['-O'] : []), '-c', load + ordinary, ROOT], transport(packet))).toBe('ordinary');
     }
   }
 }, 300_000);
@@ -764,12 +767,12 @@ with patch.object(e,'verify_request',types.FunctionType(original.__code__,vars(e
 e._entry_identity()
 print('loaders-identity')
 `;
-it('exercises BOTH actual loaders with all-stage incumbent appearances/None/owned rollback and fake declarations under hostile cwd — UNRUN', () => {
+it('exercises BOTH actual loaders with all-stage incumbent appearances/None/owned rollback and fake declarations under hostile cwd — UNRUN', async () => {
   const cwd = mkdtempSync(resolve(tmpdir(), 'iv64-independent-source-'));
   try {
     for (const name of ['iv64_exact.py', 'systems_authority.py', 'decoder_authority.py', 'generalization_authority.py'])
       writeFileSync(resolve(cwd, name), 'raise AssertionError("hostile cwd source must not load")\n');
-    expect(python(['-B', '-c', load + loaders, ROOT], undefined, cwd)).toBe('loaders-identity');
+    expect(await python(['-B', '-c', load + loaders, ROOT], undefined, cwd)).toBe('loaders-identity');
   } finally { rmSync(cwd, { recursive: true, force: true }); }
 }, 300_000);
 
@@ -841,30 +844,30 @@ need(any(isinstance(n,ast.Call) and ast.unparse(n.func)=='AUTHORITY.self_check' 
 need(not any(isinstance(n,ast.Try) for n in ast.walk(main.body[0])))
 print('parser-dispatch')
 `;
-it('pins actual-origin parser classification, exact known classes/codes and SAME faults thrown INSIDE unchanged first-check primitive — UNRUN', () => {
-  expect(python(['-B', '-c', load + parserAndDispatch, ROOT])).toBe('parser-dispatch');
+it('pins actual-origin parser classification, exact known classes/codes and SAME faults thrown INSIDE unchanged first-check primitive — UNRUN', async () => {
+  expect(await python(['-B', '-c', load + parserAndDispatch, ROOT])).toBe('parser-dispatch');
 }, 300_000);
 
-it('requires ONLY --verify JSON|- or explicit --self-check, misuse2 and exact ordered rejection/report envelopes — UNRUN', () => {
+it('requires ONLY --verify JSON|- or explicit --self-check, misuse2 and exact ordered rejection/report envelopes — UNRUN', async () => {
   for (const args of [[], ['--verify'], ['--self-check', '{}'], ['--unknown', '{}'], ['{}'], ['--verify', '{}', 'extra']]) {
-    const result = launch(['-B', entry, ...args]); expect(result.status).toBe(2); expect(result.stdout).toBe('');
+    const result = await launch(['-B', entry, ...args]); expect(result.status).toBe(2); expect(result.stdout).toBe('');
   }
   for (const source of ['', '{', '[1,]', '{} {}', '{"state":NaN,"record":null}', '{"state":Infinity,"record":null}', '{"state":-Infinity,"record":null}',
     '{"state":1e309,"record":null}', '{"state":' + '9'.repeat(309) + ',"record":null}', '{"state":' + '1'.repeat(310) + ',"record":null}',
-    '{"state":{},"state":{},"record":{}}', '{"state":{},"record":{"x":0,"x":1}}']) rejectWire(source, 'INVALID_JSON');
-  for (const source of ['{}', '[]', '{"record":{},"state":{}}', '{"state":{},"record":{},"extra":0}']) rejectWire(source, 'INVALID_REQUEST');
-  const packet = capture({ helper: 'createToyWork', rows: 1 }); admit(packet);
-  expect(JSON.parse(python(['-B', entry, '--verify', transport(packet)]))).toEqual(admit(packet));
+    '{"state":{},"state":{},"record":{}}', '{"state":{},"record":{"x":0,"x":1}}']) await rejectWire(source, 'INVALID_JSON');
+  for (const source of ['{}', '[]', '{"record":{},"state":{}}', '{"state":{},"record":{},"extra":0}']) await rejectWire(source, 'INVALID_REQUEST');
+  const packet = capture({ helper: 'createToyWork', rows: 1 }); await admit(packet);
+  expect(JSON.parse(await python(['-B', entry, '--verify', transport(packet)]))).toEqual(await admit(packet));
   for (const field of ['outputs', 'steps', 'tensors', 'texts']) {
-    const root = capture({ ...DEFAULT_IV64 }); admit(root);
-    const missing = clone(root); delete missing.record[field]; rejectWire(transport(missing));
-    const empty = clone(root); empty.record[field] = ['outputs', 'texts'].includes(field) ? {} : []; rejectWire(transport(empty));
+    const root = capture({ ...DEFAULT_IV64 }); await admit(root);
+    const missing = clone(root); delete missing.record[field]; await rejectWire(transport(missing));
+    const empty = clone(root); empty.record[field] = ['outputs', 'texts'].includes(field) ? {} : []; await rejectWire(transport(empty));
   }
 }, 300_000);
 
-it('runs the ACTUAL final explicit aggregate only after actual whole admission and keeps optimized refusal separate — UNRUN', () => {
-  const packet = capture({ ...DEFAULT_IV64 }); admit(packet);
-  expect(python(['-B', '-c', load + String.raw`
+it('runs the ACTUAL final explicit aggregate only after actual whole admission and keeps optimized refusal separate — UNRUN', async () => {
+  const packet = capture({ ...DEFAULT_IV64 }); await admit(packet);
+  expect(await python(['-B', '-c', load + String.raw`
 p=e.read_json(sys.stdin.read());e.verify_request(p)
 fixture=e.read_json((root/'fixtures/p15/iv64.json').read_text())
 a.self_check(fixture);e.check_cli_contract();e.check_loader_identity();e.check_declaring_identity()
@@ -872,5 +875,5 @@ a.self_check(fixture);e.check_cli_contract();e.check_loader_identity();e.check_d
 status,out,err=invoke(['--self-check']);need(status==0 and err=='' and 'actual producer capture campaign remains separate' in out)
 print('explicit-aggregate')
 `, ROOT], transport(packet))).toBe('explicit-aggregate');
-  const r = launch(['-B', '-O', entry, '--self-check']); expect(r.status).not.toBe(0); expect(r.stdout).toBe('');
+  const r = await launch(['-B', '-O', entry, '--self-check']); expect(r.status).not.toBe(0); expect(r.stdout).toBe('');
 });

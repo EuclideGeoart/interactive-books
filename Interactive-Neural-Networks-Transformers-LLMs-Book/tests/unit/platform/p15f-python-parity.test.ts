@@ -1,14 +1,14 @@
 // Contract-FIRST source. All imports/processes/records/assertions UNRUN; final metadata admission waits owner adoption.
 import { expect, it } from 'vitest';
 import { resolve } from 'node:path';
-import { ROOT, launch, python } from '../p13/a_support';
+import { ROOT, launchAsync as launch, pythonAsync as python } from '../p13/a_support';
 import { clone, transport } from '../p13/float_support';
 import { DEFAULT_IV64, deriveIV64 } from '../../../src/parts/p15/model/iv64';
 
 const canonical = resolve(ROOT, 'code/python/p15/iv64.py');
 const authority = resolve(ROOT, 'oracle/p15/iv64_exact.py');
-function admit(state: unknown, record: any) {
-  const report = JSON.parse(python([authority, '--verify', '-'], transport({ state, record })));
+async function admit(state: unknown, record: any) {
+  const report = JSON.parse(await python([authority, '--verify', '-'], transport({ state, record })));
   const expected = record.status === 'defined'
     ? { status: 'verified', chapter: 'IV-64', scope: 'complete-ordered-public-record', frames: record.steps.length,
       tensors: record.tensors.length, outputs: Object.keys(record.outputs).length, texts: Object.keys(record.texts).length }
@@ -24,18 +24,18 @@ const cases: unknown[] = [DEFAULT_IV64, { ...DEFAULT_IV64, D: 0 }, { ...DEFAULT_
   { ...DEFAULT_IV64, extra: 0 }];
 for (const weightBits of [8, 16, 32]) for (const kvBits of [8, 16, 32])
   cases.push({ ...DEFAULT_IV64, weightBits, kvBits });
-it('independently admits each actual TS and separate canonical WHOLE root before parity/copy claims — UNRUN', () => {
+it('independently admits each actual TS and separate canonical WHOLE root before parity/copy claims — UNRUN', async () => {
   for (const state of cases) {
     const actual: any = deriveIV64(state); // capture the actual TS root ONCE, never generated numerical gold.
-    const reference = JSON.parse(python([canonical, '-'], transport(state)));
-    admit(state, actual); admit(state, reference);
+    const reference = JSON.parse(await python([canonical, '-'], transport(state)));
+    await admit(state, actual); await admit(state, reference);
     expect(reference.status).toBe(actual.status); expect(Object.keys(reference)).toEqual(Object.keys(actual));
     if (actual.status !== 'defined') continue;
     // Complete admission above covers all contextual VALUE planner counts and WORD toy operands/copies.
     for (const frame of actual.steps) for (const [key, value] of Object.entries(frame.outputs))
       expect(Object.is(actual.outputs[frame.id + '_' + key], value)).toBe(true);
     const changed = clone(actual); changed.steps[0].label += ' changed';
-    const result = launch([authority, '--verify', '-'], transport({ state, record: changed }));
+    const result = await launch([authority, '--verify', '-'], transport({ state, record: changed }));
     expect(result.status).toBe(1); expect(JSON.parse(result.stdout).status).toBe('verification-failed');
   }
 }, 300_000);

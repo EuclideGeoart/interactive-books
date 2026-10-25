@@ -1,6 +1,6 @@
 // SOURCE ONLY — imports, assertions and subprocesses are UNRUN.
-import { expect } from 'vitest';
-import { spawnSync } from 'node:child_process';
+import { expect, onTestFinished } from 'vitest';
+import { execFile, spawnSync, type ChildProcess } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import type { DefinedTextResult, TextResult } from '../../../src/parts/p09/model/text';
 export const ROOT=fileURLToPath(new URL('../../../',import.meta.url));
@@ -23,3 +23,23 @@ export function tensor(result:DefinedTextResult,id:string){const t=result.tensor
 export const values=(result:DefinedTextResult,id:string)=>tensor(result,id).values;
 export function launch(args:string[],input?:string,cwd=ROOT){return spawnSync(process.env.BOOK_PYTHON||'python3',['-E',...args],{cwd,input,encoding:'utf8',maxBuffer:32*1024*1024});}
 export function python(args:string[],input?:string,cwd=ROOT):string{const r=launch(args,input,cwd);expect(r.error).toBeUndefined();expect(r.status,r.stderr).toBe(0);return r.stdout.trim();}
+
+
+// Long external checks must leave the Vitest worker free to acknowledge RPCs.
+export function launchAsync(args:string[],input?:string,cwd=ROOT) {
+  let child:ChildProcess|undefined,closed=false,stdinError:Error|undefined;
+  onTestFinished(async()=>{
+    if(child&&!closed)await new Promise<void>(resolve=>{child!.once('close',()=>resolve());child!.kill('SIGTERM');});
+  });
+  return new Promise<{status:number|null;signal:NodeJS.Signals|null;stdout:string;stderr:string;error:Error|undefined;stdinError:Error|undefined}>(resolve=>{
+    child=execFile(process.env.BOOK_PYTHON||'python3',['-E',...args],{cwd,encoding:'utf8',maxBuffer:32*1024*1024},(error,stdout,stderr)=>{
+      closed=true;
+      resolve({status:error?(typeof error.code==='number'?error.code:null):0,signal:error?.signal??null,stdout,stderr,error:error&&typeof error.code!=='number'&&!error.signal?error:undefined,stdinError});
+    });
+    child.stdin?.on('error',error=>{stdinError=error;});
+    child.stdin?.end(input);
+  });
+}
+export async function pythonAsync(args:string[],input?:string,cwd=ROOT):Promise<string> {
+  const r=await launchAsync(args,input,cwd);expect(r.error).toBeUndefined();expect(r.status,r.stderr).toBe(0);expect(r.stdinError).toBeUndefined();return r.stdout.trim();
+}
