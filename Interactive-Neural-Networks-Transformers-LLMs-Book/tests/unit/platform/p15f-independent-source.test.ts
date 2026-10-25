@@ -222,8 +222,9 @@ refused(lambda:a.check_actual_packets(bad),AssertionError)
 bad=dict(packets);bad['root-default']=packets['root-B2']
 error=a._expect_error(a.Fault,lambda:a.check_actual_packets(bad))
 need(error.code=='INVALID_WITNESS' and str(error)=='record.B: integer value differs.')
+# Negative maps require the full label set, not outer order; check the substituted helper before repeating positive campaigns.
 for left,right in (('helper-toy1','helper-toy3'),('helper-state','helper-default')):
-    bad=dict(packets);bad[left]=packets[right]
+    bad={left:packets[right],**{name:packet for name,packet in packets.items() if name!=left}}
     refused(lambda:a.check_actual_packets(bad),AssertionError)
 print('complete-actual-packets')
 `;

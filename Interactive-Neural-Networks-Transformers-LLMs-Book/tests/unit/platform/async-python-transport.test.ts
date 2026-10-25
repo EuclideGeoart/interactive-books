@@ -2,7 +2,7 @@ import { expect,it } from 'vitest';
 import { mkdtempSync,rmdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { launchAsync,pythonAsync } from '../p13/a_support';
+import { ROOT,launchAsync,pythonAsync } from '../p13/a_support';
 it('retains actual stdin bytes, stdout/stderr and successful status asynchronously',async()=>{
   const input='{"word":-0,"tiny":5e-324,"text":"\\ud83e\\udd8a"}\n';
   const r=await launchAsync(['-B','-c','import sys;sys.stdout.write(sys.stdin.read());sys.stderr.write("diagnostic")'],input);
@@ -21,4 +21,9 @@ it('keeps an executable-start failure distinct from a mathematical rejection',as
 it('retains actual child termination instead of manufacturing an exit code',async()=>{
   const r=await launchAsync(['-B','-c','import os,signal;os.kill(os.getpid(),signal.SIGTERM)']);
   expect(r.error).toBeUndefined();if(process.platform==='win32')expect(r.status).not.toBe(0);else{expect(r.status).toBeNull();expect(r.signal).toBe('SIGTERM');}
+});
+
+it('enforces an explicit child watchdog while retaining its real failure',async()=>{
+  const r=await launchAsync(['-B','-c','import time;time.sleep(5)'],undefined,ROOT,100);
+  expect(r.status).not.toBe(0);expect(r.error).toBeDefined();expect((r.error as {killed?:boolean}).killed).toBe(true);
 });

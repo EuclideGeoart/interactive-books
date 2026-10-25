@@ -1,15 +1,14 @@
 // SOURCE ONLY. Every import/capture/process/profile/assertion is UNRUN under the FluxGeo hold.
 import {expect,it} from 'vitest';
-import {spawnSync} from 'node:child_process';
 import {resolve} from 'node:path';
-import {ROOT} from '../p13/a_support';
+import {ROOT,launchAsync} from '../p13/a_support';
 import {clone,transport} from '../p13/float_support';
 import {DEFAULT_IV66,deriveIV66} from '../../../src/parts/p15/model/iv66';
 import {capstoneTrace,evaluateCapstone} from '../../../src/parts/p15/model/capstone';
 import {evaluateIV39} from '../../../src/parts/p09/model/iv39';
 const oracle=resolve(ROOT,'oracle/p15/iv66_exact.py');
-function future(args:string[],input?:string){
- const result=spawnSync(process.env.BOOK_PYTHON||'python3',['-E','-B',...args],{cwd:ROOT,input,encoding:'utf8',maxBuffer:32*1024*1024,timeout:600_000});
+async function future(args:string[],input?:string){
+ const result=await launchAsync(['-B',...args],input,ROOT,600_000);
  expect(result.error).toBeUndefined();expect(result.signal).toBeNull();expect(result.status,result.stderr).toBe(0);expect(result.stderr).toBe('');return result.stdout.trim();
 }
 const loader=String.raw`
@@ -48,7 +47,7 @@ const independent=String.raw`
 d=load('_iv66_h_independent','oracle/p15/iv66_exact.py')
 a=d._a
 `;
-function probe(body:string,input?:string,optimized=false){return future([...(optimized?['-O']:[]),'-c',loader+body,ROOT],input);}
+async function probe(body:string,input?:string,optimized=false){return await future([...(optimized?['-O']:[]),'-c',loader+body,ROOT],input);}
 type Packet={state:any;record:any};
 function numerical(state:any,prefix?:string):Packet{
  if(prefix===undefined)return{state,record:deriveIV66(state)};
@@ -62,12 +61,12 @@ function tracePacket():Packet{
  const tr=capstoneTrace();for(const f of calls)tr.add(f.id,f.label,f.equation,f.explanation,f.inputs,f.outputs);
  return{state:{helper:'capstoneTrace',calls},record:{outputs:tr.outputs,steps:tr.steps}};
 }
-function ordinary(wire:string){const report=JSON.parse(future([oracle,'--verify','-'],wire));expect(report.chapter).toBe('IV-66');expect(report.status).toMatch(/^verified(?:-helper)?$/);return report;}
+async function ordinary(wire:string){const report=JSON.parse(await future([oracle,'--verify','-'],wire));expect(report.chapter).toBe('IV-66');expect(report.status).toMatch(/^verified(?:-helper)?$/);return report;}
 
 const specs=[{value:{...DEFAULT_IV66}},{value:forced},{value:{...DEFAULT_IV66},prefix:'Actual'},{value:forced,prefix:'Actual'}];
 for(const backend of ['Node','canonical']){
- it.each(specs)('admits actual '+backend+' default/67-leaf root/helper [packet %#] FIRST, then hooks the SAME supplied record — UNRUN',(spec)=>{
-  const wire=backend==='Node'?transport(numerical(spec.value,spec.prefix)):probe(canonical+String.raw`
+ it.each(specs)('admits actual '+backend+' default/67-leaf root/helper [packet %#] FIRST, then hooks the SAME supplied record — UNRUN',async(spec)=>{
+  const wire=backend==='Node'?transport(numerical(spec.value,spec.prefix)):await probe(canonical+String.raw`
 request=c.strict_json(sys.stdin.read())
 value=request['value']
 if 'prefix' in request:
@@ -79,9 +78,9 @@ else:
 need(not any('/oracle/' in str(getattr(m,'__file__','')) for m in tuple(sys.modules.values()) if m is not None),'Canonical capture must own its leaves.')
 print(json.dumps(dict(state=state,record=record),allow_nan=False))
 `,transport(spec));
-  const report=ordinary(wire); // Original canonical wire is admitted BEFORE Node can respell it.
+  const report=await ordinary(wire); // Original canonical wire is admitted BEFORE Node can respell it.
   const full=spec.value.text==='ab'&&spec.prefix===undefined;
-  probe(independent+String.raw`
+  await probe(independent+String.raw`
 p=d.strict_json(sys.stdin.read());state,record=p['state'],p['record']
 before=json.dumps(p,allow_nan=False)
 need(d.check_whole_binding.__code__.co_argcount==2 and d.check_public_mutation.__code__.co_argcount==3)
@@ -102,9 +101,9 @@ print('same supplied record')
  },6_000_000);
 }
 for(const backend of ['Node','canonical']){
- it('admits actual '+backend+' trace FIRST, then hooks the SAME supplied record — UNRUN',()=>{
+ it('admits actual '+backend+' trace FIRST, then hooks the SAME supplied record — UNRUN',async()=>{
   const p=tracePacket();
-  const wire=backend==='Node'?transport(p):probe(canonical+String.raw`
+  const wire=backend==='Node'?transport(p):await probe(canonical+String.raw`
 state=c.strict_json(sys.stdin.read())
 need(list(state)==['helper','calls'] and state['helper']=='capstoneTrace')
 tr=c.capstone_trace()
@@ -114,8 +113,8 @@ for frame in state['calls']:
 need(not any('/oracle/' in str(getattr(m,'__file__','')) for m in tuple(sys.modules.values()) if m is not None),'Canonical trace capture must be separate from authority.')
 print(json.dumps(dict(state=state,record=dict(outputs=tr.outputs,steps=tr.steps)),allow_nan=False))
 `,transport(p.state));
-  ordinary(wire); // Admit the original PROCESS wire before any Node respelling or mutation.
-  probe(independent+String.raw`
+  await ordinary(wire); // Admit the original PROCESS wire before any Node respelling or mutation.
+  await probe(independent+String.raw`
 import math
 p=d.strict_json(sys.stdin.read());state,record=p['state'],p['record']
 before=json.dumps(p,allow_nan=False)
@@ -135,8 +134,8 @@ need(touched==[True] and json.dumps(p,allow_nan=False)==before,'WORD-zero mutati
  },6_000_000);
 }
 
-it('pins hostile-cwd cold/warm SIX/SEVEN-file identities, declaring globals/classes and the genuine39 wrapper exception — UNRUN',()=>{
- probe(canonical+independent+String.raw`
+it('pins hostile-cwd cold/warm SIX/SEVEN-file identities, declaring globals/classes and the genuine39 wrapper exception — UNRUN',async()=>{
+ await probe(canonical+independent+String.raw`
 second=load('_iv66_h_second','code/python/p15/iv66.py')
 need(second._reference is r and c._load_reference() is r)
 need(d._load_authority() is a and a._support() is a._support())
@@ -178,8 +177,8 @@ for module,namespace in readonly:
 `);
 });
 
-it('profiles actual code identities: ordinary import/state/helper/root/fault/CLI call zero checks; REAL aggregates traverse the declared graph — UNRUN',()=>{
- probe(String.raw`
+it('profiles actual code identities: ordinary import/state/helper/root/fault/CLI call zero checks; REAL aggregates traverse the declared graph — UNRUN',async()=>{
+ await probe(String.raw`
 events=set()
 def profile(frame,event,arg):
  if not __debug__:raise RuntimeError('H explicit profile refuses -O.')
@@ -230,8 +229,8 @@ need(all(f.__code__ is code for f,code in pinned),'Real aggregates/checks must n
 `);
 },1_500_000);
 
-it('enforces strict CLI/negative-zero/digit bounds and SAME genuine prior parser faults through foreign factory/decode/hooks/stdin — UNRUN',()=>{
- probe(canonical+independent+String.raw`
+it('enforces strict CLI/negative-zero/digit bounds and SAME genuine prior parser faults through foreign factory/decode/hooks/stdin — UNRUN',async()=>{
+ await probe(canonical+independent+String.raw`
 import math
 from contextlib import redirect_stdout,redirect_stderr
 from io import StringIO
@@ -322,8 +321,8 @@ for args,reader in ((['--verify','{"state":{},"record":{}}'],None),(['--verify',
 `);
 });
 
-it('injects INSIDE unchanged real FIRST checks and rejects ALL explicit nested codes eagerly under -O while ordinary guards remain active — UNRUN',()=>{
- probe(canonical+independent+String.raw`
+it('injects INSIDE unchanged real FIRST checks and rejects ALL explicit nested codes eagerly under -O while ordinary guards remain active — UNRUN',async()=>{
+ await probe(canonical+independent+String.raw`
 from contextlib import redirect_stdout
 from io import StringIO
 class Subtype(c.CapstoneFault):pass
@@ -360,7 +359,7 @@ for owner in ('canonical','authority'):
   finally:sys.setprofile(None);setattr(target,key,original);sys.argv=old_argv
   need(tuple(f.__code__ for f in pinned)==codes)
 `);
- probe(canonical+independent+String.raw`
+ await probe(canonical+independent+String.raw`
 from types import FunctionType
 need(not __debug__)
 def cell(value):
@@ -396,8 +395,8 @@ else:raise AssertionError('Raw guard disappeared under -O.')
 `,undefined,true);
 },1_500_000);
 
-it('rejects None/foreign/missing/default/alias/source/prestage poisoning and reverses only OWNED BaseException entries — UNRUN',()=>{
- probe(canonical+independent+String.raw`
+it('rejects None/foreign/missing/default/alias/source/prestage poisoning and reverses only OWNED BaseException entries — UNRUN',async()=>{
+ await probe(canonical+independent+String.raw`
 # Existing REAL leaves cover all fixed canonical slots, missing/foreign declarations,
 # frozen aliases, stage membership and reverse keep/replace/None/delete rollback.
 c.check_loader_identity();r.check_source_identity();r.check_loader_preflight();c.check_loader_staging();c.check_loader_rollback()
@@ -479,8 +478,8 @@ for module,namespace in snapshot:
 `);
 },1_500_000);
 
-it('uses genuine indexed NumPy handoffs/snapshot-before-callback/no-arithmetic projection/CAP4/copy/fault-prefix/strict39 evidence — UNRUN',()=>{
- probe(canonical+independent+String.raw`
+it('uses genuine indexed NumPy handoffs/snapshot-before-callback/no-arithmetic projection/CAP4/copy/fault-prefix/strict39 evidence — UNRUN',async()=>{
+ await probe(canonical+independent+String.raw`
 pinned=(r.check_storage_and_capture,r.check_projection_capture,r.check_once_capture)
 codes=tuple(f.__code__ for f in pinned)
 r.check_storage_and_capture();r.check_projection_capture();r.check_once_capture()
@@ -490,7 +489,7 @@ a.check_native_contract();a.check_factory_boundaries();a.check_fault_identity()
 # production output evidence is never replaced with a generated positive root.
 `);
  const record=deriveIV66({...DEFAULT_IV66});expect(record.status).toBe('defined');
- ordinary(transport({state:{...DEFAULT_IV66},record}));
+ await ordinary(transport({state:{...DEFAULT_IV66},record}));
  if(record.status!=='defined')throw new Error('Expected actual root.');
  const tokenizer=evaluateIV39({corpus:'abab',text:'ab',merges:1,eos:0});
  expect(record.steps.filter(s=>s.id.startsWith('capstone_tokenizer_')&&s.id!=='capstone_tokenizer_outputs')).toEqual(tokenizer.steps.map(s=>({...s,id:'capstone_tokenizer_'+s.id})));
