@@ -683,25 +683,28 @@ def check_cache_contract():
             assert type(error) is ImportError
         else:
             raise AssertionError('IV65 mismatched source certificate was admitted.')
-        # Alter the saved code certificate, leaving every dependency object untouched.
-        declaration = declarations[0]
-        bad = (*declaration[:2], check_cache_contract.__code__, *declaration[3:])
-        try:
-            validator((module, path, source, namespace, (bad, *declarations[1:])))
-        except ImportError as error:
-            assert type(error) is ImportError
-        else:
-            raise AssertionError('IV65 mismatched code certificate was admitted.')
-        for index in (3,4,5,6):
-            declaration = declarations[0]
-            altered = list(declaration)
-            altered[index] = object()
-            try:
-                validator((module,path,source,namespace,(tuple(altered),*declarations[1:])))
-            except ImportError as error:
-                assert type(error) is ImportError
-            else:
-                raise AssertionError('IV65 default/closure/global certificate mismatch admitted.')
+        # Class records pin bases/MRO; function records pin code/defaults/closure/globals.
+        class_index = function_index = None
+        for index, declaration in enumerate(declarations):
+            if type(declaration[1]) is type and class_index is None:
+                class_index = index
+            elif type(declaration[1]) is FunctionType and function_index is None:
+                function_index = index
+        assert class_index is not None and function_index is not None
+        for declaration_index, length, fields in ((class_index, 4, (2,3)),
+                                                  (function_index, 7, (2,3,4,5,6))):
+            declaration = declarations[declaration_index]
+            assert len(declaration) == length
+            for field in fields:
+                altered = list(declaration)
+                altered[field] = check_cache_contract.__code__ if length == 7 and field == 2 else object()
+                changed = (*declarations[:declaration_index], tuple(altered), *declarations[declaration_index+1:])
+                try:
+                    validator((module,path,source,namespace,changed))
+                except ImportError as error:
+                    assert type(error) is ImportError
+                else:
+                    raise AssertionError('IV65 declaring certificate field mismatch admitted.')
         aliases = tuple((key,object() if key == 'rn' else value) for key,value in namespace)
         if any(key == 'rn' for key,value in namespace):
             try:

@@ -174,3 +174,15 @@ CDF-mode-targets02 on signaturebe5b766555872045aa76092a7ae3aa42e35e7152d64be468d
 
 
 F-mode-ast-targets03 passed both affected cases on unchanged signature7c8349ba072e2f898c839b015e7bd67bed06e9051f8b618468132596fb70d788: complete normal AST/direct edges26.681s and normal/-O hostile-cwd closure/zero implicit actual checks78.391s; six filtered F cases are not passes. C/D's two optimized cases passed in the preceding source-bound run. A's actual beforeAll full admissions and selected numeric-index/proto/collision/large-word case also passed in the earlier bounded diagnostic. These targeted results support the reviewed infrastructure/compiler corrections, not full C/D/F/A suites or whole-book acceptance. Complete B closure runtime, remaining unit files, all66 oracles and final five gates remain outstanding.
+
+
+## Complete oracle diagnostic and IV65 saved-certificate probe repair
+
+The first complete authored66-entry oracle invocation at clean43a737a86bf6eb44420dac058f5102ef6fc36a68/signatured17cb8ec2dd45407c2043ba956a7802e9c40977eee108afa87a6054a972713be exited1 in39.3s. Verified manifest order is exactlyIV01..66: IV01..64 completed with real exit0, IV65 self-check raised IndexError in check_cache_contract, andIV66 was not executed. Saved compact command inventory includes each source hash and actual argv; full failed output remains intact.
+
+Root cause: certificates contain four-field class records and seven-field function records. The authored negative probe indexed declarations[0] as a function; it is a class in this execution. An independently approved self-check-only repair selects the first actual class and function, asserts their schema lengths, preserves declaration order, and corrupts class bases/MRO plus every original function code/default/kwdefault/closure/globals field separately. The function code probe retains the real check_cache_contract.__code__ sentinel. Exact ImportError rejection is required for every altered certificate; source-bytes, saved alias, None-incumbent and live validator checks remain. No _declarations/_identity/ordinary grading, mathematical expectation, native bound or trace cap changed.
+
+A separate default-budget A/B-canonical diagnostic passed A's strict CLI and complete actual root/helper admission, then A's hostile-cwd/real dispatch test hit its implicit5000ms budget; B was not reached. Its raw8.41s result is preserved. Full workload measurement and any scoped execution-budget decision remain pending; no global timeout policy is adopted.
+
+
+The repaired IV65 actual CLI --self-check exited0 in5.24s at unchanged signature9bfd160c38dd7589b8cbb169630d78907a5261c7802120b5f41c659a9e9530cb, completing both certificate schemas and all original explicit source checks. This is a targeted regression; the complete66-entry oracle campaign must be rerun on the committed repair before claiming that gate complete.
