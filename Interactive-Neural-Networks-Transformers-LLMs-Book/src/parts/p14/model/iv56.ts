@@ -84,7 +84,7 @@ export function deriveIV56(value: unknown): TextResult {
       tensor('pre_StageWeights', [3, 4], ['Stage', 'Coordinate'], preTrajectory, 'Actual PRE evaluated weights in row-major 00,01,10,11 order; two real updates separate the three states.'),
     );
     const base = [...prepared.weights];
-    let A = Array.from({ length: 2 * rank }, (_, coordinate) => initialization === 0 && Math.floor(coordinate / 2) === coordinate % 2 ? 1 : 0);
+    let A: number[] = Array.from({ length: 2 * rank }, (_, coordinate) => initialization === 0 && Math.floor(coordinate / 2) === coordinate % 2 ? 1 : 0);
     let B = Array.from({ length: 2 * rank }, () => 0);
     const initialInputs: Record<string, number> = { rank, alpha, initialization, scale, base0: base[0], base1: base[1], base2: base[2], base3: base[3] };
     const initialOutputs: Record<string, number> = { base0: base[0], base1: base[1], base2: base[2], base3: base[3] };

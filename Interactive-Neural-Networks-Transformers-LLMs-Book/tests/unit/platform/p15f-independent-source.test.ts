@@ -106,10 +106,10 @@ def family(code):
         if type(child) is types.CodeType:result.extend(family(child))
     return result
 # Record actual import code BEFORE knowing check names; later compare code objects, including classes/expressions.
-imported=[];executed=[]
+imported=set();executed=set()
 # Under -O a literal inline audit callback keeps this observation active without invoking a check helper.
-sys.addaudithook(lambda event,args: executed.append(Path(args[0].co_filename).resolve()) if event=='exec' and Path(args[0].co_filename).is_absolute() and root in Path(args[0].co_filename).resolve().parents else None)
-sys.setprofile(lambda frame,event,arg: imported.append(frame.f_code) if event=='call' else None)
+sys.addaudithook(lambda event,args: executed.add(Path(args[0].co_filename).resolve()) if event=='exec' and Path(args[0].co_filename).is_absolute() and root in Path(args[0].co_filename).resolve().parents else None)
+sys.setprofile(lambda frame,event,arg: imported.add(frame.f_code) if event=='call' else None)
 try:
     spec=importlib.util.spec_from_file_location('_iv64_role_i_entry',paths[0])
     e=importlib.util.module_from_spec(spec);sys.modules[spec.name]=e;spec.loader.exec_module(e)
@@ -141,8 +141,8 @@ def refused(operation,kind=ImportError):
 
 const ordinary = String.raw`
 # Production assertions use explicit raises here so the probe itself remains effective under -O.
-seen=[]
-sys.setprofile(lambda frame,event,arg:seen.append(frame.f_code) if event=='call' else None)
+seen=set()
+sys.setprofile(lambda frame,event,arg:seen.add(frame.f_code) if event=='call' else None)
 try:
     request=e.read_json(sys.stdin.read())
     report=e.verify_request(request)
@@ -157,7 +157,7 @@ try:
     with contextlib.redirect_stdout(out):status=e.main(['--verify',json.dumps(request,allow_nan=False)])
     if status!=0:raise AssertionError('ordinary main admission failed')
 finally:sys.setprofile(None)
-if check_codes.intersection(imported+seen):raise AssertionError('actual check code on ordinary production path')
+if check_codes.intersection(imported|seen):raise AssertionError('actual check code on ordinary production path')
 allowed=(set(paths))
 project={Path(m.__file__).resolve() for m in list(sys.modules.values()) if m is not None and type(getattr(m,'__file__',None)) is str and root in Path(m.__file__).resolve().parents}
 if project!=allowed:raise AssertionError(('strict project closure',project))
@@ -186,8 +186,8 @@ if not __debug__:raise RuntimeError('Role I checks require assertions enabled.')
 packets=e.read_json(sys.stdin.read())
 labels=['root-default','root-D0','root-upper','root-B2','root-MHA','root-8bit','root-D3','helper-default','helper-state','helper-evaluate','helper-trace','helper-toy1','helper-toy3']
 need(list(packets)==labels,'complete ordered actual packet campaign')
-seen=[]
-sys.setprofile(lambda frame,event,arg:seen.append(frame.f_code) if event=='call' else None)
+seen=set()
+sys.setprofile(lambda frame,event,arg:seen.add(frame.f_code) if event=='call' else None)
 try:
     # Independent CLI admission of EVERY original whole capture before hook/traverse/clone/callback.
     for packet in packets.values():
@@ -195,6 +195,13 @@ try:
         status,out,err=invoke(['--verify',wire]);need(status==0 and err=='')
         need(e.read_json(out)['status'] in ('verified','verified-helper'))
     need(not check_codes.intersection(seen),'implicit check during verify')
+    hook_codes={a.check_actual_packets.__code__,a.check_whole_binding.__code__,a.check_public_mutation.__code__}
+    def observe_hooks(frame,event,arg):
+        if not __debug__:raise RuntimeError('Role I checks require assertions enabled.')
+        if event=='call':
+            seen.add(frame.f_code)
+            if hook_codes.issubset(seen):sys.setprofile(None)
+    sys.setprofile(observe_hooks)
     a.check_actual_packets(packets)
     for packet in packets.values():
         state,record=packet['state'],packet['record']
@@ -814,13 +821,13 @@ for marker in markers:
 fixture=e.read_json((root/'fixtures/p15/iv64.json').read_text())
 first=a.check_primitives;first_code=first.__code__;original_primitive=s.primitive
 for marker in (AssertionError('inside real first'),a.Fault('INVALID_WITNESS','inside real first'),ValueError('inside real first'),MemoryError('inside real first'),ForeignFault('INVALID_WITNESS','inside subtype')):
-    seen=[]
+    seen=set()
     def inside(kind,left,right):
         if not __debug__:raise RuntimeError('Role I checks require assertions enabled.')
         raise marker
     for operation in (lambda:a.self_check(fixture),lambda:invoke(['--self-check'])):
         with patch.object(s,'primitive',inside):
-            sys.setprofile(lambda frame,event,arg:seen.append(frame.f_code) if event=='call' else None)
+            sys.setprofile(lambda frame,event,arg:seen.add(frame.f_code) if event=='call' else None)
             try:identity(marker,operation)
             finally:sys.setprofile(None)
         need(a.check_primitives is first and first.__code__ is first_code)

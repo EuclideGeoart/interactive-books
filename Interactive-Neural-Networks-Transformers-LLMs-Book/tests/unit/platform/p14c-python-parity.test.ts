@@ -37,7 +37,7 @@ describe('IV57 separately admitted actual TS and Python records — SOURCE ONLY,
   for (const patch of [{}, { preferred: 1 }, { preferred: -0, beta: -0 }, { beta: 0, policyA: -1 }, { beta: Number.MIN_VALUE },
     { policyA: -1, policyB: -8, referenceA: -8, referenceB: -1, beta: 2 },
     { policyA: -8, policyB: -1, referenceA: -1, referenceB: -8, beta: 2 },
-    { policyA: -2.1, policyB: -3.7, referenceA: -4.2, referenceB: -1.5, beta: .3, preferred: 1 }]) it(`whole-record case ${JSON.stringify(patch)}`, () => { actuals({ ...defaults, ...patch }); });
+    { policyA: -2.1, policyB: -3.7, referenceA: -4.2, referenceB: -1.5, beta: .3, preferred: 1 }] as TextState[]) it(`whole-record case ${JSON.stringify(patch)}`, () => { actuals({ ...defaults, ...patch }); });
   it('binds complete known faults from both producers, including beta-zero inactive values', () => {
     for (const state of [null, [], {}, true, { ...defaults, extra: 0 }, { ...defaults, policyA: 0 }, { ...defaults, referenceB: -9 }, { ...defaults, preferred: .5 }, { ...defaults, beta: -1 }, { ...defaults, beta: 0, policyA: 'inactive is invalid' }]) {
       const a = deriveIV57(state), b = JSON.parse(python([canonicalPath, '-'], transport(state)));

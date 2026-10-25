@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { NumericalFault } from '../../../src/platform/numerics';
 import { DEFAULT_IV58 } from '../../../src/parts/p14/model/iv58';
-import { evaluateRubric, rubricState, rubricTrace, type RubricTrace } from '../../../src/parts/p14/model/rubric';
+import { evaluateRubric, rubricState, rubricTrace, type RubricTrace, type RubricState } from '../../../src/parts/p14/model/rubric';
 const evaluate = (patch = {}) => evaluateRubric({ ...DEFAULT_IV58, ...patch }, rubricTrace(), 'sample');
 function fault(run: () => unknown, code: string) {
   try { run(); } catch (error) { expect(error).toBeInstanceOf(NumericalFault); if (!(error instanceof NumericalFault)) throw error; expect(error.code).toBe(code); return; }
@@ -73,13 +73,13 @@ describe('IV58 trust boundaries, actual WORD copies and detached observations â€
   it('propagates unknown observer errors and keeps caller and retained results detached', () => {
     const sentinel = new Error('unknown observer'), observer: RubricTrace = { steps: [], add() { throw sentinel; } };
     expect(() => evaluateRubric(DEFAULT_IV58, observer, 'sample')).toThrow(sentinel);
-    const raw = { ...DEFAULT_IV58 }, r = evaluateRubric(raw, rubricTrace(), 'sample'); raw.w = 0;
+    const raw: RubricState = { ...DEFAULT_IV58 }, r = evaluateRubric(raw, rubricTrace(), 'sample'); raw.w = 0;
     expect(r.state.w).toBe(.75); expect(Object.isFrozen(r)).toBe(true); expect(Object.isFrozen(r.products)).toBe(true); expect(Object.isFrozen(r.tensors[0].values)).toBe(true);
   });
   it('rejects nonnumeric/nonfinite observer operands on both sides without saving a partial frame', () => {
     for (const bad of [true, false, null, '0', NaN, Infinity, -Infinity, 1n]) for (const side of ['inputs', 'outputs']) {
       const trace = rubricTrace(), inputs = side === 'inputs' ? { bad } : { good: 0 }, outputs = side === 'outputs' ? { bad } : { good: 0 };
-      fault(() => trace.add('operand', 'Title', 'x=x', 'Text', inputs as Record<string, number>, outputs as Record<string, number>), 'NONFINITE'); expect(trace.steps).toHaveLength(0);
+      fault(() => trace.add('operand', 'Title', 'x=x', 'Text', inputs as unknown as Record<string, number>, outputs as unknown as Record<string, number>), 'NONFINITE'); expect(trace.steps).toHaveLength(0);
     }
   });
   it('captures changing numeric accessors once and saves the validated operand on each side', () => {

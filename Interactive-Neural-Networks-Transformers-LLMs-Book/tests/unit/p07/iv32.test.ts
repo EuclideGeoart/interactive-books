@@ -6,6 +6,9 @@ import { componentTrace } from '../../../src/parts/p07/model/components';
 import { tensor, type TensorRecord } from '../../../src/platform/numerics';
 import { boundaries, defined, detachedTrace, exact, expanded, fault, fullContract, values } from './b_support';
 
+const cases: { id: string; patch: Partial<Record<string, number>>; Z?: number[]; Hidden?: number[]; F: number[] }[] = fixture.cases;
+const badPatches: Partial<Record<string, number>>[] = fixture.badPatches;
+
 describe('IV32 position-wise FFN independent fixtures and complete records — UNRUN', () => {
   it('preserves the exact signed31 state fields and17 shared parameters', () => {
     expect(DEFAULT_IV32).toEqual(fixture.defaultState); expect(Object.keys(DEFAULT_IV32)).toEqual(Object.keys(fixture.defaultState));
@@ -13,8 +16,8 @@ describe('IV32 position-wise FFN independent fixtures and complete records — U
     expect(Object.isFrozen(FFN_PARAMETERS)).toBe(true); boundaries(deriveIV32, DEFAULT_IV32);
     expect(ffnState(DEFAULT_IV32)).toEqual(DEFAULT_IV32);
   });
-  for (const c of fixture.cases) it(c.id, () => {
-    const s: Record<string,number> = { ...DEFAULT_IV32, ...c.patch }, r = defined(deriveIV32, s); fullContract(r, s);
+  for (const c of cases) it(c.id, () => {
+    const s: Record<string,number> = { ...DEFAULT_IV32, ...(c.patch as Record<string,number>) }, r = defined(deriveIV32, s); fullContract(r, s);
     for (const key of ['Z', 'Hidden', 'F'] as const) if (key in c) exact(values(r,key), (c as unknown as Record<string, number[]>)[key]);
     const truth: number[] = []; for (let b=0;b<s.B;b++) for(let t=0;t<s.T;t++) truth.push(...expanded(s,[s[`x${b}${t}0`],s[`x${b}${t}1`]]));
     exact(values(r,'F'),truth);
@@ -48,11 +51,11 @@ describe('IV32 position-wise FFN independent fixtures and complete records — U
     for(const key of Object.keys(FFN_PARAMETERS)) {
       fault(()=>feedForward({...s,[key]:NaN},input,componentTrace()),'NONFINITE'); const missing: Record<string,number>={...s}; delete missing[key]; fault(()=>feedForward(missing,input,componentTrace()),'NONFINITE');
     }
-    for(const bad of [{B:1.5},{T:4}]) fault(()=>feedForward({...s,...bad},input,componentTrace()),'INVALID_INPUT');
+    for(const bad of [{B:1.5},{T:4}] as Record<string,number>[]) fault(()=>feedForward({...s,...bad},input,componentTrace()),'INVALID_INPUT');
     input.values[0]=0; exact(result.output.values,[37/8,13/8]);
   });
   it('owns detached trace records and rejects all hand invalid patches', () => {
     detachedTrace(deriveIV32,{...DEFAULT_IV32},{x000:1});
-    for(const patch of fixture.badPatches) expect(deriveIV32({...DEFAULT_IV32,...patch}).status).toBe('unavailable');
+    for(const patch of badPatches) expect(deriveIV32({...DEFAULT_IV32,...(patch as Record<string,number>)}).status).toBe('unavailable');
   });
 });

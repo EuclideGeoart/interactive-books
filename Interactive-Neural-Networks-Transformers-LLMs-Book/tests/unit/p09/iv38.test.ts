@@ -28,8 +28,8 @@ describe('IV38 fixed active-prefix longest-match and three real decoders — UNR
     ]);
     exact([result.outputs.characterVocabularyItems,result.outputs.byteVocabularyItems,result.outputs.subwordVocabularyItems],[1112065,257,265]);
   });
-  it('all 9 prefixes, overlapping low/lower/lowest and a/ab, with both EOS states', () => {
-    for (let vocabLimit=0;vocabLimit<=8;vocabLimit++) for (const eos of [0,1]) {
+  for (let vocabLimit=0;vocabLimit<=8;vocabLimit++) for (const eos of [0,1])
+  it(`active prefix${vocabLimit}/EOS${eos}: overlapping low/lower/lowest and a/ab`, () => {
       for (const text of ['lower low','lowest','ab','a','low','er','est','ing','LOW low','猫','é','e\u0301','\ufeff\0','👩‍💻','']) {
         const state = {text,vocabLimit,eos}, result = defined(deriveIV38,state);
         assure(38,state,result);
@@ -39,7 +39,6 @@ describe('IV38 fixed active-prefix longest-match and three real decoders — UNR
         if (text === 'lowest') exact(values(result,'SubwordIDs'),[...(vocabLimit === 0 ? [108,111,119,101,115,116] : vocabLimit < 3 ? [384,101,115,116] : [386]),...suffix]);
         if (text === 'ab') exact(values(result,'SubwordIDs'),[...(vocabLimit < 7 ? [97,98] : vocabLimit === 7 ? [390,98] : [391]),...suffix]);
       }
-    }
   });
   it('literal vocabulary expansions and ID namespaces have no collisions', () => {
     exact(SUBWORDS.map(v => ({id:v.id,piece:v.label,bytes:[...v.bytes]})),fixture.vocabulary);

@@ -3,10 +3,10 @@ import fixture from '../../../fixtures/p05/iv24.json';
 import { DEFAULT_IV24, deriveIV24 } from '../../../src/parts/p05/model/iv24';
 import { boundaries, byId, contract, defined, detachedTrace, exactValues, ratio, rejected, rounded, shiftBudget, values } from './support';
 
-type Case = { id: string; patch: Record<string, number>; raw: number[]; powers: (number | null)[][]; underflow?: boolean; binaryP?: number[] };
+type Case = { id: string; patch: Partial<Record<keyof typeof DEFAULT_IV24, number>>; raw: number[]; powers: (number | null)[][]; underflow?: boolean; binaryP?: number[] };
 
 describe('IV24 independent reciprocal-ratio and exact-mask sources — UNRUN', () => {
-  test.each(fixture.cases as Case[])('$id', example => {
+  test.each<Case>(fixture.cases)('$id', example => {
     const state = { ...DEFAULT_IV24, ...example.patch }, r = defined(deriveIV24, state);
     contract(r, state, 24); exactValues(values(r, 'raw'), example.raw);
     const allowed = byId(r, 'allowed').values as boolean[], logits = values(r, 'logits'), p = values(r, 'probabilities');

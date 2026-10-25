@@ -438,7 +438,7 @@ test('IV63 native keyboard 44px targets ten teaching tables three viewports two 
     await page.emulateMedia({ reducedMotion: 'reduce' }); await capture(lab, defaults);
     await expect(probe).toHaveCSS('transition-duration', '0s'); await expect(probe).toHaveCSS('animation-name', 'none'); await expect(probe).toHaveCSS('animation-duration', '0s'); await expect(probe).toHaveCSS('scroll-behavior', 'auto');
     await page.emulateMedia({ reducedMotion: 'no-preference' }); await expect(probe).toHaveCSS('transition-duration', '2s');
-  } finally { await probe.evaluate(node => node.removeAttribute('data-iv63-motion-probe')); await style.evaluate(node => node.remove()); await page.emulateMedia({ reducedMotion: 'no-preference' }); }
+  } finally { await probe.evaluate(node => node.removeAttribute('data-iv63-motion-probe')); await style.evaluate(node => node.parentNode?.removeChild(node)); await page.emulateMedia({ reducedMotion: 'no-preference' }); }
 });
 
 test('IV63 root/subpath prerequisites three full Python panels and installed production offline recomputation — UNRUN', async ({ page, context, baseURL }) => {

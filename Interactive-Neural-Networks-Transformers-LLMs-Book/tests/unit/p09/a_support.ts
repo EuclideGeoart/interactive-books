@@ -95,7 +95,7 @@ export function schema(chapter: number, state: State, result: Defined): void {
   for (const [key,value] of Object.entries(result.texts)) {
     if (key.endsWith('Labels') || key.endsWith('Expansions')) {
       expect(Array.isArray(value)).toBe(true);
-      for (let i=0;i<value.length;i++) { expect(Object.hasOwn(value,i)).toBe(true); expect(typeof value[i]).toBe('string'); }
+      for (let i=0;i<value.length;i++) { expect(Object.hasOwn(value as string[],i)).toBe(true); expect(typeof value[i]).toBe('string'); }
     } else expect(typeof value).toBe('string');
   }
 }

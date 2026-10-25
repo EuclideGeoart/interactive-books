@@ -165,7 +165,7 @@ test('all first-step loss branches use fresh full-vector nonlinear forwards — 
     const state = { ...DEFAULT_IV15, activation, probeIndex: 1, probeDelta: 0.5, y: -0.5 };
     const result = defined(deriveIV15, state);
     for (const [tensor, prefix] of [['sgdCoupled', 'sgd'], ['adamCoupled', 'adamCoupled'], ['adamW', 'adamW']] as const) {
-      let h = state.x;
+      let h: number = state.x;
       for (const w of numbers(result, tensor)) {
         const z = w * h;
         if (activation === 1) h = Math.max(0, z);

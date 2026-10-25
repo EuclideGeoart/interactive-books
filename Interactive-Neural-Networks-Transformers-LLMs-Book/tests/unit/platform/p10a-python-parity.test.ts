@@ -52,7 +52,7 @@ describe('p10a canonical NumPy / TS / independent full records — UNRUN', () =>
       {e00:0.1,e01:0.3,u00:0.3,u10:-0.1,u01:0,u11:0,u02:0,u12:0},
       {e00:Number.MIN_VALUE,e01:0,u00:1,u01:2,u02:0,b0:0,b1:0,b2:0},
       {e00:2,e01:-2,u00:2,u10:-2,u01:-2,u11:2,u02:2,u12:-2,b0:4,b1:-4,b2:4},
-    ]) parity(entry.chapter,{...entry.defaults,...patch});
+    ] as State[]) parity(entry.chapter,{...entry.defaults,...patch});
   });
 });
 

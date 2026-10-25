@@ -6,7 +6,7 @@ import type { DefinedTextResult, TextResult } from '../../../src/parts/p09/model
 import { ROOT, defined, launch, python } from '../p13/a_support';
 import { clone, transport } from '../p13/float_support';
 const canonicalPath = resolve(ROOT, 'code/python/p14/iv58.py'), authorityPath = resolve(ROOT, 'oracle/p14/iv58_exact.py');
-const defaults = { ...DEFAULT_IV58 };
+const defaults: Record<keyof typeof DEFAULT_IV58, number> = { ...DEFAULT_IV58 };
 function verify(state: unknown, record: TextResult) {
   const report = JSON.parse(python([authorityPath, '--verify', '-'], transport({ state, record })));
   if (record.status === 'defined') {

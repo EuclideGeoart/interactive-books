@@ -229,7 +229,8 @@ test('IV52 both string fields retain empty, alphabet, byte and surrogate errors 
 
 test('IV52 all masked is unavailable; unused slots cannot rescue N and a real target recovers — UNRUN', async ({ page }) => {
   const lab = await openLab(page, 'IV-52', slug); await edit(lab, { mA0: 0, mA1: 0, mB0: 0, mB1: 0 });
-  for (const patch of [{ mA1: 1 }, { mB1: 1 }, { batchSize: 1, mB0: 1 }]) {
+  const patches: TextState[] = [{ mA1: 1 }, { mB1: 1 }, { batchSize: 1, mB0: 1 }];
+  for (const patch of patches) {
     await edit(lab, patch);
     await expect(lab.getByRole('alert')).toHaveText('UNAVAILABLE: No selected real target has mask 1; the masked mean is undefined.');
     await expect(lab.locator('[data-output]')).toHaveCount(0); await expect(lab.locator('.trace, .training-view, .tensor-inspector')).toHaveCount(0); await expect(questions(lab)).toHaveCount(0);

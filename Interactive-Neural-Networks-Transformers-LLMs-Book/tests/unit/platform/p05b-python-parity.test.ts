@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
+import iv25Fixture from '../../../fixtures/p05/iv25.json';
 import type { NumericalResult } from '../../../src/platform/numerics';
 import { DEFAULT_IV25, deriveIV25 } from '../../../src/parts/p05/model/iv25';
 import { DEFAULT_IV26, deriveIV26 } from '../../../src/parts/p05/model/iv26';
@@ -75,8 +76,17 @@ function compare(actual:any,expected:any,record:any,exact:boolean,shift:number,m
   for(const key of Object.keys(expected))compare(actual[key],expected[key],record,exact,shift,magnitude,path?`${path}.${key}`:key);
 }
 const nonsymmetric={wq00:1,wq01:2,wq10:0,wq11:1,wk00:0,wk01:1,wk10:1,wk11:0,wv00:1,wv01:-1,wv10:2,wv11:0};
+const iv25TailPatches=[
+ 'tiny representable probability tails',
+ 'tiny representable weighted output',
+ 'allowed underflow is separate from forbidden zero',
+].map(id=>{
+ const example=iv25Fixture.cases.find(example=>example.id===id);
+ if(!example)throw new Error(`Missing IV-25 parity fixture: ${id}`);
+ return example.patch;
+});
 const entries=[
- {id:'25',initial:DEFAULT_IV25,derive:deriveIV25,patches:[{},{...nonsymmetric},{B:2},{T:1,Dk:1,Dv:1},{B:2,T:2,Dk:1,Dv:2},{B:2,T:1,Dk:2,Dv:1},{mode:0},{mode:2,valid2:0},{mode:3,valid1:0},{shift:10000},{shift:-10000},{...nonsymmetric,shift:10000},{mode:2,valid0:0,valid1:0,valid2:0},{mode:3,valid0:0}]},
+ {id:'25',initial:DEFAULT_IV25,derive:deriveIV25,patches:[{},{...nonsymmetric},{B:2},{T:1,Dk:1,Dv:1},{B:2,T:2,Dk:1,Dv:2},{B:2,T:1,Dk:2,Dv:1},{mode:0},{mode:2,valid2:0},{mode:3,valid1:0},{shift:10000},{shift:-10000},{...nonsymmetric,shift:10000},{mode:2,valid0:0,valid1:0,valid2:0},{mode:3,valid0:0},...iv25TailPatches]},
  {id:'26',initial:DEFAULT_IV26,derive:deriveIV26,patches:[{},{mode:1},{mode:2,valid2:0},{mode:3,valid2:0},{...nonsymmetric},{B:2,T:2,Dk:1,Dv:1},{T:1,Dv:1},{wv00:-1,wv10:1},{mode:0,valid0:0,valid1:0,valid2:0},{shift:10000},{shift:-10000},{mode:2,valid0:0,valid1:0,valid2:0},{mode:3,valid0:0}]},
 ];
 describe('Part V protected full-attention Python/TS records — execution deferred',()=>{
@@ -85,6 +95,7 @@ describe('Part V protected full-attention Python/TS records — execution deferr
   const run=spawnSync(process.env.BOOK_PYTHON||'python3',['-E',`code/python/p05/iv${entry.id}.py`,JSON.stringify(state)],{encoding:'utf8'});
   expect(run.error).toBeUndefined();expect(run.status,run.stderr).toBe(0);
   const python=JSON.parse(run.stdout);expect(python.status).toBe(ts.status);
+  if(entry.id==='25'&&iv25TailPatches.some(required=>required===patch)){expect(ts.status).toBe('defined');expect(python.status).toBe('defined');}
   if(ts.status==='unavailable'){expect(python.code).toBe(ts.code);expect(python.reason).toBeTruthy();return;}
   const expected=numericRecord(ts);
   compare(numericRecord(python),expected,expected,false,state.shift||0,shiftedMagnitude(expected));

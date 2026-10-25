@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NumericalFault } from '../../../src/platform/numerics';
 import { DEFAULT_IV57 } from '../../../src/parts/p14/model/iv57';
-import { evaluatePreference, preferenceState, preferenceTrace, type PreferenceTrace } from '../../../src/parts/p14/model/preference';
+import { evaluatePreference, preferenceState, preferenceTrace, type PreferenceTrace, type PreferenceState } from '../../../src/parts/p14/model/preference';
 const evaluate = (patch = {}) => evaluatePreference({ ...DEFAULT_IV57, ...patch }, preferenceTrace(), 'sample');
 afterEach(() => vi.restoreAllMocks());
 function fault(run: () => unknown, code: string) {
@@ -76,13 +76,13 @@ describe('IV57 helper observers and detached copies — SOURCE ONLY, UNRUN', () 
   it('propagates an unknown structural observer error and does not mutate input', () => {
     const sentinel = new Error('unknown observer'), trace: PreferenceTrace = { steps: [], add() { throw sentinel; } };
     expect(() => evaluatePreference(DEFAULT_IV57, trace, 'sample')).toThrow(sentinel);
-    const raw = { ...DEFAULT_IV57 }, r = evaluatePreference(raw, preferenceTrace(), 'sample'); raw.policyA = -3;
+    const raw: PreferenceState = { ...DEFAULT_IV57 }, r = evaluatePreference(raw, preferenceTrace(), 'sample'); raw.policyA = -3;
     expect(r.state.policyA).toBe(-2); expect(Object.isFrozen(r)).toBe(true); expect(Object.isFrozen(r.formalGradient)).toBe(true);
   });
   it('rejects nonnumeric/nonfinite observer operands on both sides before retaining any frame', () => {
     for (const bad of [true, false, null, '0', NaN, Infinity, -Infinity, 1n]) for (const side of ['inputs', 'outputs']) {
       const trace = preferenceTrace(), inputs = side === 'inputs' ? { bad } : { good: 0 }, outputs = side === 'outputs' ? { bad } : { good: 0 };
-      fault(() => trace.add('operand', 'Title', 'x=x', 'Text', inputs as Record<string, number>, outputs as Record<string, number>), 'NONFINITE');
+      fault(() => trace.add('operand', 'Title', 'x=x', 'Text', inputs as unknown as Record<string, number>, outputs as unknown as Record<string, number>), 'NONFINITE');
       expect(trace.steps).toHaveLength(0);
     }
   });

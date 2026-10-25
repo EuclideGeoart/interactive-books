@@ -81,7 +81,7 @@ describe('IV43 full tiny conditional objective — UNRUN', () => {
 
 describe('IV43 reusable numeric kernel — UNRUN', () => {
   it('is target/text free, permits observed EOS, and enforces raw and dense-ID boundaries', () => {
-    const params={...TINY_NUMERIC_DEFAULTS};
+    const params:Record<keyof typeof TINY_NUMERIC_DEFAULTS,number>={...TINY_NUMERIC_DEFAULTS};
     const valid = forwardTiny(params,[512,97],tinyTrace());
     exact(Object.keys(valid),['T','V','classIDs','inputIDs','inputRows','rows','tensors']);
     exact(valid.inputIDs,[512,97]); exact(valid.inputRows,[2,0]);

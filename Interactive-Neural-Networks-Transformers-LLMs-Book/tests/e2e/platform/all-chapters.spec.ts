@@ -1,4 +1,5 @@
 import { test,expect } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
 import { readFile } from 'node:fs/promises';
 import { resolve,relative,sep,dirname,isAbsolute } from 'node:path';
 import plan from '../../../src/curriculum/plan.json';
@@ -13,7 +14,11 @@ for(const chapter of plan.chapters){
   test(`${chapter.id}: real lesson, five graded exercises and exact Python display`,async({page,baseURL})=>{
     if(!baseURL)throw new Error('Configure the owner-reviewed root/subpath BOOK_TEST_URL.');
     const expectedOrigin=new URL(baseURL).origin;
-    const externalRequests:string[]=[];
+    const externalRequests:string[]=[],browserErrors:string[]=[],failedRequests:string[]=[],httpErrors:string[]=[];
+    page.on('pageerror',error=>browserErrors.push(error.message));
+    page.on('console',message=>{if(message.type()==='error')browserErrors.push(message.text());});
+    page.on('requestfailed',request=>failedRequests.push(`${request.url()}: ${request.failure()?.errorText}`));
+    page.on('response',response=>{if(response.status()>=400)httpErrors.push(`${response.status()} ${response.url()}`);});
     page.on('request',request=>{const url=new URL(request.url());if(['http:','https:'].includes(url.protocol)&&url.origin!==expectedOrigin)externalRequests.push(url.href);});
     const response=await page.goto(`chapters/${chapter.slug}/`);
     expect(response?.status()).toBe(200);
@@ -47,5 +52,12 @@ for(const chapter of plan.chapters){
     // Core pages must not fetch external models, APIs, fonts or executable code.
     // External prerequisite hyperlinks are allowed; this test does not follow them.
     expect(externalRequests).toEqual([]);
+    expect(browserErrors).toEqual([]);expect(failedRequests).toEqual([]);expect(httpErrors).toEqual([]);
+    expect((await new AxeBuilder({page}).analyze()).violations).toEqual([]);
+    const visualChapters=['IV-05','IV-08','IV-17','IV-20','IV-25','IV-29','IV-33','IV-36','IV-39','IV-43','IV-47','IV-49','IV-53','IV-56','IV-66'];
+    if(visualChapters.includes(chapter.id)){
+      await lab.evaluate(element=>window.scrollTo(0,Math.max(0,window.scrollY+element.getBoundingClientRect().top-80)));
+      await page.screenshot({path:test.info().outputPath(`${chapter.id}-workbench.png`)});
+    }
   });
 }

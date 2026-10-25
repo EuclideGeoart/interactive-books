@@ -31,8 +31,8 @@ describe('IV51 independent full records and strict transport — SOURCE ONLY, UN
     }
   });
   for(const [index,sample] of fixture.publicFaults.entries())it(`handwritten exact public fault ${index}`,()=>{
-    const state={...defaults,...sample.patch} as TextState,expected={status:'unavailable',code:sample.code,reason:sample.reason};
-    for(const record of [deriveIV51(state),canonical(state)]){verify(state,record);exact(record,expected);}
+    const state:unknown={...defaults,...sample.patch},expected={status:'unavailable',code:sample.code,reason:sample.reason};
+    for(const record of [deriveIV51(state as TextState),canonical(state)]){verify(state,record);exact(record,expected);}
   });
   for(const merges of [0,1,2])for(const blockSize of [3,6])for(const isolate of [0,1])it(`complete ab/ba, merges${merges}, block${blockSize}, isolation${isolate}`,()=>{actuals({...defaults,merges,blockSize,isolate});});
   for(const [docA,docB] of [['a','b'],['aa','bb'],['ba','ab'],['b','a']])for(const isolate of [0,1])it(`complete documents ${docA}/${docB}, isolation${isolate}`,()=>{

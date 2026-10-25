@@ -8,7 +8,7 @@ const fields = ['mode', 'query00', 'query01', 'query10', 'query11',
   'memory00', 'memory01', 'memory10', 'memory11', 'memory20', 'memory21',
   'q', 'k', 'v', 'key0', 'key1', 'key2'];
 const words = fields.filter(key => key !== 'mode' && !key.startsWith('key'));
-const raw = (edit: Record<string, unknown> = {}) => ({ ...DEFAULT_IV60, ...edit });
+const raw = (edit: Record<string, unknown> = {}): Record<string, unknown> => ({ ...DEFAULT_IV60, ...edit });
 function unavailable(value: unknown, code: string) {
   const record = deriveIV60(value);
   expect(record.status).toBe('unavailable');

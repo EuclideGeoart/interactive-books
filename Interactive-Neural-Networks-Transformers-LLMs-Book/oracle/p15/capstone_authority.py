@@ -55,7 +55,7 @@ def require(condition, reason, code='INVALID_WITNESS'):
 
 
 def _frozen(value):
-    if value is None or type(value) in (bool, int, str):
+    if value is None or type(value) in (bool, int, str, bytes):
         return (type(value), value)
     if type(value) is float:
         return (float, value.hex())
@@ -73,10 +73,27 @@ def _frozen(value):
 def _declarations(module, path, source):
     """Future runtime identity guard; authored as text under the execution hold."""
     compiled = compile(source, str(path), 'exec', dont_inherit=True)
-    defaults = {'require': ('INVALID_WITNESS',), 'binary64': ('scalar',), 'rn': (False,),
-                'bit_exact': ('record',), 'scalar': ('scalar',), 'softmax': (False,),
-                '_tensor': ('float64',), '_trace_exact': ('record',), '_plain': ((),),
-                'integers': (2147483647, None), 'decode_ids': (0, 8), 'decode': (0,), 'cli': (None,)}
+    # Same-named declarations can have different defaults in distinct source files.
+    defaults = {
+        ('utf8_authority.py', 'integers'): (2147483647, None),
+        ('utf8_authority.py', 'decode_ids'): (0, 8),
+        ('bpe_authority.py', 'decode'): (0,),
+        ('generalization_authority.py', 'require'): ('INVALID_WITNESS',),
+        ('generalization_authority.py', 'binary64'): ('scalar',),
+        ('generalization_authority.py', 'rn'): (False,),
+        ('generalization_authority.py', 'bit_exact'): ('record',),
+        ('decoder_authority.py', 'scalar'): ('scalar',),
+        ('decoder_authority.py', 'softmax'): (False,),
+        ('decoder_authority.py', '_tensor'): ('float64',),
+        ('decoder_authority.py', '_trace_exact'): ('record',),
+        ('decoder_authority.py', '_plain'): ((),),
+        ('capstone_authority.py', 'require'): ('INVALID_WITNESS',),
+        ('iv66_exact.py', 'cli'): (None,),
+    }
+    keywords = {
+        ('generalization_authority.py', 'public_tensor'): {'integer': False},
+        ('iv66_exact.py', 'cli'): {'stdin': None},
+    }
     declarations = []
     for code in compiled.co_consts:
         if type(code) is not CodeType or code.co_name.startswith('<'):
@@ -103,8 +120,8 @@ def _declarations(module, path, source):
             candidates = [(code.co_name+'.'+child.co_name, vars(declared).get(child.co_name), child, declared)
                           for child in code.co_consts if type(child) is CodeType and not child.co_name.startswith('<')]
         for identifier, function, expected, owner in candidates:
-            positional = defaults.get(identifier)
-            keyword = {'integer': False} if identifier == 'public_tensor' else {'stdin': None} if identifier == 'cli' else None
+            positional = defaults.get((path.name, identifier))
+            keyword = keywords.get((path.name, identifier))
             if (type(function) is not FunctionType or function.__module__ != module.__name__
                     or function.__globals__ is not vars(module) or function.__code__ != expected
                     or _frozen(function.__defaults__) != _frozen(positional)
@@ -1232,7 +1249,7 @@ def check_whole_binding(state, record):
             replacement = value+' changed' if type(value) is str else 0.0 if value != 0 else 1.0
             check_public_mutation(state, record, lambda clone: _replace(clone, path, replacement))
     if helper is None and fault is None and state == DEFAULT_STATE:
-        assert (report['frames'], report['tensors'], report['outputs'], report['texts']) == (317, 257, 1189, 80)
+        assert (report['frames'], report['tensors'], report['outputs'], report['texts']) == (317, 257, 1309, 80)
         assert sum(len(tensor['values']) for tensor in record['tensors']) == 1157
         assert len(record['texts']['nativeIds']) == 36
     return report

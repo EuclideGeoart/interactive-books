@@ -13,10 +13,10 @@ function converted(value:Envelope):{center:number;radius:number} {
 }
 describe('p11a V3 smooth probabilities only, h²/24 real-curve budget — SOURCE ONLY, UNRUN',()=>{
   for (const id of fixture.smoothCaseIDs) it(`every active P_i/z_j at exact dyadic interior ${id}`,()=>{
-    const sample=fixture.cases.find(item=>item.id===id)!, state={...DEFAULT_IV45,...sample.patch};
+    const sample=fixture.cases.find(item=>item.id===id)!, state:Record<string,number>={...DEFAULT_IV45,...sample.patch};
     const base=defined(deriveIV45(state)), truth=query(45,state,true,true), V=base.outputs.classCount, h=2**-12;
     for (let j=0;j<V;j++) {
-      const key=`z${j}`, theta=(state as Record<string,number>)[key];
+      const key=`z${j}`, theta=state[key];
       expect(Number.isSafeInteger(theta/h)).toBe(true); expect(Math.abs(theta/h)).toBeLessThan(2**14);
       expect(Math.abs(theta)+h).toBeLessThan(40);
       const plusState={...state,[key]:theta+h}, minusState={...state,[key]:theta-h};

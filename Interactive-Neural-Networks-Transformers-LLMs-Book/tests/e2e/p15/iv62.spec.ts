@@ -402,7 +402,7 @@ test('IV62 three viewports both actual themes and observable reduced motion pres
     await page.emulateMedia({ reducedMotion: 'reduce' }); await capture(lab, defaults);
     await expect(probe).toHaveCSS('transition-duration', '0s'); await expect(probe).toHaveCSS('animation-name', 'none'); await expect(probe).toHaveCSS('animation-duration', '0s'); await expect(probe).toHaveCSS('scroll-behavior', 'auto');
     await page.emulateMedia({ reducedMotion: 'no-preference' }); await expect(probe).toHaveCSS('transition-duration', '2s');
-  } finally { await probe.evaluate(node => node.removeAttribute('data-iv62-motion-probe')); await style.evaluate(node => node.remove()); await page.emulateMedia({ reducedMotion: 'no-preference' }); }
+  } finally { await probe.evaluate(node => node.removeAttribute('data-iv62-motion-probe')); await style.evaluate(node => node.parentNode?.removeChild(node)); await page.emulateMedia({ reducedMotion: 'no-preference' }); }
 });
 
 test('IV62 actual single mount root/subpath prerequisites and THREE complete canonical source bodies — UNRUN', async ({ page, baseURL }) => {

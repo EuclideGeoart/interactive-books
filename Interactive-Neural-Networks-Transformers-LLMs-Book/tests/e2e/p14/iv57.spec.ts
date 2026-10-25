@@ -96,7 +96,7 @@ test('IV57 named table regions, keyboard disclosures and narrow reduced-motion l
   await expect(probe).toHaveCSS('transition-duration', '2s'); await expect(probe).toHaveCSS('animation-name', 'iv57-motion-probe'); await expect(probe).toHaveCSS('scroll-behavior', 'smooth');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(probe).toHaveCSS('transition-duration', '0s'); await expect(probe).toHaveCSS('animation-name', 'none'); await expect(probe).toHaveCSS('scroll-behavior', 'auto');
-  await probe.evaluate(node => node.removeAttribute('data-iv57-motion-probe')); await motionStyle.evaluate(node => node.remove());
+  await probe.evaluate(node => node.removeAttribute('data-iv57-motion-probe')); await motionStyle.evaluate(node => node.parentNode?.removeChild(node));
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 test('IV57 exact prerequisite routes and both complete canonical Python panels — UNRUN', async ({ page }) => {

@@ -1,9 +1,10 @@
 import { expect } from 'vitest';
+import type { DEFAULT_IV25 } from '../../../src/parts/p05/model/iv25';
 import { recordContract } from '../p01/support';
 import { byId, contract, exactValues, ratio, rounded, values, type Result } from './support';
 
-export type Polynomial = Record<string, number | string>;
-export type WeightedCase = { id: string; patch: Record<string, number>; raw: number[]; V: number[];
+export type Polynomial = Partial<Record<string, number | string>>;
+export type WeightedCase = { id: string; patch: Partial<Record<keyof typeof DEFAULT_IV25, number>>; raw: number[]; V: number[];
   rows: { powers: (number | null)[]; denominator: Polynomial; numerators: Polynomial[] }[];
   underflow?: boolean; binaryP?: number[]; binaryO?: number[] };
 
@@ -11,7 +12,7 @@ const coefficient = (value: string | number) => {
   const [n, d = '1'] = String(value).split('/'); return Number(n) / Number(d);
 };
 function polynomial(terms: Polynomial, width: number, anchor: number) {
-  return Object.entries(terms).reduce((sum, [power, value]) => sum + coefficient(value) * Math.exp((Number(power) - anchor) / Math.sqrt(width)), 0);
+  return Object.entries(terms).reduce((sum, [power, value]) => sum + coefficient(value!) * Math.exp((Number(power) - anchor) / Math.sqrt(width)), 0);
 }
 export function literalOutput(row: WeightedCase['rows'][number], width: number) {
   const anchor = Math.max(...Object.keys(row.denominator).map(Number));

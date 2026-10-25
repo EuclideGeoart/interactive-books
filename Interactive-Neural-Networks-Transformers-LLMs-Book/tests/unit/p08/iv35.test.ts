@@ -7,7 +7,7 @@ describe('IV35 independent literal gather and bounded Taylor authority — UNRUN
   it.each(fixture.cases)('$id all ordered records and tensors', example => {
     const state = {...DEFAULT_IV35,...example.patch}, r = defined(deriveIV35,state); schema(35,state,r); oracleContract(35,state,r);
     for (const id of ['PE','Y'] as const) if (id in example) equalNumbers(values(r,id),(example as any)[id]);
-    if ('firstY' in example) equalNumbers(values(r,"Y").slice(0,4),example.firstY);
+    if (example.firstY !== undefined) equalNumbers(values(r,"Y").slice(0,4),example.firstY);
   });
   it('all33 own fields, scheme boundaries and raw validation before unsupported lookup', () => {
     expect(DEFAULT_IV35).toEqual(fixture.defaultState); expect(Object.keys(DEFAULT_IV35)).toHaveLength(33); boundaries(35,DEFAULT_IV35,deriveIV35);

@@ -18,3 +18,31 @@ it('admits actual TypeScript and separate canonical WHOLE records with their OWN
  const changed=clone(actual);changed.steps[0].label+=' altered';const rejected=launch(['-B',oracle,'--verify','-'],transport({state,record:changed}));expect(rejected.status).toBe(1);expect(JSON.parse(rejected.stdout).status).toBe('verification-failed');
  }
 },600_000);
+
+it('admits direct Python UTF-16 pairs as the same scalar while retaining lone-surrogate faults',()=>{
+ const wire=python(['-B','-c',String.raw`
+import importlib.util,json,sys
+from pathlib import Path
+root=Path(sys.argv[1]).resolve()
+def load(name,path):
+ spec=importlib.util.spec_from_file_location(name,root/path)
+ module=importlib.util.module_from_spec(spec);sys.modules[name]=module;spec.loader.exec_module(module);return module
+c=load('_iv66_direct_unicode','code/python/p15/iv66.py')
+d=load('_iv66_direct_unicode_authority','oracle/p15/iv66_exact.py')
+results=[]
+for text in ('\U0001f98a','\ud83e\udd8a','\ud83e','\udd8a'):
+ state=dict(c.DEFAULT_IV66,text=text)
+ assert c.capstone_state(state)['text']==text
+ record=c.derive_iv66(state);d.verify_record(state,json.loads(json.dumps(record,allow_nan=False)))
+ tr=c.capstone_trace()
+ try:c.evaluate_capstone(state,tr,'Actual')
+ except c.CapstoneFault as error:captured=dict(error=dict(code=error.code,reason=str(error)),trace=dict(outputs=tr.outputs,steps=tr.steps))
+ else:raise AssertionError('Expected unavailable Unicode prompt.')
+ d.verify_record(dict(helper='evaluateCapstone',value=state,prefix='Actual'),json.loads(json.dumps(captured,allow_nan=False)))
+ assert not tr.steps and not tr.outputs
+ results.append(record)
+print(json.dumps(results,allow_nan=False))
+`,ROOT]);
+ const records=JSON.parse(wire);expect(records).toEqual(['🦊','\ud83e\udd8a','\ud83e','\udd8a'].map(text=>deriveIV66({...DEFAULT_IV66,text})));
+ expect(records[0]).toEqual(records[1]);expect(records.map((r:any)=>r.code)).toEqual(['UNSUPPORTED_SIZE','UNSUPPORTED_SIZE','INVALID_INPUT','INVALID_INPUT']);
+});

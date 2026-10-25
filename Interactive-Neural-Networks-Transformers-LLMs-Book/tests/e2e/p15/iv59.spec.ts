@@ -498,7 +498,7 @@ test('IV59 three required viewports, explicit shared themes and observable reduc
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await expect(probe).toHaveCSS('transition-duration', '2s'); await expect(probe).toHaveCSS('animation-name', 'iv59-motion-probe');
   } finally {
-    await probe.evaluate(node => node.removeAttribute('data-iv59-motion-probe')); await style.evaluate(node => node.remove());
+    await probe.evaluate(node => node.removeAttribute('data-iv59-motion-probe')); await style.evaluate(node => node.parentNode?.removeChild(node));
     await page.emulateMedia({ reducedMotion: 'no-preference' });
   }
 });

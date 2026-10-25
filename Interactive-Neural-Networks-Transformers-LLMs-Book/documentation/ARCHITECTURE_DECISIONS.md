@@ -157,3 +157,14 @@ IV66 must call evaluateIV39 ONCE and normalize ONLY exact known codecNumericalFa
 
 ## IV66 strict mounted fault boundary (J-FAULT-1, source only)
 The existing TextLessonLab catch would broaden deriveIV66's exact local modeled-fault gate by normalizing an escaping generic NumericalFault. Owner adds catchNumericalFaults?:boolean defaulttrue; only IV66 supplies false. Existing callers retain their current policy; IV66 renders genuine returned fault records and preserves SAME escaping exceptions. A new renderer or rewrapping an error would add code or lose identity. Existing hook-boundary test source covers both policies, with all execution deferred. This narrow owner-owned shared interface correction changes no numerical contract or chapter schema.
+
+
+## IV66 validation performance gate — first local ruling, 2026-10-25
+
+Baseline76d16659b45cc4400aa2f940748347a628cdc2b9 plus reviewed stabilization repairs. The human expressly authorized independent Sol Extra High review locally, overriding the external same-thread routing requirement for this decision. Original66-chapter V0–V6 acceptance, exact full records, source/call/default/class/cell/alias/cache/native/WORD-VALUE guards, failure precedence and512-operation cap remain mandatory.
+
+Planck independently traced every `_compare` caller and ruled to retain the current per-float `_support` validation schedule. The proposed invocation-local recursive comparator was rejected: exact dict/list types and exact keys do not establish callback freedom, because type-membership can invoke a hostile metaclass and source-validated WORD code dynamically calls `math.isfinite`/`struct.pack`. A callback can mutate typed `rn.__defaults__` before a later WORD mismatch; delayed validation would report a different winning error. A finally guard could also mask an escaping unknown/resource exception. No comparator or guard-schedule edit was made.
+
+Source facts: `capstone_authority.py::_compare` validates support for each expected floating leaf; `_support` revalidates five support certificates, separate from entry/authority guards; `_declarations` recompiles source on every such checkpoint. An actual complete-record diagnostic was interrupted after26m42s without a complete result, despite bounded memory and an authored600000ms testcase budget. Its raw evidence remains ignored. This is an infrastructure cost observation, not a speed threshold or acceptance result.
+
+A narrower compilation-reuse alternative is under separate bounded review within the same authorized gate. It must retain every current guard invocation/order and every current live identity/value check, and account for compiler replacement, audit callbacks and forged-cache provenance. No such optimization is authorized or implemented by this first ruling. Revisit only with a concrete independent ruling and adversarial evidence; retaining the original full acceptance scope is required.

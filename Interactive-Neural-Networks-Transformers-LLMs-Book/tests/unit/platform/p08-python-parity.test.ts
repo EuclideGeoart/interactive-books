@@ -7,8 +7,8 @@ function canonical(chapter: number, state: State) {
   const run = spawnSync(process.env.BOOK_PYTHON || 'python3', ['-E', `code/python/p08/iv${chapter}.py`, JSON.stringify(state)], { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 });
   expect(run.error).toBeUndefined(); expect(run.status, run.stderr).toBe(0); return JSON.parse(run.stdout);
 }
-function parity(entry: typeof entries[number], patch: State) {
-  const state = {...entry.defaults,...patch}, ts = entry.derive(state), python = canonical(entry.chapter,state), expected = authority(entry.chapter,state);
+function parity(entry: typeof entries[number], patch: Partial<State>) {
+  const state = {...entry.defaults,...(patch as State)}, ts = entry.derive(state), python = canonical(entry.chapter,state), expected = authority(entry.chapter,state);
   expect(ts.status).toBe(expected.status); expect(python.status).toBe(expected.status);
   if (ts.status === 'unavailable') {
     unavailable(ts,expected.code); unavailable(python,expected.code); return;

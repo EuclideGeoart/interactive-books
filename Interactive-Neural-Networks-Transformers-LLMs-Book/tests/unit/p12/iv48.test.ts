@@ -8,7 +8,7 @@ import { appendCached, cacheTensors, compareValues, emptyCache, prefillCache } f
 import { tinyTrace, TINY_NUMERIC_DEFAULTS } from '../../../src/parts/p10/model/tiny';
 import { appendStepIDs, boundaries, clone, copies, defined, exact, fault, G, immutable, step, tsFull, unavailable, values } from './a_support';
 
-const parameters=()=>({...TINY_NUMERIC_DEFAULTS});
+const parameters=():Record<keyof typeof TINY_NUMERIC_DEFAULTS,number>=>({...TINY_NUMERIC_DEFAULTS});
 const record=(state:any=DEFAULT_IV48)=>defined(deriveIV48(state));
 const issued=(ids=[97,98],p=parameters())=>prefillCache(p,ids,tinyTrace()).cache;
 function rejected(p:any,expected:any,cache:any,id:any,code:string,reason='',prefix:any='cache'):void {

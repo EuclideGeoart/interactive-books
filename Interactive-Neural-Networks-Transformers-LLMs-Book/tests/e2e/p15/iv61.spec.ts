@@ -540,7 +540,7 @@ test('IV61 three viewports, two actual themes and observable reduced-motion beha
     await expect(probe).toHaveCSS('transition-duration', '0s'); await expect(probe).toHaveCSS('animation-name', 'none');
     await expect(probe).toHaveCSS('animation-duration', '0s'); await expect(probe).toHaveCSS('scroll-behavior', 'auto');
     await page.emulateMedia({ reducedMotion: 'no-preference' }); await expect(probe).toHaveCSS('transition-duration', '2s');
-  } finally { await probe.evaluate(node => node.removeAttribute('data-iv61-motion-probe')); await style.evaluate(node => node.remove()); await page.emulateMedia({ reducedMotion: 'no-preference' }); }
+  } finally { await probe.evaluate(node => node.removeAttribute('data-iv61-motion-probe')); await style.evaluate(node => node.parentNode?.removeChild(node)); await page.emulateMedia({ reducedMotion: 'no-preference' }); }
 });
 
 test('IV61 single C2 mount, real prerequisites, production root/subpath and three exact FULL Python bodies — UNRUN', async ({ page, baseURL }) => {

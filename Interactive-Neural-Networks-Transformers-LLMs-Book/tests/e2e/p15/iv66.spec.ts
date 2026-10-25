@@ -205,7 +205,7 @@ async function pythonPanels(prose: Locator) {
 test('IV66 default complete original DOM admission then full projections and damaged-record rejection — UNRUN', async ({ page }) => {
   const lab = await openLab(page, 'IV-66', slug), actual = await capture(lab), r = actual.record;
   expect(transport(actual.state)).toBe(transport(defaults));
-  expect([r.steps.length, r.tensors.length, r.tensors.reduce((n, t) => n + t.values.length, 0), Object.keys(r.outputs).length, Object.keys(r.texts).length, r.outputs.nativeElementaryCalls]).toEqual([317, 257, 1157, 1189, 80, 36]);
+  expect([r.steps.length, r.tensors.length, r.tensors.reduce((n, t) => n + t.values.length, 0), Object.keys(r.outputs).length, Object.keys(r.texts).length, r.outputs.nativeElementaryCalls]).toEqual([317, 257, 1157, 1309, 80, 36]);
   expect(values(r, 'VocabularyIds')).toEqual([97, 98, 256, 257, 512]); expect(values(r, 'SelectedIds')).toEqual([256, 256]); expect(r.texts.decoded).toBe('ababab');
   await projected(lab, r); await selected(lab, r, 0);
   // Each mutation starts only AFTER admission of this actual browser baseline.
@@ -334,7 +334,8 @@ test('IV66 G1 versus G2 actual append without retokenization and no post-tail ne
 
 test('IV66 all five graders three current whole Q4 branches independent of early cursor and clearing — UNRUN', async ({ page }) => {
   const lab = await openLab(page, 'IV-66', slug);
-  for (const patch of [{ ...zeroOutputs, outputs: 2, biasAB: 0, biasEOS: 0 }, { outputs: 1 }, { biasAB: -2, biasEOS: 2 }]) {
+  const patches: TextState[] = [{ ...zeroOutputs, outputs: 2, biasAB: 0, biasEOS: 0 }, { outputs: 1 }, { biasAB: -2, biasEOS: 2 }];
+  for (const patch of patches) {
     await edit(lab, patch); const r = (await capture(lab)).record; await cleared(lab); await graded(lab, r);
     const legend = await questions(lab).nth(3).locator('legend').textContent();
     for (const index of [r.steps.length - 1, 0]) {
@@ -538,7 +539,8 @@ test('IV66 production root OR subpath prerequisites ONE island SIX FULL Python b
   try {
     await page.reload(); expect(await page.evaluate(() => navigator.onLine)).toBe(false); const offline = await capture(lab);
     expect(transport(offline)).toBe(transport(online)); await projected(lab, offline.record); await graded(lab, offline.record);
-    for (const patch of [{ ...zeroOutputs, outputs: 1 }, { outputs: 2 }, { biasAB: -2, biasEOS: 2 }]) {
+    const patches: TextState[] = [{ ...zeroOutputs, outputs: 1 }, { outputs: 2 }, { biasAB: -2, biasEOS: 2 }];
+  for (const patch of patches) {
       await edit(lab, patch); const r = (await capture(lab)).record; await projected(lab, r); await graded(lab, r);
     }
     await field(lab, 'biasABAB').fill(''); await expect(lab.getByRole('alert')).toContainText('INVALID_INPUT:'); await absent(lab);

@@ -69,7 +69,7 @@ describe('IV61 complete raw17 and grouped-mask preflight — SOURCE ONLY, UNRUN'
     expect(Object.keys(captured)).toEqual(fields); expect(Object.isFrozen(captured)).toBe(true);
     for (const field of gains) expect(Object.is((captured as unknown as Record<string, number>)[field], -0)).toBe(true);
     value.q0 = 1; expect(Object.is(captured.q0, -0)).toBe(true);
-    expect(groupState(raw({ key0: -0, key1: -0 })).key0).toBe(0);
+    expect(groupState(raw({ key0: -0, key1: -0 })).key0 === 0).toBe(true);
     expect(groupState(raw({ key0: 0, key1: 1 })).key0).toBe(0);
   });
   it('orders raw, divisibility, prefix and complete mask checks before changing an existing collector', () => {

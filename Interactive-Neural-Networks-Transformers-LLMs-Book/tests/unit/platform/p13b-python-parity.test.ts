@@ -40,13 +40,13 @@ describe('IV52 complete independent witnesses and strict transport — SOURCE ON
     }
   });
   for(const sample of fixture.publicFaults)it(`complete expected fault ${sample.id}`,()=>{
-    const state={...defaults,...sample.patch} as TextState,expected={status:'unavailable',code:sample.code,reason:sample.reason};
-    for(const record of [deriveIV52(state),canonical(state)]){verify(state,record);expect(record).toEqual(expected);}
+    const state:unknown={...defaults,...sample.patch},expected={status:'unavailable',code:sample.code,reason:sample.reason};
+    for(const record of [deriveIV52(state as TextState),canonical(state)]){verify(state,record);expect(record).toEqual(expected);}
   });
   for(const sample of fixture.sourceInventories)it(`complete manually counted inventory ${sample.id}`,()=>{
     for(const record of actuals({...defaults,...sample.patch} as TextState)){
       expect(record.steps).toHaveLength(sample.frames);expect(record.tensors).toHaveLength(sample.tensors);expect(Object.keys(record.texts)).toHaveLength(sample.textKeys);
-      if('outputKeys' in sample)expect(Object.keys(record.outputs)).toHaveLength(sample.outputKeys);
+      if('outputKeys' in sample)expect(Object.keys(record.outputs)).toHaveLength(sample.outputKeys!);
     }
   });
   const patches:TextState[]=[{docA:'ab',docB:'ba',merges:1},{docA:'ba',docB:'ab',merges:2,optimizer:1,beta1:0,beta2:0,epsilon:1},

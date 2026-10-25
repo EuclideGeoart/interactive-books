@@ -481,7 +481,7 @@ test('IV60 three viewports, both actual themes and observable reduced motion —
     await expect(probe).toHaveCSS('transition-duration', '0s'); await expect(probe).toHaveCSS('animation-name', 'none');
     await expect(probe).toHaveCSS('animation-duration', '0s'); await expect(probe).toHaveCSS('scroll-behavior', 'auto');
     await page.emulateMedia({ reducedMotion: 'no-preference' }); await expect(probe).toHaveCSS('transition-duration', '2s');
-  } finally { await probe.evaluate(node => node.removeAttribute('data-iv60-motion-probe')); await style.evaluate(node => node.remove()); await page.emulateMedia({ reducedMotion: 'no-preference' }); }
+  } finally { await probe.evaluate(node => node.removeAttribute('data-iv60-motion-probe')); await style.evaluate(node => node.parentNode?.removeChild(node)); await page.emulateMedia({ reducedMotion: 'no-preference' }); }
 });
 test('IV60 actual single mount, root/subpath route, prerequisites and three FULL Python bodies — UNRUN', async ({ page, baseURL }) => {
   if (!baseURL) throw Error('Owner must configure root or /neural-networks/ production BOOK_TEST_URL.');

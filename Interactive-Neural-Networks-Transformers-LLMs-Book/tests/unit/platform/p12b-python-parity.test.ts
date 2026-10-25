@@ -44,7 +44,7 @@ describe('IV50 independent complete actual records and transport — SOURCE ONLY
     const state={...defaults,editKind,delta:sample.delta};for(const record of actuals(state))expect(record.outputs).toMatchObject({targetValue:sample.target,reuseAccepted:sample.reuseAccepted});
   });
   for(const sample of fixture.badPatches)it(`exact independently bound unavailable ${sample.id}`,()=>{
-    const state={...defaults,...sample.patch};for(const record of [deriveIV50(state as Record<string,number>),canonical(state)]){
+    const state:unknown={...defaults,...sample.patch};for(const record of [deriveIV50(state as Record<string,number>),canonical(state)]){
       expect(record.status).toBe('unavailable');if(record.status==='unavailable')expect(record.code).toBe(sample.code);verify(state,record);
     }
   });

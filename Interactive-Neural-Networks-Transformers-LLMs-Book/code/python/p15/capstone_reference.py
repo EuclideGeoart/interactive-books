@@ -386,7 +386,9 @@ def _codec_call(stage, function, *args):
 
 def _prepare(value, prefix):
     state = capstone_state(value)
-    tokenizer = _codec_call("tokenize", _codec.derive_iv39.__wrapped__, dict(corpus="abab", text=state["text"], merges=state["merges"], eos=0))
+    # Match JS UTF-16 pairs while retaining lone surrogates for the strict codec fault.
+    text = state["text"].encode("utf-16-le", errors="surrogatepass").decode("utf-16-le", errors="surrogatepass")
+    tokenizer = _codec_call("tokenize", _codec.derive_iv39.__wrapped__, dict(corpus="abab", text=text, merges=state["merges"], eos=0))
     records = {record["id"]: record for record in tokenizer["tensors"]}
 
     def values(identifier):

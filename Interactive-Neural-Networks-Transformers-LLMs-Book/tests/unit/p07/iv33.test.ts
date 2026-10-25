@@ -33,13 +33,14 @@ describe('IV33 complete pre-norm composition independent authority — UNRUN', (
       exact(values(r,'AttnX'),[6,-.5]); expect(r.steps.find(s=>s.id==='attn_project_Q_0_0_0_0')!.inputs.x0).toBe(6);
     }
   });
-  it('covers every B/T/H/Dk/Dv/mode and the364-record maximum without dropping operations',()=>{
-    for(const B of [1,2]) for(const T of [1,2,3]) for(const H of [1,2]) for(const Dk of [1,2]) for(const Dv of [1,2]) for(const mode of [0,1,2,3]) {
-      const state={...DEFAULT_IV33,B,T,H,Dk,Dv,mode},r=defined(deriveIV33,state); fullContract(r,state,true);
-      expect(r.steps.length).toBeLessThanOrEqual(364); expect(r.tensors).toHaveLength(48);
-      const P=values(r,'Attnprobabilities'),allowed=byId(r,'Attnallowed'); expect(allowed.dtype).toBe('bool');
-      P.forEach((p,n)=>{expect(typeof allowed.values[n]).toBe('boolean');if(!allowed.values[n]) expect(p).toBe(0);});
-    }
+  for(const B of [1,2]) for(const T of [1,2,3]) for(const H of [1,2]) for(const Dk of [1,2]) for(const Dv of [1,2]) for(const mode of [0,1,2,3])
+  it(`complete dimensions B${B}/T${T}/H${H}/Dk${Dk}/Dv${Dv}/mode${mode} without dropping operations`,()=>{
+    const state={...DEFAULT_IV33,B,T,H,Dk,Dv,mode},r=defined(deriveIV33,state); fullContract(r,state,true);
+    expect(r.steps.length).toBeLessThanOrEqual(364); expect(r.tensors).toHaveLength(48);
+    const P=values(r,'Attnprobabilities'),allowed=byId(r,'Attnallowed'); expect(allowed.dtype).toBe('bool');
+    P.forEach((p,n)=>{expect(typeof allowed.values[n]).toBe('boolean');if(!allowed.values[n]) expect(p).toBe(0);});
+  });
+  it('retains the364-record maximum without dropping operations',()=>{
     expect(defined(deriveIV33,{...DEFAULT_IV33,B:2,Dk:2,Dv:2}).steps).toHaveLength(364);
   });
   it('keeps all causal earlier tokens and other batches independent of future/batch edits',()=>{

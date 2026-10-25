@@ -5,7 +5,7 @@ import { boundaries, byId, defined, detachedTrace, rounded, shiftBudget, values 
 import { fixtureValues, fullContract, type WeightedCase } from './b_support';
 
 describe('IV25 independent weighted rational identities and full protected records — UNRUN', () => {
-  test.each(fixture.cases as WeightedCase[])('$id', example => {
+  test.each<WeightedCase>(fixture.cases)('$id', example => {
     const state = { ...DEFAULT_IV25, ...example.patch };
     fixtureValues(defined(deriveIV25, state), state, example);
   });

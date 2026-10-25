@@ -17,7 +17,7 @@ function fault(raw: unknown, code: string): TextResult {
 }
 describe('IV50 exact logical counts and actual guard work — SOURCE ONLY, UNRUN', () => {
   it('keeps exact large counts in small F64 records and an unchanged bounded real probe', () => {
-    for (const patch of [{}, {B:4,L:64,Hkv:32,T:8192,Dk:256,Dv:256}]) {
+    for (const patch of [{}, {B:4,L:64,Hkv:32,T:8192,Dk:256,Dv:256}] as Record<string,number>[]) {
       const r=defined({...initial,...patch});
       expect(Object.keys(r)).toEqual(['status','outputs','steps','tensors','texts']);
       expect(Object.keys(r.outputs).slice(0,4)).toEqual(['payloadBytes','nextPayloadBytes','bytesPerToken','reuseAccepted']);
@@ -89,7 +89,7 @@ describe('IV50 exact logical counts and actual guard work — SOURCE ONLY, UNRUN
 it('IV50 actual five corrective questions bind live counts and accepted/rejected evidence — SOURCE ONLY, UNRUN',()=>{
   expect(iv50Controls.map(c=>c.key)).toEqual(Object.keys(initial));
   const ids=['iv50-live-payload','iv50-live-work','iv50-probe-evidence','iv50-live-invalidation','iv50-transfer-rounding'];
-  for(const patch of [{},{T:0},{B:4,L:64,Hkv:32,T:8192,Dk:256,Dv:256},...[1,2,3,4,5].map(editKind=>({editKind})),{editKind:4,delta:2**-53}]){
+  for(const patch of [{},{T:0},{B:4,L:64,Hkv:32,T:8192,Dk:256,Dv:256},...[1,2,3,4,5].map(editKind=>({editKind})),{editKind:4,delta:2**-53}] as Record<string,number>[]){
     const r=defined({...initial,...patch}),q=exercisesIV50(r),o=r.outputs;
     expect(q.map(item=>item.id)).toEqual(ids);expect(q.map(item=>item.answer)).toEqual([0,1,2,0,1]);
     for(const question of q){expect(question.options).toHaveLength(3);expect(new Set(question.options).size).toBe(3);expect(question.explanation.length).toBeGreaterThan(80);expect(question.prompt).not.toContain('undefined');expect(question.explanation).not.toContain('undefined');}

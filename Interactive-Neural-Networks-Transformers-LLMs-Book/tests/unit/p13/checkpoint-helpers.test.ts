@@ -66,7 +66,7 @@ describe('IV53 structural checkpoint and actual IEEE word codecs — SOURCE ONLY
     const spelled=saved.text.replace('[1,','[1.0,');sameState(state(),decodeCheckpoint(spelled,config,tinyTrace()).state);
   });
   it('propagates an unknown trusted trace error without publishing a state',()=>{
-    const sentinel=new Error('unknown codec trace observer'),trace={add(){throw sentinel;}} as ReturnType<typeof tinyTrace>;
+    const sentinel=new Error('unknown codec trace observer'),trace={add(){throw sentinel;}} as unknown as ReturnType<typeof tinyTrace>;
     expect(()=>encodeCheckpoint(state(),config,trace)).toThrow(sentinel);expect(()=>decodeCheckpoint(encodeCheckpoint(state(),config,tinyTrace()).text,config,trace)).toThrow(sentinel);
   });
 });

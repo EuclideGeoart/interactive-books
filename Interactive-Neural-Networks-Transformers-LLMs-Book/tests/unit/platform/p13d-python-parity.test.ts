@@ -49,7 +49,7 @@ it('IV54 whole central + actual endpoint proof and isolated mutations — SOURCE
     for(const edit of edits){const bad=clone(packet);expect(transport(bad)).toBe(transport(packet));edit(bad);expect(transport(bad)).not.toBe(transport(packet));const r=launch([authorityPath,'--gradient','-'],transport({...request,packet:bad}));expect(r.error).toBeUndefined();expect(r.status).not.toBe(0);expect(JSON.parse(r.stdout).status).toBe('verification-failed');}
     const changed=clone(record);changed.steps[0].explanation+=' changed';const bad=launch([authorityPath,'--gradient','-'],transport({...request,record:changed}));expect(bad.status).not.toBe(0);
   }
-  for(const state of [{...defaults,eta:.1},{...defaults,capacity:0}]){
+  for(const state of [{...defaults,eta:.1},{...defaults,capacity:0}] as TextState[]){
     const record=defined(deriveIV54(state)),packet=actualIV54GradientPacket(record,2,state.capacity===0?1:0);
     expect(launch([authorityPath,'--gradient','-'],transport({state,record,packet})).status).not.toBe(0);
   }

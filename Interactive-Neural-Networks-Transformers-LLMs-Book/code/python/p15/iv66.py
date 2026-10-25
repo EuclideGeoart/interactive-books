@@ -493,7 +493,7 @@ def check_faults_and_binding():
     result = derive_iv66(DEFAULT_IV66)
     assert tuple(result) == ("status", "outputs", "steps", "tensors", "texts")
     assert result["status"] == "defined" and len(result["steps"]) == 317
-    assert len(result["outputs"]) == 1189 and len(result["tensors"]) == 257 and len(result["texts"]) == 80
+    assert len(result["outputs"]) == 1309 and len(result["tensors"]) == 257 and len(result["texts"]) == 80
     outputs = result["outputs"]
     keys = list(outputs)[:22]
     assert keys == result["texts"]["summaryFields"]
@@ -504,7 +504,7 @@ def check_faults_and_binding():
         for key, value in frame["outputs"].items():
             assert struct.pack(">d", outputs[frame["id"] + "_" + key]) == struct.pack(">d", value)
     bounded = derive_iv66(dict(DEFAULT_IV66, text="aa", merges=2))
-    assert bounded["status"] == "defined" and len(bounded["outputs"]) <= 1948
+    assert bounded["status"] == "defined" and len(bounded["outputs"]) <= 2106
     assert bounded["outputs"]["nativeElementaryCalls"] == 67
     original = _reference._project
 

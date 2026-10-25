@@ -65,7 +65,7 @@ describe('IV20 independent expanded objective and fixed-boundary surrogate — a
     for (const horizon of [1, 2, 3]) {
       const s = { ...DEFAULT_IV20, activation: 1, horizon, eta: 0 }, r = defined(deriveIV20, s);
       const h = values(r, 'initial_states'), slopes = values(r, 'initial_slopes'), x = values(r, 'initial_X'), cut = r.outputs.cut;
-      let independentH = s.h0;
+      let independentH: number = s.h0;
       x.forEach((v, t) => { independentH = realTanh(s.wx * v + s.wh * independentH + s.b).value; rounded(h[t + 1], independentH); expect(slopes[t]).toBe(1 - h[t + 1] * h[t + 1]); });
       const injection = (factor: number[]) => factor.reduce((sum, value, t) => t < cut ? sum : sum + value * slopes[t] * slopes.slice(t + 1).reduce((p, q) => p * s.wh * q, 1), 0);
       rounded(r.outputs.dWx, r.outputs.error * s.v * injection(x)); rounded(r.outputs.dWh, r.outputs.error * s.v * injection(h.slice(0, -1))); rounded(r.outputs.dB, r.outputs.error * s.v * injection([1, 1, 1]));

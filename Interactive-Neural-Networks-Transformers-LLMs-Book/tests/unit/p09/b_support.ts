@@ -29,7 +29,7 @@ export function unavailable(actual: any, code: string): void {
   for (const key of ['outputs','steps','tensors','texts']) expect(Object.hasOwn(actual,key)).toBe(false);
 }
 export function values(result: Defined, id: string): number[] {
-  return result.tensors.find(t => t.id === id)?.values ?? [];
+  return (result.tensors.find(t => t.id === id)?.values ?? []) as number[];
 }
 export function contract(result: Defined) {
   // Independent narration can differ; every ordered numerical/text/tensor field cannot.
@@ -180,7 +180,7 @@ export function schema(state: State, result: Defined): void {
   for (const [key,value] of Object.entries(result.texts)) {
     if (key.endsWith('Labels') || key.endsWith('Expansions')) {
       expect(Array.isArray(value)).toBe(true);
-      for (let j=0;j<value.length;j++) { expect(Object.hasOwn(value,j)).toBe(true); expect(typeof value[j]).toBe('string'); }
+      for (let j=0;j<value.length;j++) { expect(Object.hasOwn(value as string[],j)).toBe(true); expect(typeof value[j]).toBe('string'); }
     } else expect(typeof value).toBe('string');
   }
 }

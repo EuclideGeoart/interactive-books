@@ -505,7 +505,7 @@ test('IV64 reduced motion suppresses an actual CSS motion probe without changing
     await page.emulateMedia({ reducedMotion: 'no-preference' }); await expect(probe).toHaveCSS('transition-duration', '2s'); await expect(probe).toHaveCSS('animation-duration', '3s');
     await page.emulateMedia({ reducedMotion: 'reduce' }); expect(transport(await capture(lab, defaults))).toBe(transport(r));
     await expect(probe).toHaveCSS('transition-duration', '0s'); await expect(probe).toHaveCSS('animation-name', 'none'); await expect(probe).toHaveCSS('animation-duration', '0s'); await expect(probe).toHaveCSS('scroll-behavior', 'auto');
-  } finally { await probe.evaluate(node => node.removeAttribute('data-iv64-motion-probe')); await style.evaluate(node => node.remove()); await page.emulateMedia({ reducedMotion: 'no-preference' }); }
+  } finally { await probe.evaluate(node => node.removeAttribute('data-iv64-motion-probe')); await style.evaluate(node => node.parentNode?.removeChild(node)); await page.emulateMedia({ reducedMotion: 'no-preference' }); }
 });
 
 async function pythonPanels(prose: Locator) {

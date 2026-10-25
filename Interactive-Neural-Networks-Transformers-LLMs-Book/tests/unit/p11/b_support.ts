@@ -54,7 +54,7 @@ export function structure(r:Defined):void {
     for(let i=0;i<t.values.length;i++) {
       expect(Object.hasOwn(t.values,i)).toBe(true); const n=t.values[i];
       if(t.dtype==='bool') expect(typeof n).toBe('boolean');
-      else { expect(typeof n==='number'&&Number.isFinite(n)).toBe(true); if(t.dtype==='int32') expect(Number.isInteger(n)&&n>=-2147483648&&n<=2147483647).toBe(true); }
+      else { expect(typeof n==='number'&&Number.isFinite(n)).toBe(true); if(t.dtype==='int32') expect(Number.isInteger(n)&&(n as number)>=-2147483648&&(n as number)<=2147483647).toBe(true); }
     }
     if(rng) { expect(t.dtype).toBe('float64'); expect(t.values.every(n=>typeof n==='number'&&Number.isInteger(n))).toBe(true); }
   }

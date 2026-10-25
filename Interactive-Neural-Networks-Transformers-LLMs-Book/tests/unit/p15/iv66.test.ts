@@ -8,7 +8,7 @@ function words(r:DefinedTextResult,suffix:string){const t=r.tensors.find(t=>t.id
 const zero={o1:0,f1:0,o2:0,f2:0};
 it('retains the actual nonzero-default text-to-output chain and complete manual source inventory — UNRUN',()=>{
  const r=root();expect(Object.keys(r)).toEqual(['status','outputs','steps','tensors','texts']);
- expect(r.steps).toHaveLength(317);expect(r.tensors).toHaveLength(257);expect(r.tensors.reduce((n,t)=>n+t.values.length,0)).toBe(1157);expect(Object.keys(r.outputs)).toHaveLength(1189);expect(Object.keys(r.texts)).toHaveLength(80);
+ expect(r.steps).toHaveLength(317);expect(r.tensors).toHaveLength(257);expect(r.tensors.reduce((n,t)=>n+t.values.length,0)).toBe(1157);expect(Object.keys(r.outputs)).toHaveLength(1309);expect(Object.keys(r.texts)).toHaveLength(80);
  expect(r.outputs.forwardPasses).toBe(2);expect(r.outputs.observedTokens).toBe(2);expect(r.outputs.logicalTokens).toBe(3);expect(r.outputs.nativeElementaryCalls).toBe(36);expect(r.outputs.sqrtCalls).toBe(16);expect(r.outputs.expCalls).toBe(20);
  expect(words(r,'tokenizer_TargetIDs')).toEqual([256]);expect(words(r,'SelectedIds')).toEqual([256,256]);expect(words(r,'LogicalIds')).toEqual([256,256,256]);expect(words(r,'DecodedBytes')).toEqual([97,98,97,98,97,98]);expect(r.texts.decoded).toBe('ababab');
  expect(words(r,'forward0_ObservedIds')).toEqual([256]);expect(words(r,'forward1_ObservedIds')).toEqual([256,256]);expect(r.steps.some(s=>s.id.startsWith('capstone_forward2_'))).toBe(false);
@@ -44,8 +44,20 @@ it('retains all67 native occurrences across dimension-safe chunks on a forced tw
  for(const t of r.tensors){expect(t.shape.every(d=>d>=1&&d<=64)).toBe(true);expect(t.values.length).toBeLessThanOrEqual(4096);}
 });
 it('finishes all actual native work before the first external callback and publishes detached frozen records — UNRUN',()=>{
- const sqrt=vi.spyOn(Math,'sqrt'),exp=vi.spyOn(Math,'exp'),collector=capstoneTrace();const input={...DEFAULT_IV66};let callbacks=0;
+ const sqrt=vi.spyOn(Math,'sqrt'),exp=vi.spyOn(Math,'exp'),collector=capstoneTrace();const input:Record<string,string|number>={...DEFAULT_IV66};let callbacks=0;
  try{const result=evaluateCapstone(input,{...collector,add(...args:Parameters<typeof collector.add>){expect(sqrt).toHaveBeenCalledTimes(16);expect(exp).toHaveBeenCalledTimes(20);callbacks++;input.biasAB=-2;collector.add(...args);}},'Actual');
  expect(callbacks).toBe(317);expect(result.state.biasAB).toBe(0);expect(Object.isFrozen(result)).toBe(true);expect(Object.isFrozen(result.natives)).toBe(true);expect(Object.isFrozen(collector.steps[0])).toBe(true);expect(Object.isFrozen(result.tensors[0].values)).toBe(true);expect(sqrt).toHaveBeenCalledTimes(16);expect(exp).toHaveBeenCalledTimes(20);
  }finally{vi.restoreAllMocks();}
+});
+
+it('reaches the exact 510-frame capstone boundary and preserves publication prefixes at the 512-operation limit',()=>{
+ const patch={...zero,text:'aa',merges:2,outputs:2,positionScale:1,biasA:-2,biasB:-2,biasAB:-2,biasABAB:2,biasEOS:-2};
+ const r=root(patch);expect(words(r,'SelectedIds')).toEqual([257,257]);expect(words(r,'LogicalIds')).toEqual([97,97,257,257]);
+ expect(r.texts.decoded).toBe('aaabababab');expect(words(r,'DecodedBytes')).toHaveLength(10);expect(r.steps).toHaveLength(510);expect(r.outputs.frames).toBe(510);expect(Object.keys(r.outputs)).toHaveLength(2106);expect(r.outputs.nativeElementaryCalls).toBe(67);
+ const full=capstoneTrace();for(let i=0;i<2;i++)full.add(`seed${i}`,'Existing','x=x','Preserve earlier evidence.',{},{});
+ const result=evaluateCapstone({...DEFAULT_IV66,...patch},full,'Actual');expect(result.summary.frames).toBe(510);expect(full.steps).toHaveLength(512);
+ const stopped=capstoneTrace();for(let i=0;i<3;i++)stopped.add(`seed${i}`,'Existing','x=x','Preserve earlier evidence.',{},{});
+ expect(()=>evaluateCapstone({...DEFAULT_IV66,...patch},stopped,'Actual')).toThrow('At most 512 operations are supported.');
+ expect(stopped.steps).toHaveLength(512);expect(stopped.steps.slice(0,3).map(s=>s.id)).toEqual(['seed0','seed1','seed2']);
+ expect(stopped.steps.slice(3).map(s=>s.id)).toEqual(r.steps.slice(0,509).map(s=>s.id.replace(/^capstone_/,'Actual_')));
 });

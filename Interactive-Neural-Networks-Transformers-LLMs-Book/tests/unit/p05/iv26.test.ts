@@ -6,7 +6,7 @@ import { boundaries, byId, defined, detachedTrace, rejected, rounded, values } f
 import { fixtureValues, fullContract, type WeightedCase } from './b_support';
 
 describe('IV26 same full engine, allowed-key sets and complete weighted recomputation — UNRUN', () => {
-  test.each(fixture.cases as WeightedCase[])('$id', example => {
+  test.each<WeightedCase>(fixture.cases)('$id', example => {
     const s = { ...DEFAULT_IV26, ...example.patch }; fixtureValues(defined(deriveIV26, s), s, example);
   });
   test('chapter defaults and full results differ only through the declared mask state', () => {

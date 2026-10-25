@@ -389,7 +389,7 @@ test('IV58 keyboard disclosures, mobile scrolling, actual themes and observable 
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await expect(probe).toHaveCSS('transition-duration', '2s'); await expect(probe).toHaveCSS('animation-name', 'iv58-motion-probe');
   } finally {
-    await probe.evaluate(node => node.removeAttribute('data-iv58-motion-probe')); await motionStyle.evaluate(node => node.remove());
+    await probe.evaluate(node => node.removeAttribute('data-iv58-motion-probe')); await motionStyle.evaluate(node => node.parentNode?.removeChild(node));
     await page.emulateMedia({ reducedMotion: 'no-preference' });
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
