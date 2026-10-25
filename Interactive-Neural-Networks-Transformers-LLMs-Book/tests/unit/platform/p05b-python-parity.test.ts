@@ -1,17 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import iv25Fixture from '../../../fixtures/p05/iv25.json';
-import type { NumericalResult } from '../../../src/platform/numerics';
+import { transport } from '../p13/float_support';
 import { DEFAULT_IV25, deriveIV25 } from '../../../src/parts/p05/model/iv25';
 import { DEFAULT_IV26, deriveIV26 } from '../../../src/parts/p05/model/iv26';
 
-type Defined = Extract<NumericalResult,{status:'defined'}>;
-function numericRecord(r:Defined) {
-  return JSON.parse(JSON.stringify({outputs:r.outputs,
-    steps:r.steps.map(s=>({id:s.id,inputs:s.inputs,outputs:s.outputs,state:s.state})),
-    tensors:r.tensors.map(t=>({id:t.id,shape:t.shape,axes:t.axes,dtype:t.dtype,values:t.values,precision:t.precision})),
-  }));
-}
 // Fixed before execution: exact discrete/projection/raw records; 128eps for
 // conditioned transcendental records. Only normalization affected by a common
 // shift receives its actual allowed-logit conditioning; keys/order stay exact.
@@ -62,7 +55,7 @@ function valueFactor(record:any):number {
 function compare(actual:any,expected:any,record:any,exact:boolean,shift:number,magnitude:number,path='') {
   if(typeof expected==='number') {
     expect(typeof actual,path).toBe('number');expect(Number.isFinite(actual),path).toBe(true);
-    if(exact||exactField(path,record)||expected===0||actual===expected){expect(actual===expected,path).toBe(true);return;}
+    if(exact||exactField(path,record)||expected===0||Object.is(actual,expected)){expect(Object.is(actual,expected),path).toBe(true);return;}
     const scale=Math.max(Math.abs(actual),Math.abs(expected));
     const shifted=shift!==0&&shiftedField(path,record);
     const budget=(128*Number.EPSILON+(shifted?8*Number.EPSILON*(1+magnitude):0))*(shifted&&weightedField(path,record)?valueFactor(record):1);
@@ -76,6 +69,11 @@ function compare(actual:any,expected:any,record:any,exact:boolean,shift:number,m
   for(const key of Object.keys(expected))compare(actual[key],expected[key],record,exact,shift,magnitude,path?`${path}.${key}`:key);
 }
 const nonsymmetric={wq00:1,wq01:2,wq10:0,wq11:1,wk00:0,wk01:1,wk10:1,wk11:0,wv00:1,wv01:-1,wv10:2,wv11:0};
+// Probe float slots only: Python canonicalizes integer choices with int().
+const signedZeroPatches=[
+ {T:1,Dk:1,Dv:1,x000:-0,wq10:-0,wk10:-0,wv10:-0},
+ {T:1,Dk:1,Dv:1,x120:-0,wq01:-0,wk01:-0,wv01:-0,shift:-0},
+];
 const iv25TailPatches=[
  'tiny representable probability tails',
  'tiny representable weighted output',
@@ -86,18 +84,22 @@ const iv25TailPatches=[
  return example.patch;
 });
 const entries=[
- {id:'25',initial:DEFAULT_IV25,derive:deriveIV25,patches:[{},{...nonsymmetric},{B:2},{T:1,Dk:1,Dv:1},{B:2,T:2,Dk:1,Dv:2},{B:2,T:1,Dk:2,Dv:1},{mode:0},{mode:2,valid2:0},{mode:3,valid1:0},{shift:10000},{shift:-10000},{...nonsymmetric,shift:10000},{mode:2,valid0:0,valid1:0,valid2:0},{mode:3,valid0:0},...iv25TailPatches]},
- {id:'26',initial:DEFAULT_IV26,derive:deriveIV26,patches:[{},{mode:1},{mode:2,valid2:0},{mode:3,valid2:0},{...nonsymmetric},{B:2,T:2,Dk:1,Dv:1},{T:1,Dv:1},{wv00:-1,wv10:1},{mode:0,valid0:0,valid1:0,valid2:0},{shift:10000},{shift:-10000},{mode:2,valid0:0,valid1:0,valid2:0},{mode:3,valid0:0}]},
+ {id:'25',initial:DEFAULT_IV25,derive:deriveIV25,patches:[{},{...nonsymmetric},{B:2},{T:1,Dk:1,Dv:1},{B:2,T:2,Dk:1,Dv:2},{B:2,T:1,Dk:2,Dv:1},{mode:0},{mode:2,valid2:0},{mode:3,valid1:0},{shift:10000},{shift:-10000},{...nonsymmetric,shift:10000},{mode:2,valid0:0,valid1:0,valid2:0},{mode:3,valid0:0},...iv25TailPatches,...signedZeroPatches]},
+ {id:'26',initial:DEFAULT_IV26,derive:deriveIV26,patches:[{},{mode:1},{mode:2,valid2:0},{mode:3,valid2:0},{...nonsymmetric},{B:2,T:2,Dk:1,Dv:1},{T:1,Dv:1},{wv00:-1,wv10:1},{mode:0,valid0:0,valid1:0,valid2:0},{shift:10000},{shift:-10000},{mode:2,valid0:0,valid1:0,valid2:0},{mode:3,valid0:0},...signedZeroPatches]},
 ];
 describe('Part V protected full-attention Python/TS records — execution deferred',()=>{
  for(const entry of entries)for(const [index,patch]of entry.patches.entries())it(`IV-${entry.id} case ${index}`,()=>{
   const state={...entry.initial,...patch} as Record<string,number>,ts=entry.derive(state);
-  const run=spawnSync(process.env.BOOK_PYTHON||'python3',['-E',`code/python/p05/iv${entry.id}.py`,JSON.stringify(state)],{encoding:'utf8'});
+  const run=spawnSync(process.env.BOOK_PYTHON||'python3',['-E',`code/python/p05/iv${entry.id}.py`,transport(state)],{encoding:'utf8'});
   expect(run.error).toBeUndefined();expect(run.status,run.stderr).toBe(0);
   const python=JSON.parse(run.stdout);expect(python.status).toBe(ts.status);
   if(entry.id==='25'&&iv25TailPatches.some(required=>required===patch)){expect(ts.status).toBe('defined');expect(python.status).toBe('defined');}
+  if(signedZeroPatches.some(required=>required===patch)){expect(ts.status).toBe('defined');expect(python.status).toBe('defined');}
   if(ts.status==='unavailable'){expect(python.code).toBe(ts.code);expect(python.reason).toBeTruthy();return;}
-  const expected=numericRecord(ts);
-  compare(numericRecord(python),expected,expected,false,state.shift||0,shiftedMagnitude(expected));
+  for(const record of [ts,python]){
+   if(patch===signedZeroPatches[0])expect(Object.is(record.outputs.mix_0_0_0_product0,-0),'active weighted product must retain -0').toBe(true);
+   if(patch===signedZeroPatches[1])expect(Object.is(record.steps[0].inputs.x120,-0),'inactive setup slot must retain -0').toBe(true);
+  }
+  compare(python,ts,ts,false,state.shift||0,shiftedMagnitude(ts));
  });
 });

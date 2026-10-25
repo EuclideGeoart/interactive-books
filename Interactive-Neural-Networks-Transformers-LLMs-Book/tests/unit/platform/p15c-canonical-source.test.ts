@@ -288,7 +288,8 @@ dpath=root/'oracle/p15/iv61_exact.py';dspec=importlib.util.spec_from_file_locati
 d=importlib.util.module_from_spec(dspec);sys.modules[dspec.name]=d;dspec.loader.exec_module(d)
 def independent(packet):
     output,errors=io.StringIO(),io.StringIO()
-    assert d.main(['--verify','-'],io.StringIO(json.dumps(packet,allow_nan=False)),output,errors)==0 and not errors.getvalue()
+    status=d.main(['--verify','-'],io.StringIO(json.dumps(packet,allow_nan=False)),output,errors)
+    assert status==0 and not errors.getvalue(),(status,output.getvalue(),errors.getvalue())
     report=json.loads(output.getvalue())
     assert tuple(report)==('status','chapter','scope','helper')
     assert report==dict(status='verified-helper',chapter='IV-61',scope='complete-ordered-public-helper',helper=packet['state']['helper'])
@@ -479,6 +480,7 @@ try:
     assert ordinary and ordinary<=allowed,'Old59 task code ran in IV61 ordinary graph.'
     calls.clear();edges.clear();outer.clear()
     status,out,err=invoke(['--self-check'])
+    sys.setprofile(previous)
     assert status==0 and not out and not err
     outer_codes=[code for code in outer[1:] if code in {f.__code__ for f in terminals}]
     assert outer_codes==[f.__code__ for f in terminals]

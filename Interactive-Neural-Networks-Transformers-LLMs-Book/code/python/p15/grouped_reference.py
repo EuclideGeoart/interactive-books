@@ -484,7 +484,7 @@ def _serialize(graph, trace, prefix):
     trace.add(prefix + "_cache", "Count one layer of logical key and value payload",
               "keyElements=B*Tk*Hkv*Dk; valueElements=B*Tk*Hkv*Dv; totalElements=keyElements+valueElements; logicalBytes=totalElements*elementBytes; queryElements=B*Tq*Hq*Dk; scoreCells=B*Hq*Tq*Tk",
               "Add K and V once before multiplying by the analytical byte assumption. Q activations and score cells are separate counts, excluded from cache payload. Binary64 arithmetic and actual allocation do not change with elementBytes.",
-              dict(B=1, Tq=2, Tk=2, Hq=s["Hq"], Hkv=s["Hkv"], Dk=2, Dv=2, elementBytes=s["elementBytes"]), counts)
+              dict(B=1, Tq=2, Tk=2, Hq=s["Hq"], Hkv=s["Hkv"], Dk=2, Dv=2, elementBytes=s["elementBytes"]), dict(counts))
     shape, axes = [1, H, 2, 2], ["B", "Hq", "Tq", "Tk"]
     natives = e["natives"]
     tensors = [
