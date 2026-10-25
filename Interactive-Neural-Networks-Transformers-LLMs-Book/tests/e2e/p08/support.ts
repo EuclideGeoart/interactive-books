@@ -175,7 +175,7 @@ export async function controlsLifecycle(lab: Locator, chapter: 34 | 35 | 36, def
 }
 export async function keyboardViews(lab: Locator, selectors: [string, string][]) {
   const before = await records(lab), raw = await state(lab), prompt = await questions(lab).nth(2).locator('legend').textContent();
-  for (const [label, last] of selectors) await nativeEnd(view(lab).getByLabel(label, { exact: true }), last);
+  for (const [label, last] of selectors) await nativeEnd(view(lab).getByRole('combobox', { name: label, exact: true }), last);
   expect(await records(lab)).toEqual(before); expect(await state(lab)).toEqual(raw);
   await expect(questions(lab).nth(2).locator('legend')).toHaveText(prompt!);
   const picker = lab.getByLabel('Calculation step', { exact: true });

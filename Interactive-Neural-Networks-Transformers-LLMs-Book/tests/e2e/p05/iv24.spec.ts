@@ -16,7 +16,7 @@ test('IV24 causal ratios, actual row/trace operands, all five grades and live de
   actual.forEach((value, index) => expected[index] === 0 ? expect(value).toBe(0) : close(value, expected[index]));
   await projectionAlignment(lab, 0); await scoreAlignment(lab, 0, 0); await probabilityAlignment(lab, causal);
   await allFiveExercises(lab, [1, 2, 2, 0, 0], [/mask selects permitted key columns/, /key 2 is forbidden/, /Sum the stored terms in increasing key order/, /exact real arithmetic/, /rejects the whole derivation/]);
-  await nativeEnd(view(lab).getByLabel('Query row to inspect', { exact: true }), '2');
+  await nativeEnd(view(lab).getByRole('combobox', { name: 'Query row to inspect', exact: true }), '2');
   await trace(lab, 'Batch 0: masked key-axis softmax for query 2'); await clearedGrades(lab);
   const rowRecords = await records(lab);
   expect(await frame(lab, 'Outputs')).toEqual(Object.fromEntries(Object.entries(rowRecords).filter(([key]) => key.startsWith('row_0_2_')).map(([key, value]) => [key.slice('row_0_2_'.length), value])));
@@ -24,7 +24,7 @@ test('IV24 causal ratios, actual row/trace operands, all five grades and live de
   await expect(traceSpeech(lab)).toContainText('denominator ');
   await expect(table(lab, 'batch 0 query 2 stable softmax arithmetic').locator('tr[aria-current="true"]')).toHaveCount(3);
   await probabilityAlignment(lab, causal, 0, 2); await scoreAlignment(lab, 0, 2);
-  await view(lab).getByLabel('Query row to inspect', { exact: true }).selectOption('0');
+  await view(lab).getByRole('combobox', { name: 'Query row to inspect', exact: true }).selectOption('0');
   await expect(table(lab, 'batch 0 probability heatmap and allowed cells').locator('tr[aria-current="true"] th')).toHaveText('Query 0 (selected)');
   // The independent trace still points at query 2; query 0 must not inherit its highlight.
   await expect(table(lab, 'batch 0 query 0 stable softmax arithmetic').locator('tr[aria-current="true"]')).toHaveCount(0);
@@ -48,13 +48,13 @@ test('IV24 every mask family, shared batch validity, retained queries and curren
   await probabilityAlignment(lab, causal);
   await control(lab, 'mode').selectOption('0'); await probabilityAlignment(lab, allKeys);
   await control(lab, 'mode').selectOption('2'); await probabilityAlignment(lab, padding);
-  await view(lab).getByLabel('Query row to inspect', { exact: true }).selectOption('1');
+  await view(lab).getByRole('combobox', { name: 'Query row to inspect', exact: true }).selectOption('1');
   await probabilityAlignment(lab, padding, 0, 1);
   await expect(table(lab, 'batch 0 probability heatmap and allowed cells').locator('tr[aria-current="true"] th')).toHaveText('Query 1 (selected)');
   await control(lab, 'mode').selectOption('3'); await probabilityAlignment(lab, combined, 0, 1);
   await nativeEnd(control(lab, 'B'), '2');
-  await nativeEnd(view(lab).getByLabel('Batch to inspect', { exact: true }), '1');
-  await nativeEnd(view(lab).getByLabel('Query row to inspect', { exact: true }), '2');
+  await nativeEnd(view(lab).getByRole('combobox', { name: 'Batch to inspect', exact: true }), '1');
+  await nativeEnd(view(lab).getByRole('combobox', { name: 'Query row to inspect', exact: true }), '2');
   await expect(view(lab).getByRole('status')).toContainText('Showing batch 1, query 2 against all 3 active keys');
   await probabilityAlignment(lab, combined, 1, 2); await scoreAlignment(lab, 1, 2); await projectionAlignment(lab, 1);
   await trace(lab, 'Batch 1: masked key-axis softmax for query 2');
@@ -62,15 +62,15 @@ test('IV24 every mask family, shared batch validity, retained queries and curren
   await control(lab, 'shift').fill('10000');
   await preset(lab).click();
   for (const [key, value] of Object.entries({ B: '1', T: '3', Dk: '2', Dv: '2', mode: '3', valid1: '0', shift: '10000' })) await expect(control(lab, key)).toHaveValue(value);
-  await expect(view(lab).getByLabel('Batch to inspect', { exact: true })).toHaveValue('0');
+  await expect(view(lab).getByRole('combobox', { name: 'Batch to inspect', exact: true })).toHaveValue('0');
   await probabilityAlignment(lab, combined, 0, 2); await projectionAlignment(lab, 0);
   await control(lab, 'T').selectOption('2');
-  await expect(view(lab).getByLabel('Query row to inspect', { exact: true })).toHaveValue('1');
+  await expect(view(lab).getByRole('combobox', { name: 'Query row to inspect', exact: true })).toHaveValue('1');
   await probabilityAlignment(lab, [[true, false], [true, false]], 0, 1);
   await shape(lab, 'probabilities', 'B=1 × Query=2 × Key=2', 4);
   await control(lab, 'T').selectOption('1'); await control(lab, 'Dk').selectOption('1'); await control(lab, 'Dv').selectOption('1');
-  await expect(view(lab).getByLabel('Query row to inspect', { exact: true })).toHaveValue('0');
-  await expect(view(lab).getByLabel('Query row to inspect', { exact: true }).getByRole('option')).toHaveCount(1);
+  await expect(view(lab).getByRole('combobox', { name: 'Query row to inspect', exact: true })).toHaveValue('0');
+  await expect(view(lab).getByRole('combobox', { name: 'Query row to inspect', exact: true }).getByRole('option')).toHaveCount(1);
   await expect(view(lab).getByRole('heading', { name: /batch 1|query [12]/i })).toHaveCount(0);
   await shape(lab, 'probabilities', 'B=1 × Query=1 × Key=1', 1); await probabilityAlignment(lab, [[true]]);
   await expect(lab.getByLabel('Calculation step', { exact: true }).getByRole('option')).toHaveCount(6);
@@ -95,7 +95,7 @@ test('IV24 large common translations respect the predeclared owner bound and cau
         if (!causal[i][j]) expect(shifted[at]).toBe(0);
         else expect(Math.abs(shifted[at] - baseline[at])).toBeLessThanOrEqual(bound);
       }
-      await view(lab).getByLabel('Query row to inspect', { exact: true }).selectOption(String(i));
+      await view(lab).getByRole('combobox', { name: 'Query row to inspect', exact: true }).selectOption(String(i));
       await probabilityAlignment(lab, causal, 0, i);
     }
   }
@@ -103,7 +103,7 @@ test('IV24 large common translations respect the predeclared owner bound and cau
   await control(lab, 'x020').fill('-4'); await control(lab, 'x021').fill('4');
   expect((await tensorValues(lab, 'probabilities')).slice(0, 6)).toEqual(baseline.slice(0, 6));
   expect(await number(lab, 'score012')).not.toBe(scores[5]);
-  await view(lab).getByLabel('Query row to inspect', { exact: true }).selectOption('1');
+  await view(lab).getByRole('combobox', { name: 'Query row to inspect', exact: true }).selectOption('1');
   await probabilityAlignment(lab, causal, 0, 1);
   await control(lab, 'shift').fill('10000.1'); await expect(lab.getByRole('alert')).toContainText('finite number from -10000 to 10000');
   await expect(view(lab)).toHaveCount(0); await control(lab, 'shift').fill('0'); await probabilityAlignment(lab, causal);

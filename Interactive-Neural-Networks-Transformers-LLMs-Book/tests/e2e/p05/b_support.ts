@@ -5,15 +5,15 @@ export const valueTable = (lab: Locator, suffix: string) => valueView(lab).getBy
 export const contributions = (lab: Locator, b = 0, i = 0, f = 0) => valueTable(lab, `batch ${b} query ${i} feature ${f} weighted contributions`);
 
 export async function outputSelection(lab: Locator, b: number, i: number, f: number) {
-  await valueView(lab).getByLabel('Output batch to inspect', { exact: true }).selectOption(String(b));
-  await valueView(lab).getByLabel('Output query to inspect', { exact: true }).selectOption(String(i));
-  await valueView(lab).getByLabel('Output value feature to inspect', { exact: true }).selectOption(String(f));
+  await valueView(lab).getByRole('combobox', { name: 'Output batch to inspect', exact: true }).selectOption(String(b));
+  await valueView(lab).getByRole('combobox', { name: 'Output query to inspect', exact: true }).selectOption(String(i));
+  await valueView(lab).getByRole('combobox', { name: 'Output value feature to inspect', exact: true }).selectOption(String(f));
 }
 export async function weightedAlignment(lab: Locator, b = 0, i = 0, f = 0) {
   const o = await records(lab), B = o.B, T = o.T, Dv = o.Dv, id = `mix_${b}_${i}_${f}`;
   const V = await tensorValues(lab, 'V'), P = await tensorValues(lab, 'probabilities'), O = await tensorValues(lab, 'O'), allowed = await tensorText(lab, 'allowed');
   await shape(lab, 'O', `B=${B} × Query=${T} × Dv=${Dv}`, B * T * Dv);
-  await expect(valueView(lab).getByRole('status')).toContainText(`Output inspector: batch ${b}, query ${i}, value feature ${f}`);
+  await expect(valueView(lab).locator('p[role="status"][aria-live="polite"]')).toContainText(`Output inspector: batch ${b}, query ${i}, value feature ${f}`);
   const matrix = valueTable(lab, `batch ${b} complete O matrix`);
   await expect(matrix.locator('tbody tr')).toHaveCount(T); await expect(matrix.locator('thead th')).toHaveCount(Dv + 1);
   await expect(matrix.locator('tr[aria-current="true"] th')).toHaveText(`Query ${i} (selected)`);

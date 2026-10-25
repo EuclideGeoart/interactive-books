@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { allFiveExercises, clearedGrades, close, control, frame, nativeEnd, openLab, preset, probabilityAlignment, projectionAlignment, records, resetDefaults, responsiveTables, scoreAlignment, tensorValues, traceSpeech, uniqueOutputSelectors, view } from './support';
+import { allFiveExercises, clearedGrades, close, control, frame, inspector, nativeEnd, openLab, preset, probabilityAlignment, projectionAlignment, records, resetDefaults, responsiveTables, scoreAlignment, tensorValues, traceSpeech, uniqueOutputSelectors, view } from './support';
 import { contributions, outputSelection, resetB, valueView, weightedAlignment, weightedTrace } from './b_support';
 
 const slug = 'self-attention-complete-numerical-trace';
@@ -20,11 +20,16 @@ test('IV25 default full reference, every output coordinate and ten-way trace/rec
   }
   await clearedGrades(lab);
   // Independent presentation selectors must label their own actual coordinates.
-  await expect(view(lab).getByLabel('Query row to inspect', { exact: true })).toHaveValue('0');
+  await expect(view(lab).getByRole('combobox', { name: 'Query row to inspect', exact: true })).toHaveValue('0');
   await probabilityAlignment(lab, causal); await scoreAlignment(lab, 0, 0);
   await outputSelection(lab, 0, 0, 0);
   await expect(contributions(lab).locator('tr[aria-current="true"]')).toHaveCount(0);
-  await resetDefaults(lab, true); await uniqueOutputSelectors(lab); await responsiveTables(page, lab);
+  await resetDefaults(lab, true); await uniqueOutputSelectors(lab);
+});
+
+test('IV25 every actual table remains contained, focusable and scrollable at all reference widths', async ({ page }) => {
+  const lab = await openLab(page, 'IV-25', slug);
+  await inspector(lab); await responsiveTables(page, lab);
 });
 
 test('IV25 nonsymmetric signed values, WV dependency and causal future exclusion use actual outputs — UNRUN', async ({ page }) => {
@@ -49,28 +54,28 @@ test('IV25 nonsymmetric signed values, WV dependency and causal future exclusion
 test('IV25 B2, unequal widths, keyboard selectors, T1 and clamping expose only active records — UNRUN', async ({ page }) => {
   const lab = await openLab(page, 'IV-25', slug);
   await nativeEnd(control(lab, 'B'), '2');
-  await nativeEnd(valueView(lab).getByLabel('Output batch to inspect', { exact: true }), '1');
-  await nativeEnd(valueView(lab).getByLabel('Output query to inspect', { exact: true }), '2');
-  await nativeEnd(valueView(lab).getByLabel('Output value feature to inspect', { exact: true }), '1');
+  await nativeEnd(valueView(lab).getByRole('combobox', { name: 'Output batch to inspect', exact: true }), '1');
+  await nativeEnd(valueView(lab).getByRole('combobox', { name: 'Output query to inspect', exact: true }), '2');
+  await nativeEnd(valueView(lab).getByRole('combobox', { name: 'Output value feature to inspect', exact: true }), '1');
   await weightedAlignment(lab, 1, 2, 1); await weightedTrace(lab, 1, 2, 1);
   await control(lab, 'Dk').selectOption('1'); await weightedAlignment(lab, 1, 2, 1);
   await control(lab, 'Dv').selectOption('1');
-  await expect(valueView(lab).getByLabel('Output value feature to inspect', { exact: true })).toHaveValue('0');
+  await expect(valueView(lab).getByRole('combobox', { name: 'Output value feature to inspect', exact: true })).toHaveValue('0');
   await weightedAlignment(lab, 1, 2, 0);
   await control(lab, 'T').selectOption('1');
-  await expect(valueView(lab).getByLabel('Output query to inspect', { exact: true })).toHaveValue('0');
+  await expect(valueView(lab).getByRole('combobox', { name: 'Output query to inspect', exact: true })).toHaveValue('0');
   await weightedAlignment(lab, 1, 0, 0); expect(await tensorValues(lab, 'O')).toEqual(await tensorValues(lab, 'V'));
   await control(lab, 'B').selectOption('1'); await weightedAlignment(lab);
   const actual = await records(lab); expect(actual).not.toHaveProperty('o100'); expect(actual).not.toHaveProperty('mix_0_1_0_value');
   await expect(valueView(lab).getByRole('heading', { name: /O\[[^\]]*,[12],/ })).toHaveCount(0);
 });
 
-test('IV25 all 33 editable scalars reset saved trace and corrective answers, including inactive inputs — UNRUN', async ({ page }) => {
+for (let start = 0; start < 33; start += 6) test(`IV25 editable scalar coverage ${start + 1}–${Math.min(start + 6, 33)} of 33 resets trace and answers, including inactive inputs`, async ({ page }) => {
   const lab = await openLab(page, 'IV-25', slug);
   const controls = control(lab, 'B').locator('..').locator('..').locator(':scope > label > [name]');
   await expect(controls).toHaveCount(33);
   const keys = await controls.evaluateAll(elements => elements.map(element => element.getAttribute('name')!));
-  for (const key of keys) {
+  for (const key of keys.slice(start, start + 6)) {
     await resetB(lab, 1);
     await weightedTrace(lab, 0, 2, 1);
     const question = lab.getByRole('region', { name: 'Five graded exercises', exact: true }).getByRole('group').first();

@@ -150,14 +150,14 @@ export async function tinyProjection(lab: Locator, result: DefinedTextResult, al
   await expect(view).toContainText(`The first piece ${token(values('SequenceIDs')[0] as number)} is given.`);
   await expect(view).toContainText(`last-row prediction is ${token(result.outputs.nextID)} with probability ${String(result.outputs.nextProbability)}`);
   for (const t of allPositions ? ids.map((_, t) => t) : [T - 1]) {
-    await view.getByLabel('Observed position / attention query to inspect', { exact: true }).selectOption(String(t));
+    await view.getByRole('combobox', { name: 'Observed position / attention query to inspect', exact: true }).selectOption(String(t));
     for (const id of ['X', 'LN1', 'AttentionOutput', 'R1', 'LN2', 'F', 'Y']) {
       await expect(view.locator(`[data-tiny-stage="${id}"] td`).nth(0)).toHaveText(String(values(id)[t * 2]));
       await expect(view.locator(`[data-tiny-stage="${id}"] td`).nth(1)).toHaveText(String(values(id)[t * 2 + 1]));
     }
     await operations('Saved normalization and residual arithmetic', result.steps.filter(entry => entry.id.startsWith(`ln1_${t}_`) || entry.id.startsWith(`ln2_${t}_`) || entry.id.startsWith(`residual1_${t}_`) || entry.id.startsWith(`residual2_${t}_`)));
     for (const j of allPositions ? ids.map((_, j) => j) : [T - 1]) {
-      await view.getByLabel('Attention key position to inspect', { exact: true }).selectOption(String(j));
+      await view.getByRole('combobox', { name: 'Attention key position to inspect', exact: true }).selectOption(String(j));
       const rotation = table('Query and selected key pair rotations').locator('tbody tr');
       for (const [row, name, at] of [[0, 'Q', t], [1, 'K', j]] as const) {
         const rope = step(`rope_${name}_${at}`);
@@ -173,7 +173,7 @@ export async function tinyProjection(lab: Locator, result: DefinedTextResult, al
     for (let m = 0; m < 3; m++) await expect(table(`FFN hidden coordinates at position ${t}`).locator('tbody tr').nth(m).locator('th,td')).toHaveText([String(m), String(values('Z')[t * 3 + m]), String(values('Hidden')[t * 3 + m])]);
     await operations('Saved FFN arithmetic', result.steps.filter(entry => entry.id.startsWith(`ffn_hidden_0_${t}_`) || entry.id.startsWith(`ffn_relu_0_${t}_`) || entry.id.startsWith(`ffn_output_0_${t}_`)));
     for (const c of allPositions ? classIDs.map((_, c) => c) : [V - 1]) {
-      await view.getByLabel('Active compact readout class to inspect', { exact: true }).selectOption(String(c));
+      await view.getByRole('combobox', { name: 'Active compact readout class to inspect', exact: true }).selectOption(String(c));
       await expect(view.getByRole('status')).toContainText(`Inspecting observed position ${t}, key ${T - 1} and compact class ${c}.`);
       for (const [col, id] of classIDs.entries()) await expect(view.locator(`[data-tiny-class="${col}"]`).locator('th,td')).toHaveText([
         `${col} / ${token(id)}`, ...['Logits', 'Shifted', 'Terms', 'P'].map(name => String(values(name)[t * V + col])), values('TargetRows')[t] === col ? 'Yes' : 'No', String(values('dLogits')[t * V + col]),

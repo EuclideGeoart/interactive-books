@@ -144,8 +144,8 @@ test('IV34 all five actual corrective answers and explanatory live options follo
     expect(o.compare_0_1_difference).toBe(o.difference01);
   }
   await liveOptions(); await allFiveExercises(lab, answers, reasoning);
-  await nativeEnd(view(lab).getByLabel('Token / new slot to inspect', { exact: true }), '2');
-  await nativeEnd(view(lab).getByLabel('Feature coordinate to inspect', { exact: true }), '1');
+  await nativeEnd(view(lab).getByRole('combobox', { name: 'Token / new slot to inspect', exact: true }), '2');
+  await nativeEnd(view(lab).getByRole('combobox', { name: 'Feature coordinate to inspect', exact: true }), '1');
   await liveOptions(); await expect(questions(lab).getByRole('status')).toHaveCount(5);
   await edit(lab, { signal: 1 }); await clearedGrades(lab); await liveOptions();
   expect((await records(lab)).difference01).toBeLessThan(0); await allFiveExercises(lab, answers, reasoning);

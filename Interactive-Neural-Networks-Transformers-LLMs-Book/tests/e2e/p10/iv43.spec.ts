@@ -204,9 +204,9 @@ test('IV43 all five actual prompts/options/answers/corrections and live T1/T2/T3
     if (patch.text === 'a') expect(source[2].explanation).toContain('first encoded piece is given');
     await exercise(lab, source[1], 1); await exercise(lab, source[2], 2);
     // View-only selectors preserve both the answers and original question operands.
-    await tinyView(lab).getByLabel('Observed position / attention query to inspect', { exact: true }).selectOption(String(live.outputs.contextLength - 1));
-    await tinyView(lab).getByLabel('Attention key position to inspect', { exact: true }).selectOption(String(live.outputs.contextLength - 1));
-    await tinyView(lab).getByLabel('Active compact readout class to inspect', { exact: true }).selectOption(String(live.outputs.classCount - 1));
+    await tinyView(lab).getByRole('combobox', { name: 'Observed position / attention query to inspect', exact: true }).selectOption(String(live.outputs.contextLength - 1));
+    await tinyView(lab).getByRole('combobox', { name: 'Attention key position to inspect', exact: true }).selectOption(String(live.outputs.contextLength - 1));
+    await tinyView(lab).getByRole('combobox', { name: 'Active compact readout class to inspect', exact: true }).selectOption(String(live.outputs.classCount - 1));
     await expect(questions(lab).getByRole('status')).toHaveCount(2);
     await expect(questions(lab).nth(2).locator('legend')).toHaveText(`3. ${source[2].prompt}`);
     await lab.getByRole('button', { name: 'Next step', exact: true }).click(); await clearedGrades(lab);
@@ -214,13 +214,13 @@ test('IV43 all five actual prompts/options/answers/corrections and live T1/T2/T3
   }
   // Shrink T3/V4 to T1/V3; selectors clamp, without requiring a remount/reset.
   await edit(lab, { text: 'ababab', merges: 1 });
-  await tinyView(lab).getByLabel('Observed position / attention query to inspect', { exact: true }).selectOption('2');
-  await tinyView(lab).getByLabel('Attention key position to inspect', { exact: true }).selectOption('2');
-  await tinyView(lab).getByLabel('Active compact readout class to inspect', { exact: true }).selectOption('3');
+  await tinyView(lab).getByRole('combobox', { name: 'Observed position / attention query to inspect', exact: true }).selectOption('2');
+  await tinyView(lab).getByRole('combobox', { name: 'Attention key position to inspect', exact: true }).selectOption('2');
+  await tinyView(lab).getByRole('combobox', { name: 'Active compact readout class to inspect', exact: true }).selectOption('3');
   await edit(lab, { text: 'a', merges: 0 });
-  await expect(tinyView(lab).getByLabel('Observed position / attention query to inspect', { exact: true })).toHaveValue('0');
-  await expect(tinyView(lab).getByLabel('Attention key position to inspect', { exact: true })).toHaveValue('0');
-  await expect(tinyView(lab).getByLabel('Active compact readout class to inspect', { exact: true })).toHaveValue('2');
+  await expect(tinyView(lab).getByRole('combobox', { name: 'Observed position / attention query to inspect', exact: true })).toHaveValue('0');
+  await expect(tinyView(lab).getByRole('combobox', { name: 'Attention key position to inspect', exact: true })).toHaveValue('0');
+  await expect(tinyView(lab).getByRole('combobox', { name: 'Active compact readout class to inspect', exact: true })).toHaveValue('2');
   await reset(lab, initial43);
   for (const [index, question] of actual.entries()) await exercise(lab, question, index);
   await reset(lab, initial43); await clearedGrades(lab);

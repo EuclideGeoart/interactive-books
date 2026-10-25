@@ -86,7 +86,7 @@ test('IV32 native selector keys, view-only state, all B/T shapes and clamping â€
   const lab = await openLab(page, 'IV-32', slug);
   await nativeEnd(control(lab, 'B'), '2');
   const before = await records(lab), raw = await state(lab), live = await questions(lab).nth(2).locator('legend').textContent();
-  for (const [label, value] of [['FFN batch to inspect', '1'], ['FFN token to inspect', '2'], ['FFN output coordinate to inspect', '1']]) await nativeEnd(ffnView(lab, 32).getByLabel(label, { exact: true }), value);
+  for (const [label, value] of [['FFN batch to inspect', '1'], ['FFN token to inspect', '2'], ['FFN output coordinate to inspect', '1']]) await nativeEnd(ffnView(lab, 32).getByRole('combobox', { name: label, exact: true }), value);
   expect(await records(lab)).toEqual(before); expect(await state(lab)).toEqual(raw);
   await expect(questions(lab).nth(2).locator('legend')).toHaveText(live!);
   await trace(lab, 'FFN output [0,0,0]');
@@ -96,8 +96,8 @@ test('IV32 native selector keys, view-only state, all B/T shapes and clamping â€
     expect(await traceLabels(lab)).toEqual(['Validate all position-wise FFN inputs', ...ffnLabels(B, T)]);
   }
   await ffnSelection(lab, 32, 1, 2, 1); await edit(lab, { B: 1, T: 1 });
-  for (const label of ['FFN batch to inspect', 'FFN token to inspect']) await expect(ffnView(lab, 32).getByLabel(label, { exact: true })).toHaveValue('0');
-  await expect(ffnView(lab, 32).getByLabel('FFN output coordinate to inspect', { exact: true })).toHaveValue('1');
+  for (const label of ['FFN batch to inspect', 'FFN token to inspect']) await expect(ffnView(lab, 32).getByRole('combobox', { name: label, exact: true })).toHaveValue('0');
+  await expect(ffnView(lab, 32).getByRole('combobox', { name: 'FFN output coordinate to inspect', exact: true })).toHaveValue('1');
   expect(await records(lab)).not.toHaveProperty('f010');
   expect(await records(lab)).not.toHaveProperty('ffn_output_1_2_1_value');
   await nativeEnd(lab.getByLabel('Calculation step', { exact: true }), '8');

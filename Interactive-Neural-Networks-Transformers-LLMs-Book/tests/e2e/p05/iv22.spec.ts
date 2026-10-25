@@ -45,7 +45,7 @@ test('IV22 edits real projections, exposes both operands, grades all five and re
 test('IV22 native batch control, active widths/prefix, inactive invalid slot and mobile tables — unexecuted', async ({ page }) => {
   const lab = await openLab(page, 'IV-22', slug);
   await nativeEnd(control(lab, 'B'), '2');
-  await nativeEnd(view(lab).getByLabel('Batch to inspect', { exact: true }), '1');
+  await nativeEnd(view(lab).getByRole('combobox', { name: 'Batch to inspect', exact: true }), '1');
   await expect(view(lab).getByRole('status')).toContainText('Showing batch 1, all 3 active token rows');
   await expect(matrix(lab, 'X', 1).locator('tbody td')).toHaveText(['1', '1', '-1', '0', '0', '2']);
   await control(lab, 'x100').fill('2'); await projectionAlignment(lab, 1);
@@ -55,8 +55,8 @@ test('IV22 native batch control, active widths/prefix, inactive invalid slot and
   await shape(lab, 'Q', 'B=2 × T=2 × Dk=1', 4); await shape(lab, 'V', 'B=2 × T=2 × Dv=1', 4);
   await shape(lab, 'WQ', 'D=2 × Dk=1', 2); await projectionAlignment(lab, 1);
   await control(lab, 'B').selectOption('1'); await control(lab, 'T').selectOption('1');
-  await expect(view(lab).getByLabel('Batch to inspect', { exact: true })).toHaveValue('0');
-  await expect(view(lab).getByLabel('Batch to inspect', { exact: true }).getByRole('option')).toHaveCount(1);
+  await expect(view(lab).getByRole('combobox', { name: 'Batch to inspect', exact: true })).toHaveValue('0');
+  await expect(view(lab).getByRole('combobox', { name: 'Batch to inspect', exact: true }).getByRole('option')).toHaveCount(1);
   await expect(view(lab).getByRole('status')).toContainText('Showing batch 0, all 1 active token rows');
   await expect(view(lab).getByRole('heading', { name: /batch 1/ })).toHaveCount(0);
   await shape(lab, 'Q', 'B=1 × T=1 × Dk=1', 1); await projectionAlignment(lab, 0);

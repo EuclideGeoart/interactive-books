@@ -129,10 +129,10 @@ test('IV29 H1 equivalence stops at OHeads until the active WO is explicitly iden
 test('IV29 native final-coordinate key, shrinking dimensions, T1 and whole-result mask failure — UNRUN', async ({ page }) => {
   const lab = await openLab(page, 'IV-29', slug), defaults = await state(lab);
   for (const key of ['B', 'Dk', 'Dv']) await nativeEnd(control(lab, key), '2');
-  for (const [label, value] of [['Batch to inspect', '1'], ['Head to inspect', '1'], ['Token / query to inspect', '2'], ['Within-head value feature to inspect', '1'], ['Final output coordinate to inspect', '1']]) await nativeEnd(view(lab).getByLabel(label, { exact: true }), value);
+  for (const [label, value] of [['Batch to inspect', '1'], ['Head to inspect', '1'], ['Token / query to inspect', '2'], ['Within-head value feature to inspect', '1'], ['Final output coordinate to inspect', '1']]) await nativeEnd(view(lab).getByRole('combobox', { name: label, exact: true }), value);
   await edit(lab, { B: 1, H: 1, T: 1, Dv: 1 });
-  for (const label of ['Batch to inspect', 'Head to inspect', 'Token / query to inspect', 'Within-head value feature to inspect']) await expect(view(lab).getByLabel(label, { exact: true })).toHaveValue('0');
-  await expect(view(lab).getByLabel('Final output coordinate to inspect', { exact: true })).toHaveValue('1');
+  for (const label of ['Batch to inspect', 'Head to inspect', 'Token / query to inspect', 'Within-head value feature to inspect']) await expect(view(lab).getByRole('combobox', { name: label, exact: true })).toHaveValue('0');
+  await expect(view(lab).getByRole('combobox', { name: 'Final output coordinate to inspect', exact: true })).toHaveValue('1');
   expect(await tensorValues(lab, 'probabilities')).toEqual([1]); expect(await tensorValues(lab, 'C')).toEqual([1]); expect(await tensorValues(lab, 'Y')).toEqual([1, 1]);
   await joined(lab); await inventory(lab, 29);
   const active = await records(lab); expect(active).not.toHaveProperty('c001'); expect(active).not.toHaveProperty('y010'); expect(active).not.toHaveProperty('concat_0_0_1_0_value');

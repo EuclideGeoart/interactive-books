@@ -23,7 +23,7 @@ test('IV26 four mask families perform actual full recomputation and all five cor
     for (const id of ['Q', 'K', 'V', 'scores']) expect(await tensorValues(lab, id)).toEqual(projections[id]);
     (await tensorValues(lab, 'O')).forEach((value, at) => example.O[at] === 0 ? expect(value).toBe(0) : close(value, example.O[at]));
     for (let i = 0; i < 3; i++) {
-      await view(lab).getByLabel('Query row to inspect', { exact: true }).selectOption(String(i)); await probabilityAlignment(lab, example.mask, 0, i);
+      await view(lab).getByRole('combobox', { name: 'Query row to inspect', exact: true }).selectOption(String(i)); await probabilityAlignment(lab, example.mask, 0, i);
       for (let f = 0; f < 2; f++) { await outputSelection(lab, 0, i, f); await weightedAlignment(lab, 0, i, f); }
     }
   }
@@ -52,7 +52,7 @@ test('IV26 shared padding validity, valid zero vectors, and allowed underflow re
   await control(lab, 'mode').selectOption('2'); await control(lab, 'valid0').selectOption('0');
   expect((await tensorValues(lab, 'probabilities'))[0]).toBe(0); expect(await tensorValues(lab, 'O')).not.toEqual(zero);
   await control(lab, 'B').selectOption('2'); await control(lab, 'valid2').selectOption('0');
-  await view(lab).getByLabel('Batch to inspect', { exact: true }).selectOption('1');
+  await view(lab).getByRole('combobox', { name: 'Batch to inspect', exact: true }).selectOption('1');
   await probabilityAlignment(lab, [[false, true, false], [false, true, false], [false, true, false]], 1);
   await projectionAlignment(lab, 1); await outputSelection(lab, 1, 2, 1); await weightedAlignment(lab, 1, 2, 1);
   await resetB(lab, 0); await outputSelection(lab, 0, 0, 0);

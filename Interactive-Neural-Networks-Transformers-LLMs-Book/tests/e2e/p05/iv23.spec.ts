@@ -14,14 +14,14 @@ test('IV23 actual dot operands/scaling, nonsymmetric and asymmetric maps, live g
   await expect(live.locator('legend')).toContainText('raw=2');
   await expect(live.getByRole('radio').nth(1).locator('..')).toHaveText(String(value));
   await live.getByRole('radio').nth(1).check(); await expect(live.getByRole('status')).toContainText(`gives ${value}`);
-  await view(lab).getByLabel('Query row to inspect', { exact: true }).selectOption('2');
+  await view(lab).getByRole('combobox', { name: 'Query row to inspect', exact: true }).selectOption('2');
   await trace(lab, 'Batch 0: query 2 against key 1');
   expect(await frame(lab, 'Inputs')).toEqual({ b: 0, i: 2, j: 1, Dk: 2, divisor: Math.sqrt(2), q0: 2, k0: 0, q1: 1, k1: 1 });
   expect(await frame(lab, 'Outputs')).toEqual({ product0: 0, product1: 1, raw: 1, score: 1 / Math.sqrt(2) });
   await expect(traceSpeech(lab)).toContainText('raw 1'); await expect(traceSpeech(lab)).toContainText('score ');
   await expect(table(lab, 'batch 0 query 2 score operands').locator('tr[aria-current="true"] th')).toHaveText('1');
   await scoreAlignment(lab, 0, 2);
-  await preset(lab).click(); await view(lab).getByLabel('Query row to inspect', { exact: true }).selectOption('0');
+  await preset(lab).click(); await view(lab).getByRole('combobox', { name: 'Query row to inspect', exact: true }).selectOption('0');
   expect(await tensorValues(lab, 'raw')).toEqual([2, 1, 3, 1, 0, 1, 3, 1, 4]);
   await projectionAlignment(lab, 0); await scoreAlignment(lab, 0, 0);
   // The signed preset itself has symmetric scores; identity WK exposes the orientation.
@@ -48,8 +48,8 @@ test('IV23 signed/zero/repeated keys and independent batches, selected row clamp
   await control(lab, 'x021').fill('0'); await control(lab, 'x000').fill('1');
   expect(await number(lab, 'score001')).toBe(await number(lab, 'score002'));
   await nativeEnd(control(lab, 'B'), '2');
-  await nativeEnd(view(lab).getByLabel('Batch to inspect', { exact: true }), '1');
-  await nativeEnd(view(lab).getByLabel('Query row to inspect', { exact: true }), '2');
+  await nativeEnd(view(lab).getByRole('combobox', { name: 'Batch to inspect', exact: true }), '1');
+  await nativeEnd(view(lab).getByRole('combobox', { name: 'Query row to inspect', exact: true }), '2');
   await expect(view(lab).getByRole('status')).toContainText('Showing batch 1, query 2 against all 3 active keys');
   await trace(lab, 'Batch 1: query 2 against key 2');
   await expect(table(lab, 'batch 1 query 2 score operands').locator('tr[aria-current="true"] th')).toHaveText('2');
@@ -58,13 +58,13 @@ test('IV23 signed/zero/repeated keys and independent batches, selected row clamp
   await control(lab, 'x100').fill('3'); expect((await tensorValues(lab, 'scores')).slice(0, 9)).toEqual(before);
   await scoreAlignment(lab, 1, 2);
   await control(lab, 'T').selectOption('2');
-  await expect(view(lab).getByLabel('Query row to inspect', { exact: true })).toHaveValue('1');
+  await expect(view(lab).getByRole('combobox', { name: 'Query row to inspect', exact: true })).toHaveValue('1');
   await scoreAlignment(lab, 1, 1); await shape(lab, 'scores', 'B=2 × Query=2 × Key=2', 8);
   await control(lab, 'B').selectOption('1'); await control(lab, 'T').selectOption('1');
   await control(lab, 'Dk').selectOption('1'); await control(lab, 'Dv').selectOption('1');
-  await expect(view(lab).getByLabel('Batch to inspect', { exact: true })).toHaveValue('0');
-  await expect(view(lab).getByLabel('Query row to inspect', { exact: true })).toHaveValue('0');
-  await expect(view(lab).getByLabel('Query row to inspect', { exact: true }).getByRole('option')).toHaveCount(1);
+  await expect(view(lab).getByRole('combobox', { name: 'Batch to inspect', exact: true })).toHaveValue('0');
+  await expect(view(lab).getByRole('combobox', { name: 'Query row to inspect', exact: true })).toHaveValue('0');
+  await expect(view(lab).getByRole('combobox', { name: 'Query row to inspect', exact: true }).getByRole('option')).toHaveCount(1);
   await expect(view(lab).getByRole('heading', { name: /Batch 1|query 2/ })).toHaveCount(0);
   await expect(matrix(lab, 'scores').locator('tbody tr')).toHaveCount(1);
   await shape(lab, 'scores', 'B=1 × Query=1 × Key=1', 1); await scoreAlignment(lab, 0, 0);

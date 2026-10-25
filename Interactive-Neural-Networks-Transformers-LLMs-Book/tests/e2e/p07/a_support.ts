@@ -20,7 +20,7 @@ export const table = (lab: Locator, label: string) => view(lab).getByRole('regio
 
 export async function selectView(lab: Locator, b = 0, t = 0, d = 0) {
   for (const [label, value] of [['Batch to inspect', b], ['Token to inspect', t], ['Output / feature coordinate to inspect', d]] as const)
-    await view(lab).getByLabel(label, { exact: true }).selectOption(String(value));
+    await view(lab).getByRole('combobox', { name: label, exact: true }).selectOption(String(value));
   await expect(view(lab).getByRole('status')).toContainText(`Showing batch ${b}, token ${t}, feature ${d}.`);
 }
 
@@ -99,7 +99,7 @@ export async function controlsAndTables(page: Page, lab: Locator, stage: 30 | 31
   await nativeEnd(control(lab, 'B'), '2');
   const before = await records(lab), inputs = await state(lab), prompt = await questions(lab).nth(2).locator('legend').textContent();
   for (const [label, value] of [['Batch to inspect', '1'], ['Token to inspect', '2'], ['Output / feature coordinate to inspect', '1']])
-    await nativeEnd(view(lab).getByLabel(label, { exact: true }), value);
+    await nativeEnd(view(lab).getByRole('combobox', { name: label, exact: true }), value);
   expect(await records(lab)).toEqual(before); expect(await state(lab)).toEqual(inputs);
   await expect(questions(lab).nth(2).locator('legend')).toHaveText(prompt!);
   await trace(lab, stage === 30 ? 'F[0,0,0]: two products and a bias' : 'ln_0_0: feature-only mean and population variance');
@@ -108,9 +108,9 @@ export async function controlsAndTables(page: Page, lab: Locator, stage: 30 | 31
     await edit(lab, { B, T }); await inventory(lab, stage);
   }
   await selectView(lab, 1, 2, 1); await edit(lab, { B: 1, T: 1 });
-  await expect(view(lab).getByLabel('Batch to inspect', { exact: true })).toHaveValue('0');
-  await expect(view(lab).getByLabel('Token to inspect', { exact: true })).toHaveValue('0');
-  await expect(view(lab).getByLabel('Output / feature coordinate to inspect', { exact: true })).toHaveValue('1');
+  await expect(view(lab).getByRole('combobox', { name: 'Batch to inspect', exact: true })).toHaveValue('0');
+  await expect(view(lab).getByRole('combobox', { name: 'Token to inspect', exact: true })).toHaveValue('0');
+  await expect(view(lab).getByRole('combobox', { name: 'Output / feature coordinate to inspect', exact: true })).toHaveValue('1');
   expect(await records(lab)).not.toHaveProperty(stage === 30 ? 'y010' : 'ln010');
   await reset(lab, defaults); await selectView(lab); await inspector(lab);
   const wrappers = lab.locator('.table-scroll');

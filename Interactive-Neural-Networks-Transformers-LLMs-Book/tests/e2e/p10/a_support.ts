@@ -95,7 +95,7 @@ export async function projection(lab: Locator, result: NumericalResult, everyFra
   }
   const rowCount = chapter === 40 ? expected.outputs.contextLength : 3;
   for (let t = 0; t < rowCount; t++) {
-    await view(lab).getByLabel('Physical position / loss row to inspect', { exact: true }).selectOption(String(t));
+    await view(lab).getByRole('combobox', { name: 'Physical position / loss row to inspect', exact: true }).selectOption(String(t));
     const k = chapter === 41 ? values(expected, 'ComputedPositions').indexOf(t) : t;
     const rowSteps = expected.steps.filter(step => step.id.startsWith(`row_${t}_`));
     const saved = table(lab, chapter, `Saved operations for physical row ${t}`);
@@ -112,7 +112,7 @@ export async function projection(lab: Locator, result: NumericalResult, everyFra
       await expect(table(lab, chapter, 'Compact computed rows map back to physical positions').locator('tbody td')).toHaveText(map.map(String));
     }
     for (let c = 0; c < 3; c++) {
-      await view(lab).getByLabel('Compact prediction class to inspect', { exact: true }).selectOption(String(c));
+      await view(lab).getByRole('combobox', { name: 'Compact prediction class to inspect', exact: true }).selectOption(String(c));
       await expect(view(lab).getByRole('status')).toContainText(`Inspecting physical row ${t}, compact class ${c}.`);
       if (k < 0) {
         await expect(view(lab).locator('[data-language-uncomputed="true"]')).toContainText('There is no class probability, NLL or numeric tensor row');
@@ -141,9 +141,9 @@ export async function projection(lab: Locator, result: NumericalResult, everyFra
     expect(Object.keys(step)).toEqual(['id', 'label', 'equation', 'explanation', 'inputs', 'outputs']);
     if (!everyFrame) continue;
     const match = /^row_(\d+)_/.exec(step.id) || /^gradient_(\d+)_/.exec(step.id);
-    if (match) await view(lab).getByLabel('Physical position / loss row to inspect', { exact: true }).selectOption(match[1]);
+    if (match) await view(lab).getByRole('combobox', { name: 'Physical position / loss row to inspect', exact: true }).selectOption(match[1]);
     const gradient = /^gradient_\d+_(\d+)$/.exec(step.id);
-    if (gradient) await view(lab).getByLabel('Compact prediction class to inspect', { exact: true }).selectOption(gradient[1]);
+    if (gradient) await view(lab).getByRole('combobox', { name: 'Compact prediction class to inspect', exact: true }).selectOption(gradient[1]);
     await picker(lab).selectOption(String(index));
     await expect(lab.locator('.trace > h3')).toHaveText(step.label);
     await expect(lab.locator('.trace > .equation')).toHaveText(step.equation);
@@ -178,7 +178,7 @@ export async function lifecycle(lab: Locator, initial: Record<string, number>, f
   const before = await records(lab), raw = await state(lab), prompt = await questions(lab).nth(2).locator('legend').textContent();
   const radio = questions(lab).first().getByRole('radio').nth(firstAnswer);
   await radio.focus(); await radio.press('Space'); await expect(radio).toBeChecked();
-  for (const label of ['Physical position / loss row to inspect', 'Compact prediction class to inspect']) await nativeEnd(view(lab).getByLabel(label, { exact: true }), '2');
+  for (const label of ['Physical position / loss row to inspect', 'Compact prediction class to inspect']) await nativeEnd(view(lab).getByRole('combobox', { name: label, exact: true }), '2');
   await expect(questions(lab).first().getByRole('status')).toContainText('Correct.');
   numericRecord(await records(lab), before); numericRecord(await state(lab), raw);
   await expect(questions(lab).nth(2).locator('legend')).toHaveText(prompt!);
@@ -247,7 +247,7 @@ export async function controlsLifecycle(lab: Locator, initial: Record<string, nu
 }
 export async function keyboardAndSources(page: Page, lab: Locator, chapter: 40 | 41 | 42) {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await view(lab).getByLabel("Physical position / loss row to inspect", { exact: true }).selectOption("0");
+  await view(lab).getByRole('combobox', { name: "Physical position / loss row to inspect", exact: true }).selectOption("0");
   const choice = control(lab, chapter === 40 ? 'T' : chapter === 41 ? 'm2' : 'y2');
   await nativeEnd(choice, chapter === 40 ? '3' : chapter === 41 ? '1' : '512');
   const key = chapter === 42 ? 'z00' : 'e00'; await edit(lab, { [key]: 0 });

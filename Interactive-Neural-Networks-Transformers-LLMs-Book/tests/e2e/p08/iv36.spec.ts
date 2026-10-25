@@ -143,8 +143,8 @@ test('IV36 native selectors clamp pair view on width reduction and every saved t
   const lab = await openLab(page, 'IV-36', slug);
   await nativeEnd(control(lab, 'D'), '4'); await nativeEnd(control(lab, 'm'), '8'); await nativeEnd(control(lab, 'n'), '8');
   await keyboardViews(lab, [['Adjacent pair to inspect', '1']]);
-  await edit(lab, { D: 2 }); await expect(view(lab).getByLabel('Adjacent pair to inspect', { exact: true })).toHaveValue('0');
-  await expect(view(lab).getByRole('status')).toContainText('Inspecting pair 0.');
+  await edit(lab, { D: 2 }); await expect(view(lab).getByRole('combobox', { name: 'Adjacent pair to inspect', exact: true })).toHaveValue('0');
+  await expect(view(lab).locator(':scope > p[role="status"][aria-live="polite"]')).toContainText('Inspecting pair 0.');
   await tables(page, lab, table(lab, 36, 'query pair rotations'));
   await edit(lab, { D: 4 }); await tables(page, lab, table(lab, 36, 'query pair rotations'));
 });
@@ -162,7 +162,7 @@ test('IV36 all five actual corrective answers and fixed q_rotate_0 live options 
     expect(value).toBe((await tensorValues(lab, 'RotatedQ'))[0]);
   }
   await liveOptions(); await allFiveExercises(lab, answers, reasoning);
-  await nativeEnd(view(lab).getByLabel('Adjacent pair to inspect', { exact: true }), '1');
+  await nativeEnd(view(lab).getByRole('combobox', { name: 'Adjacent pair to inspect', exact: true }), '1');
   await liveOptions(); await expect(questions(lab).getByRole('status')).toHaveCount(5);
   await edit(lab, { m: 0, q0: 2, q1: -1 }); await clearedGrades(lab); await liveOptions();
   expect((await records(lab)).q_rotate_0_value0).toBe(2); await allFiveExercises(lab, answers, reasoning);

@@ -8,8 +8,8 @@ const groups = ['Input token rows X', 'Query projection WQ', 'Key projection WK'
 test.setTimeout(300_000);
 
 async function stageSelection(lab: Locator, b: number, t: number) {
-  await blockView(lab).getByLabel('Block batch to inspect', { exact: true }).selectOption(String(b));
-  await blockView(lab).getByLabel('Block token to inspect', { exact: true }).selectOption(String(t));
+  await blockView(lab).getByRole('combobox', { name: 'Block batch to inspect', exact: true }).selectOption(String(b));
+  await blockView(lab).getByRole('combobox', { name: 'Block token to inspect', exact: true }).selectOption(String(t));
 }
 async function savedBlock(lab: Locator) {
   await openBlock(lab); await inventory(lab, true);
@@ -80,7 +80,7 @@ async function savedBlock(lab: Locator) {
 async function savedAttention(lab: Locator, b = 0, h = 0, i = 2, f = 0, d = 0) {
   await openBlock(lab);
   const { T, H, Dk, Dv } = await records(lab), view = attentionView(lab);
-  for (const [label, value] of [['Batch to inspect', b], ['Head to inspect', h], ['Token / query to inspect', i], ['Within-head value feature to inspect', f], ['Final output coordinate to inspect', d]] as const) await view.getByLabel(label, { exact: true }).selectOption(String(value));
+  for (const [label, value] of [['Batch to inspect', b], ['Head to inspect', h], ['Token / query to inspect', i], ['Within-head value feature to inspect', f], ['Final output coordinate to inspect', d]] as const) await view.getByRole('combobox', { name: label, exact: true }).selectOption(String(value));
   async function linked(id: string, label: string, rows?: Locator) {
     const record = await saved(lab, `attn_${id}`, `Attention: ${label}`, rows, id);
     await expect(view).toContainText(`Selected trace operation: ${id}.`);
@@ -253,7 +253,7 @@ test('IV33 all five corrective answers, saved live residual numeric prefix, edit
   await openBlock(lab); await allFiveExercises(lab, answers, reasoning);
   const prompt = await questions(lab).nth(2).locator('legend').textContent();
   await stageSelection(lab, 0, 2); await ffnSelection(lab, 33, 0, 1, 1);
-  await attentionView(lab).getByLabel('Head to inspect', { exact: true }).selectOption('1');
+  await attentionView(lab).getByRole('combobox', { name: 'Head to inspect', exact: true }).selectOption('1');
   await expect(questions(lab).getByRole('status')).toHaveCount(5);
   await expect(questions(lab).nth(2).locator('legend')).toHaveText(prompt!);
   const old = (await records(lab)).r2_0_0_0_value;
@@ -286,20 +286,20 @@ test('IV33 native view keys, independent selectors, maximum layout, B/T shapes a
     [blockView(lab), [['Block batch to inspect', '1'], ['Block token to inspect', '2']]],
     [ffnView(lab, 33), [['FFN batch to inspect', '1'], ['FFN token to inspect', '2'], ['FFN output coordinate to inspect', '1']]],
     [attentionView(lab), [['Batch to inspect', '1'], ['Head to inspect', '1'], ['Token / query to inspect', '2'], ['Within-head value feature to inspect', '1'], ['Final output coordinate to inspect', '1']]],
-  ] as [Locator, string[][]][]) for (const [label, value] of labels) await nativeEnd(scope.getByLabel(label, { exact: true }), value);
+  ] as [Locator, string[][]][]) for (const [label, value] of labels) await nativeEnd(scope.getByRole('combobox', { name: label, exact: true }), value);
   expect(await records(lab)).toEqual(before); expect(await state(lab)).toEqual(raw);
   await expect(questions(lab).nth(2).locator('legend')).toHaveText(prompt!);
   await savedAttention(lab, 1, 1, 2, 1, 1);
-  await expect(ffnView(lab, 33).getByLabel('FFN batch to inspect', { exact: true })).toHaveValue('1');
-  await expect(blockView(lab).getByLabel('Block batch to inspect', { exact: true })).toHaveValue('1');
+  await expect(ffnView(lab, 33).getByRole('combobox', { name: 'FFN batch to inspect', exact: true })).toHaveValue('1');
+  await expect(blockView(lab).getByRole('combobox', { name: 'Block batch to inspect', exact: true })).toHaveValue('1');
   for (const B of [1, 2]) for (const T of [1, 2, 3]) { await edit(lab, { B, T }); await inventory(lab, true); }
   await stageSelection(lab, 1, 2); await ffnSelection(lab, 33, 1, 2, 1);
-  await attentionView(lab).getByLabel('Batch to inspect', { exact: true }).selectOption('1');
-  await attentionView(lab).getByLabel('Token / query to inspect', { exact: true }).selectOption('2');
+  await attentionView(lab).getByRole('combobox', { name: 'Batch to inspect', exact: true }).selectOption('1');
+  await attentionView(lab).getByRole('combobox', { name: 'Token / query to inspect', exact: true }).selectOption('2');
   await edit(lab, { B: 1, T: 1, H: 1, Dk: 1, Dv: 1 });
-  for (const [scope, labels] of [[blockView(lab), ['Block batch to inspect', 'Block token to inspect']], [ffnView(lab, 33), ['FFN batch to inspect', 'FFN token to inspect']], [attentionView(lab), ['Batch to inspect', 'Head to inspect', 'Token / query to inspect', 'Within-head value feature to inspect']]] as [Locator, string[]][]) for (const label of labels) await expect(scope.getByLabel(label, { exact: true })).toHaveValue('0');
-  await expect(ffnView(lab, 33).getByLabel('FFN output coordinate to inspect', { exact: true })).toHaveValue('1');
-  await expect(attentionView(lab).getByLabel('Final output coordinate to inspect', { exact: true })).toHaveValue('1');
+  for (const [scope, labels] of [[blockView(lab), ['Block batch to inspect', 'Block token to inspect']], [ffnView(lab, 33), ['FFN batch to inspect', 'FFN token to inspect']], [attentionView(lab), ['Batch to inspect', 'Head to inspect', 'Token / query to inspect', 'Within-head value feature to inspect']]] as [Locator, string[]][]) for (const label of labels) await expect(scope.getByRole('combobox', { name: label, exact: true })).toHaveValue('0');
+  await expect(ffnView(lab, 33).getByRole('combobox', { name: 'FFN output coordinate to inspect', exact: true })).toHaveValue('1');
+  await expect(attentionView(lab).getByRole('combobox', { name: 'Final output coordinate to inspect', exact: true })).toHaveValue('1');
   expect(await records(lab)).not.toHaveProperty('y010'); expect(await records(lab)).not.toHaveProperty('attn_concat_0_0_1_0_value');
   await savedBlock(lab); await savedAttention(lab, 0, 0, 0, 0, 1);
 });

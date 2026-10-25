@@ -29,7 +29,7 @@ export async function openBlock(lab: Locator) {
 export async function ffnSelection(lab: Locator, chapter: 32 | 33, b = 0, t = 0, d = 0) {
   const view = ffnView(lab, chapter);
   for (const [label, value] of [['FFN batch to inspect', b], ['FFN token to inspect', t], ['FFN output coordinate to inspect', d]] as const)
-    await view.getByLabel(label, { exact: true }).selectOption(String(value));
+    await view.getByRole('combobox', { name: label, exact: true }).selectOption(String(value));
   await expect(view.getByRole('status')).toContainText(`Showing FFN batch ${b}, token ${t}, output ${d}.`);
 }
 export async function traceLabels(lab: Locator) {

@@ -29,7 +29,7 @@ export async function state(lab: Locator): Promise<Record<string, number>> {
 }
 export async function selectView(lab: Locator, b = 0, h = 0, i = 0, f = 0, d?: number) {
   for (const [label, value] of [['Batch to inspect', b], ['Head to inspect', h], ['Token / query to inspect', i], ['Within-head value feature to inspect', f], ...(d === undefined ? [] : [['Final output coordinate to inspect', d]])] as [string, number][]) {
-    await view(lab).getByLabel(label, { exact: true }).selectOption(String(value));
+    await view(lab).getByRole('combobox', { name: label, exact: true }).selectOption(String(value));
   }
   await expect(view(lab).getByRole('status')).toContainText(`Showing batch ${b}, head ${h}, token/query ${i}, value feature ${f}`);
 }

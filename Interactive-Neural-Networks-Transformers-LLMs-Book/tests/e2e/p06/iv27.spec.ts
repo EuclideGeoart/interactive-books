@@ -83,11 +83,11 @@ test('IV27 native view/dimension keys and clamping preserve saved calculations â
   const lab = await openLab(page, 'IV-27', slug);
   for (const key of ['B', 'Dk', 'Dv']) await nativeEnd(control(lab, key), '2');
   const before = await records(lab), inputs = await state(lab);
-  for (const [label, expected] of [['Batch to inspect', '1'], ['Head to inspect', '1'], ['Token / query to inspect', '2'], ['Within-head value feature to inspect', '1']]) await nativeEnd(view(lab).getByLabel(label, { exact: true }), expected);
+  for (const [label, expected] of [['Batch to inspect', '1'], ['Head to inspect', '1'], ['Token / query to inspect', '2'], ['Within-head value feature to inspect', '1']]) await nativeEnd(view(lab).getByRole('combobox', { name: label, exact: true }), expected);
   expect(await records(lab)).toEqual(before); expect(await state(lab)).toEqual(inputs);
   await expect(view(lab)).toContainText('VHeads[1,1,2,1]=0. Saved permute_V_1_1_2_1 copies source flat offset 23 to destination flat offset 23');
   await edit(lab, { B: 1, H: 1, T: 1, Dv: 1 });
-  for (const label of ['Batch to inspect', 'Head to inspect', 'Token / query to inspect', 'Within-head value feature to inspect']) await expect(view(lab).getByLabel(label, { exact: true })).toHaveValue('0');
+  for (const label of ['Batch to inspect', 'Head to inspect', 'Token / query to inspect', 'Within-head value feature to inspect']) await expect(view(lab).getByRole('combobox', { name: label, exact: true })).toHaveValue('0');
   await expect(view(lab)).toContainText('VHeads[0,0,0,0]=1. Saved permute_V_0_0_0_0 copies source flat offset 0 to destination flat offset 0');
   const active = await records(lab); expect(active).not.toHaveProperty('q0100'); expect(active).not.toHaveProperty('q1000'); expect(active).not.toHaveProperty('q0010'); expect(active).not.toHaveProperty('v0001');
   await inventory(lab, 27); await projection(lab);

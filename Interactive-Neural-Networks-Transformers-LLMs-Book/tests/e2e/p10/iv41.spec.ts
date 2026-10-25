@@ -21,7 +21,7 @@ test('IV41 literal defaults, 35 complete frames/31 full tensors and actual teach
   expect(values(result, 'NextIDs')).toEqual([97, 98]); expect(values(result, 'InputIDs')).toEqual([97, 98, 512]);
   expect(values(result, 'NLL')).toHaveLength(2); expect(result.steps.filter(s => s.id.startsWith('row_2_')).map(s => s.id)).toEqual(['row_2_alignment']);
   exact(result.outputs.validCount, 2); near(result.outputs.lossSum, 2 * Math.log(Math.E + 2)); near(result.outputs.meanNLL, Math.log(Math.E + 2)); near(result.outputs.perplexity, Math.E + 2);
-  await view(lab).getByLabel('Physical position / loss row to inspect', { exact: true }).selectOption('1');
+  await view(lab).getByRole('combobox', { name: 'Physical position / loss row to inspect', exact: true }).selectOption('1');
   await expect(view(lab)).toContainText('row1 reads observed b');
 });
 
@@ -38,10 +38,10 @@ test('IV41 PAD absence differs from a real manual-zero row, with full masked fra
   await edit(lab, { m0: 0 }); const masked = await projection(lab, deriveIV41({ ...defaults41, m0: 0 }));
   expect(await tensorValues(lab, 'NLL')).toEqual(original); expect(values(masked, 'ComputedPositions')).toEqual([0, 1]);
   expect(values(masked, 'Weights')).toEqual([0, 1]); exact(values(masked, 'Contributions')[0], 0); exact(masked.outputs.validCount, 1);
-  await view(lab).getByLabel('Physical position / loss row to inspect', { exact: true }).selectOption('0');
+  await view(lab).getByRole('combobox', { name: 'Physical position / loss row to inspect', exact: true }).selectOption('0');
   await expect(view(lab)).toContainText('manually masked row is computed but excluded');
   await expect(table(lab, 41, 'Probability row for physical position 0')).toBeVisible();
-  await view(lab).getByLabel('Physical position / loss row to inspect', { exact: true }).selectOption('2');
+  await view(lab).getByRole('combobox', { name: 'Physical position / loss row to inspect', exact: true }).selectOption('2');
   await expect(view(lab).locator('[data-language-uncomputed]')).toContainText('Ignored / PAD target');
   await expect(view(lab).getByRole('region', { name: /^IV-41 Probability row/ })).toHaveCount(0);
   await edit(lab, { s2: 98 }); const unequal = await projection(lab, deriveIV41({ ...defaults41, s2: 98, m0: 0 }));
@@ -113,8 +113,8 @@ test('protected IV25 bounded shared-inspector semantic headers and existing rend
     await expect(tensor.locator('thead th:not([scope="col"]), tbody th:not([scope="row"])')).toHaveCount(0);
   }
   const O = await tensorValues(lab, 'O'); expect(O).toHaveLength(6); exact(O[0], 1); exact(O[1], 0);
-  await expect(lab.getByLabel('Output query to inspect', { exact: true })).toBeVisible();
-  await expect(lab.getByLabel('Output value feature to inspect', { exact: true })).toBeVisible();
+  await expect(lab.getByRole('combobox', { name: 'Output query to inspect', exact: true })).toBeVisible();
+  await expect(lab.getByRole('combobox', { name: 'Output value feature to inspect', exact: true })).toBeVisible();
   await lab.getByRole('button', { name: 'Next step', exact: true }).click(); await expect(lab.locator('.trace > h3')).toBeVisible();
   await lab.getByRole('button', { name: 'Reset example', exact: true }).click(); await expect(picker(lab)).toHaveValue('0');
   const scroll = details.getByRole('region', { name: 'O numerical values', exact: true }); await scroll.focus(); await expect(scroll).toBeFocused();

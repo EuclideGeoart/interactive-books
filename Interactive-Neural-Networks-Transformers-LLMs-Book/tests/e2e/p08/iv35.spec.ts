@@ -138,8 +138,8 @@ test('IV35 all five actual corrective answers and live add_0_0 value-plus-mechan
     expect(o.add_0_0_value).toBe(o.y00);
   }
   await liveOptions(); await allFiveExercises(lab, answers, reasoning);
-  await nativeEnd(view(lab).getByLabel('Token / new slot to inspect', { exact: true }), '2');
-  await nativeEnd(view(lab).getByLabel('Feature coordinate to inspect', { exact: true }), '3');
+  await nativeEnd(view(lab).getByRole('combobox', { name: 'Token / new slot to inspect', exact: true }), '2');
+  await nativeEnd(view(lab).getByRole('combobox', { name: 'Feature coordinate to inspect', exact: true }), '3');
   await liveOptions(); await expect(questions(lab).getByRole('status')).toHaveCount(5);
   await edit(lab, { kind: 0, p0: 1, l10: 2, x00: .5 }); await clearedGrades(lab); await liveOptions();
   expect((await records(lab)).y00).toBe(2.5); await allFiveExercises(lab, answers, reasoning);

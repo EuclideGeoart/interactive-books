@@ -66,7 +66,7 @@ test('IV40 later target edits preserve earlier logits and older-prefix edits pre
   await reset(lab, defaults40); await edit(lab, { x0: 98 });
   await projection(lab, deriveIV40({ ...defaults40, x0: 98 }), false);
   expect((await tensorValues(lab, 'Logits')).slice(6)).toEqual(logits.slice(6));
-  await view(lab).getByLabel('Physical position / loss row to inspect', { exact: true }).selectOption('2');
+  await view(lab).getByRole('combobox', { name: 'Physical position / loss row to inspect', exact: true }).selectOption('2');
   await expect(view(lab)).toContainText('Saved receptive start/end are 2/2');
 });
 
@@ -95,9 +95,9 @@ test('IV40 view selectors retain grades; trace seek/input/reset follow the numer
   // An off-view selected operation has no invented current marker.
   const result = deriveIV40(defaults40); const index = result.status === 'defined' ? result.steps.findIndex(s => s.id === 'row_0_affine_0') : -1;
   await picker(lab).selectOption(String(index));
-  await view(lab).getByLabel('Physical position / loss row to inspect', { exact: true }).selectOption('2');
+  await view(lab).getByRole('combobox', { name: 'Physical position / loss row to inspect', exact: true }).selectOption('2');
   await expect(view(lab).locator('[data-step][aria-current="true"]')).toHaveCount(0);
-  await view(lab).getByLabel('Physical position / loss row to inspect', { exact: true }).selectOption('0');
+  await view(lab).getByRole('combobox', { name: 'Physical position / loss row to inspect', exact: true }).selectOption('0');
   await expect(view(lab).locator('[data-step="row_0_affine_0"]')).toHaveAttribute('aria-current', 'true');
 });
 
