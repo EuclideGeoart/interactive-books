@@ -71,7 +71,7 @@ export function LessonLab({id,title,initial,controls,derive,exercises,projection
     </details>)}
     {invalid ? <p role="alert" id={`${id}-error`}>{invalid}</p> : result.status === 'unavailable' ? <p role="alert" id={`${id}-error`}><strong>{result.code}</strong>: {result.reason}</p> : null}
     {defined && <>
-      <p class="sr-only" role="status" aria-live="polite" aria-atomic="true">{frame ? `${frame.label}. ${frame.explanation}. ${Object.entries(frame.outputs).map(([k,v]) => `${k} ${v}`).join('. ')}` : 'Computation updated.'}</p>
+      <p class="sr-only" role="status" aria-live="polite" aria-atomic="true">{Object.entries(defined.outputs).slice(0,4).map(([key,value]) => `${key} ${value}`).join('. ')}. {frame ? `${frame.label}. ${frame.explanation}. ${Object.entries(frame.outputs).map(([k,v]) => `${k} ${v}`).join('. ')}` : 'Computation updated.'}</p>
       {frame && <div class="trace" aria-label="Calculation trace">
         <div class="trace-controls"><button type="button" disabled={cursor === 0} onClick={() => seek(cursor-1)}>Previous step</button><div class="trace-picker"><label for={`${id}-trace`}>Calculation step</label><select id={`${id}-trace`} value={cursor} onChange={e => seek(Number(e.currentTarget.value))}>{defined.steps.map((s,i) => <option value={i} key={s.id}>{i+1}. {s.label}</option>)}</select></div><button type="button" disabled={cursor >= defined.steps.length-1} onClick={() => seek(cursor+1)}>Next step</button></div>
         <h3>{frame.label}</h3><p class="equation" aria-label={`Equation: ${frame.equation}`}>{frame.equation}</p><p>{frame.explanation}</p>

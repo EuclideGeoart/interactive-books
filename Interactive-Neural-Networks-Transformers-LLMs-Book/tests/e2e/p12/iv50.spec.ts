@@ -55,7 +55,7 @@ async function frame(lab: Locator, saved: DefinedTextResult, index: number) {
   expect(await entries(lists.nth(0))).toEqual(pairs(source.inputs));
   expect(await entries(lists.nth(1))).toEqual(pairs(source.outputs));
   await expect(lab.locator('.trace .operation-flow h4')).toHaveText(['Inputs', 'Outputs']);
-  await expect(lab.locator('.sr-only[role="status"]')).toHaveText(`${source.label}. ${source.explanation}. ${Object.entries(source.outputs).map(([key, value]) => `${key} ${value}`).join('. ')}`);
+  await expect(lab.locator('.sr-only[role="status"]')).toHaveText(`${Object.entries(saved.outputs).slice(0, 4).map(([key, value]) => `${key} ${value}`).join('. ')}. ${source.label}. ${source.explanation}. ${Object.entries(source.outputs).map(([key, value]) => `${key} ${value}`).join('. ')}`);
   await expect(lab.locator('.sr-only[role="status"]')).toHaveAttribute('aria-atomic', 'true');
   await expect(view(lab).locator('[data-cache-selected-step]')).toHaveAttribute('data-cache-selected-step', source.id);
   await cleared(lab);

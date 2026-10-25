@@ -21,7 +21,8 @@
     "astro.config.mjs",
     "src/ui/focusable-math.mjs",
     "tests/unit/platform/focusable-math.test.ts",
-    "tests/e2e/platform/all-chapters.spec.ts"
+    "tests/e2e/platform/all-chapters.spec.ts",
+    "tests/e2e/platform/lesson-lab-a11y-completion.spec.ts"
   ],
   "changePolicy": "Owner review required; record downstream impact. No runtime acceptance or frozen content hashes yet.",
   "runtimeValidation": "DEFERRED",
@@ -41,6 +42,14 @@
       "numericalContractChanged": false,
       "runtimeValidation": "PENDING_CURRENT_SOURCE_RERUN",
       "requiredRegression": "Full reference keyboard/edit/reset/trace, all viewport/theme rendering and affected full gates; see documentation/UX_VISUAL_REVIEW.md."
+    },
+    {
+      "date": "2026-10-25",
+      "scope": "Shared numeric live result context and keyboard/grading assurance",
+      "reason": "Independent bounded source audit found target-only loss edits retained identical first-frame status. Prepend the same first four complete results already visible; retain every selected-frame output. No arithmetic, state, validation or trace changes.",
+      "numericalContractChanged": false,
+      "runtimeValidation": "PENDING_CURRENT_SOURCE_RERUN",
+      "requiredRegression": "IV08/IV25 edit/reset/replay/fork and shared current-result live message; both production mounts and six viewport/theme projects."
     }
   ]
 }

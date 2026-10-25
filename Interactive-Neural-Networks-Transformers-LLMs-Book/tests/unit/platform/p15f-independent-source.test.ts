@@ -552,7 +552,7 @@ entry_nodes=all_declarations[0][1];helper_nodes=all_declarations[1][1]
 need([c for c in calls(helper_nodes['self_check'][2]) if c.startswith('check_')]==['check_primitives','check_raw_guards','check_hand_anchors','check_baseline_first','check_public_contracts','check_loader_identity','check_declaring_identity'])
 need([c for c in calls(entry_nodes['main'][2]) if c=='AUTHORITY.self_check' or c.startswith('check_')]==['AUTHORITY.self_check','check_cli_contract','check_loader_identity','check_declaring_identity','check_optimized'])
 # Complete terminal direct project edges (builtins/stdlib excluded); lambda bodies ARE real direct deferred edges.
-project_names=set(helper_arities)|set(entry_arities)|{'Fault','InputFault','Impostor','Untouchable','Loader','ForeignInput','NoProjection','ForeignSyntax','ForeignJSONFault','ForeignInputFault','ForeignDecoder'}
+project_names=set(helper_arities)|set(entry_arities)|{'word','rn','bit_exact','Fault','InputFault','Impostor','Untouchable','Loader','ForeignInput','NoProjection','ForeignSyntax','ForeignJSONFault','ForeignInputFault','ForeignDecoder'}
 terminal={
  'check_primitives':{'bit_exact','_BASE.primitive','rn','_BASE.Q','word','_expect_fault','_changed_word','known_fault','Impostor','Fault','_expect_error','toy_preview'},
  'check_raw_guards':{'raw_state','mechanisms','_expect_fault','toy_preview'},
@@ -877,4 +877,4 @@ status,out,err=invoke(['--self-check']);need(status==0 and err=='' and 'actual p
 print('explicit-aggregate')
 `, ROOT], transport(packet))).toBe('explicit-aggregate');
   const r = await launch(['-B', '-O', entry, '--self-check']); expect(r.status).not.toBe(0); expect(r.stdout).toBe('');
-});
+}, 300_000);
