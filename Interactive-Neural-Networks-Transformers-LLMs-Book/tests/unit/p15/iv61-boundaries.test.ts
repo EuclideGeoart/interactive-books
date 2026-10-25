@@ -33,7 +33,7 @@ describe('IV61 complete raw17 and grouped-mask preflight — SOURCE ONLY, UNRUN'
     const symbol = raw(); Object.defineProperty(symbol, Symbol('extra'), { value: 0 }); unavailable(symbol, 'INVALID_INPUT');
     const hidden = raw(); Object.defineProperty(hidden, 'extra', { value: 0 }); unavailable(hidden, 'INVALID_INPUT');
     expect(Object.keys(groupState(Object.assign(Object.create(null), raw())))).toEqual(fields);
-    expect(Object.keys(groupState(Object.fromEntries(Object.entries(raw()).reverse()))))).toEqual(fields);
+    expect(Object.keys(groupState(Object.fromEntries(Object.entries(raw()).reverse())))).toEqual(fields);
     const nonenumerable = raw(); Object.defineProperty(nonenumerable, 'q0', { value: 1, enumerable: false });
     expect(Object.keys(groupState(nonenumerable))).toEqual(fields);
   });
