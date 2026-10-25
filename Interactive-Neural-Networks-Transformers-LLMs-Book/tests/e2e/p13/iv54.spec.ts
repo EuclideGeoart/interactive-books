@@ -1,8 +1,8 @@
 // SOURCE ONLY — no imports, model, browser, screenshots or assertions have run.
 import { test,expect,type Locator } from '@playwright/test';
 import { openLab } from '../p01/support';
-import bookII from '../../../src/curriculum/book-ii.json';
-import bookIII from '../../../src/curriculum/book-iii.json';
+import bookII from '../../../src/curriculum/book-ii.json' with { type: 'json' };
+import bookIII from '../../../src/curriculum/book-iii.json' with { type: 'json' };
 import { chapterHref,externalHref } from '../../../src/curriculum/paths.mjs';
 import { DEFAULT_IV54,deriveIV54 } from '../../../src/parts/p13/model/iv54';
 import { exercisesIV54,iv54Controls } from '../../../src/parts/p13/IV54Lab';

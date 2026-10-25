@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import fixture from '../../../fixtures/p02/iv14.json';
+import fixture from '../../../fixtures/p02/iv14.json' with { type: 'json' };
 import { allFiveExercises, openLab, output, selectStep, uniqueOutputSelectors } from './vector-test-support';
 
 // TEST DATA — NOT FRAMEWORK EXECUTION EVIDENCE. Never import or run Torch here.

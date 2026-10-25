@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import fixture from '../../../fixtures/p02/iv13.json';
+import fixture from '../../../fixtures/p02/iv13.json' with { type: 'json' };
 import { allFiveExercises, openLab, output, selectStep, spoken, uniqueOutputSelectors } from './vector-test-support';
 
 test('IV-13 visible old/new optimizer memory, Adam corrections and complete reset — authored, unexecuted', async ({ page }) => {

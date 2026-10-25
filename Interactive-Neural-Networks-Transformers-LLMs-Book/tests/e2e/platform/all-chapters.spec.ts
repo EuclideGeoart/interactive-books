@@ -2,7 +2,7 @@ import { test,expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { readFile } from 'node:fs/promises';
 import { resolve,relative,sep,dirname,isAbsolute } from 'node:path';
-import plan from '../../../src/curriculum/plan.json';
+import plan from '../../../src/curriculum/plan.json' with { type: 'json' };
 
 function within(root:string,path:string){
   const name=relative(root,path);return name!=='..'&&!name.startsWith('..'+sep)&&!isAbsolute(name);
@@ -49,6 +49,14 @@ for(const chapter of plan.chapters){
     }
     const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+1);
     expect(overflow,'Wide matrices and equations need their own scroll container').toBe(false);
+    const controlOverflow=await lab.locator('.lab-controls label').evaluateAll(labels=>labels.filter(label=>label.getClientRects().length>0&&label.scrollWidth>label.clientWidth+1).map(label=>label.textContent));
+    expect(controlOverflow,'Control labels and selects must fit their grid cells').toEqual([]);
+    await expect(page.locator('.katex-display:not([tabindex="0"])')).toHaveCount(0);
+    const headingOverlap=await lab.evaluate(element=>{
+      const heading=element.querySelector('.lab-heading h2')?.getBoundingClientRect(),reset=element.querySelector('.lab-heading button')?.getBoundingClientRect();
+      return !!heading&&!!reset&&heading.left<reset.right&&heading.right>reset.left&&heading.top<reset.bottom&&heading.bottom>reset.top;
+    });
+    expect(headingOverlap,'Lesson title and reset control must remain separate').toBe(false);
     // Core pages must not fetch external models, APIs, fonts or executable code.
     // External prerequisite hyperlinks are allowed; this test does not follow them.
     expect(externalRequests).toEqual([]);

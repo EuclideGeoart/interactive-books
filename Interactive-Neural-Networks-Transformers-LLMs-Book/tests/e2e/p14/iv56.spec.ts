@@ -1,7 +1,7 @@
 // SOURCE ONLY — imports, numerical producers, assertions, browser and accessibility behavior UNRUN.
 import { test, expect, type Locator } from '@playwright/test';
 import { openLab } from '../p01/support';
-import bookII from '../../../src/curriculum/book-ii.json';
+import bookII from '../../../src/curriculum/book-ii.json' with { type: 'json' };
 import { chapterHref, externalHref } from '../../../src/curriculum/paths.mjs';
 import { DEFAULT_IV56, deriveIV56 } from '../../../src/parts/p14/model/iv56';
 import { exercisesIV56, iv56Controls } from '../../../src/parts/p14/IV56Lab';

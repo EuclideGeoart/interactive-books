@@ -16,7 +16,12 @@
     "tests/unit/platform/python-parity.test.ts",
     "tests/unit/platform/numerics.test.ts",
     "tests/e2e/platform/control-groups.spec.ts",
-    "documentation/parts/p02/IV08_MATH_REVIEW.md"
+    "documentation/parts/p02/IV08_MATH_REVIEW.md",
+    "src/styles/global.css",
+    "astro.config.mjs",
+    "src/ui/focusable-math.mjs",
+    "tests/unit/platform/focusable-math.test.ts",
+    "tests/e2e/platform/all-chapters.spec.ts"
   ],
   "changePolicy": "Owner review required; record downstream impact. No runtime acceptance or frozen content hashes yet.",
   "runtimeValidation": "DEFERRED",
@@ -28,6 +33,14 @@
       "reason": "Use the authoritative configurable per-book base resolver in prose",
       "numericalContractChanged": false,
       "runtimeValidation": "DEFERRED"
+    },
+    {
+      "date": "2026-10-25",
+      "scope": "Production accessibility, shared control/title sizing and Node24 browser JSON imports",
+      "reason": "Actual root production browser failures and directly inspected overlap; independent bounded UI source review and lead integration review",
+      "numericalContractChanged": false,
+      "runtimeValidation": "PENDING_CURRENT_SOURCE_RERUN",
+      "requiredRegression": "Full reference keyboard/edit/reset/trace, all viewport/theme rendering and affected full gates; see documentation/UX_VISUAL_REVIEW.md."
     }
   ]
 }

@@ -9,7 +9,7 @@ import { DEFAULT_IV57 } from '../../../src/parts/p14/model/iv57';
 import { exercisesIV57, iv57Controls } from '../../../src/parts/p14/IV57Lab';
 import type { DefinedTextResult, TextState } from '../../../src/parts/p09/model/text';
 import { transport } from '../../unit/p13/float_support';
-import bookII from '../../../src/curriculum/book-ii.json';
+import bookII from '../../../src/curriculum/book-ii.json' with { type: 'json' };
 import { chapterHref, externalHref } from '../../../src/curriculum/paths.mjs';
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url)), slug = 'preference-data-and-optimization-objectives';
 const show = (x: number) => Object.is(x, -0) ? '-0' : String(x);

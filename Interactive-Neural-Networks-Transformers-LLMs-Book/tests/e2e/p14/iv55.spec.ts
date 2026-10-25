@@ -1,8 +1,8 @@
 // SOURCE ONLY — all imports, numerical computations, assertions and browsers UNRUN.
 import { test, expect, type Locator } from '@playwright/test';
 import { openLab } from '../p01/support';
-import bookII from '../../../src/curriculum/book-ii.json';
-import bookIII from '../../../src/curriculum/book-iii.json';
+import bookII from '../../../src/curriculum/book-ii.json' with { type: 'json' };
+import bookIII from '../../../src/curriculum/book-iii.json' with { type: 'json' };
 import { chapterHref, externalHref } from '../../../src/curriculum/paths.mjs';
 import { DEFAULT_IV55, deriveIV55 } from '../../../src/parts/p14/model/iv55';
 import { exercisesIV55, iv55Controls } from '../../../src/parts/p14/IV55Lab';

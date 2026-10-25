@@ -120,7 +120,7 @@ $T$ specifies the target rule; it is not the adjustable $W$. Construct ADAPT tar
 
 <div class="table-scroll" role="region" aria-label="Complete eight by seven authored data with both target rules" tabindex="0">
 
-| Split | $x$ | $\phi_+$ | $\phi_-$ | PRE $y_0$ | PRE $y_1$ | ADAPT $y_0$ | ADAPT $y_1$ |
+| Split | Input $x$ | Positive feature $\phi_+$ | Negative feature $\phi_-$ | PRE $y_0$ | PRE $y_1$ | ADAPT $y_0$ | ADAPT $y_1$ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Train 0 | −1 | 0 | 1 | 0 | 1 | 1/2 | 1 |
 | Train 1 | −1/2 | 0 | 1/2 | 0 | 1/2 | 1/4 | 1/2 |
@@ -247,7 +247,7 @@ Define $S=d^2+c^2$, the sum of the two squared shortfalls, and $B=S/8$, the loss
 
 <div class="table-scroll" role="region" aria-label="Every default state and its exact error square ingredients" tabindex="0">
 
-| State | $a$ | $b$ | $d$ | $c$ | $d^2$ | $c^2$ | $S=d^2+c^2$ |
+| State | Diagonal weight $a$ | Cross weight $b$ | Diagonal shortfall $d$ | Cross shortfall $c$ | Squared diagonal shortfall $d^2$ | Squared cross shortfall $c^2$ | Squared-shortfall sum $S=d^2+c^2$ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | PRE 0 | 0 | 0 | 1 | 0 | 1 | 0 | 1 |
 | PRE 1 | $5/32$ | 0 | $27/32$ | 0 | $729/1024$ | 0 | $729/1024$ |
@@ -263,7 +263,7 @@ Use each row above in the following eight-row table. It explicitly gives the squ
 
 <div class="table-scroll" role="region" aria-label="Eight sample losses and every ordered reduction intermediate for each state" tabindex="0">
 
-| Sample | Side | $v$ | $v^2$ | Half-square pair | Sample loss | Split running loss sum |
+| Sample | Side | Input magnitude $v$ | Squared magnitude $v^2$ | Half-square pair | Sample loss | Split running loss sum |
 | --- | --- | --- | --- | --- | --- | --- |
 | Train 0 | Negative | 1 | 1 | $(c^2/2,d^2/2)$ | $S/2=4B$ | $4B$ |
 | Train 1 | Negative | $1/2$ | $1/4$ | $(c^2/8,d^2/8)$ | $S/8=B$ | $5B$ |
@@ -349,7 +349,7 @@ At default $\eta=1/2$, full prepared adaptation gives:
 
 <div class="table-scroll" role="region" aria-label="All default prepared fine-step operands and simultaneous commits" tabindex="0">
 
-| Coordinate | Old | Mathematical = effective gradient | $\Delta=(1/2)G$ | Proposal = committed new weight |
+| Coordinate | Old | Mathematical = effective gradient | Update amount $\Delta=(1/2)G$ | Proposal = committed new weight |
 | --- | --- | --- | --- | --- |
 | 00 | $295/1024$ | $-3645/16384$ | $-3645/32768$ | $(9440+3645)/32768=13085/32768$ |
 | 01 | 0 | $-5/32$ | $-5/64$ | $5/64$ |

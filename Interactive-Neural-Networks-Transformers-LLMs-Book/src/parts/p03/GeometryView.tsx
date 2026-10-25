@@ -43,7 +43,7 @@ export default function GeometryView({ result, patchInputs }: Props) {
         <path d={`M ${o[`${v}0`]} 0 V ${-o[`${v}1`]} H 0`} fill="none" stroke="currentColor" strokeWidth=".025" strokeDasharray=".07 .1" />
         <line x1="0" y1="0" x2={o[`${v}0`]} y2={-o[`${v}1`]} stroke={v === 'a' ? '#247bb1' : '#b95e19'} strokeWidth=".075" strokeDasharray={v === 'b' ? '.2 .1' : undefined} />
         <circle cx={o[`${v}0`]} cy={-o[`${v}1`]} r=".35" fill="transparent" aria-hidden="true" style={{ cursor: 'grab' }} onPointerDown={e => start(e, v)} />
-        <circle data-vector={v.toUpperCase()} aria-label={`Drag vector ${v.toUpperCase()} endpoint`} cx={o[`${v}0`]} cy={-o[`${v}1`]} r=".19" fill={v === 'a' ? '#247bb1' : '#b95e19'} stroke="currentColor" strokeWidth=".03" style={{ cursor: 'grab' }} onPointerDown={e => start(e, v)} />
+        <circle data-vector={v.toUpperCase()} role="img" aria-label={`Drag vector ${v.toUpperCase()} endpoint`} cx={o[`${v}0`]} cy={-o[`${v}1`]} r=".19" fill={v === 'a' ? '#247bb1' : '#b95e19'} stroke="currentColor" strokeWidth=".03" style={{ cursor: 'grab' }} onPointerDown={e => start(e, v)} />
         <text x={o[`${v}0`] + .22} y={-o[`${v}1`] - .22} fill="currentColor" fontSize=".3">{v.toUpperCase()}</text>
       </g>)}
     </svg>

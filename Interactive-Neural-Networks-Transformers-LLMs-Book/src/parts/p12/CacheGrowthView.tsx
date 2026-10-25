@@ -19,7 +19,7 @@ function Shape({ record }: { record: TensorRecord }) {
 export function CacheRows({ result, stem, label }: { result: DefinedTextResult; stem: string; label: string }) {
   const record = (id: string) => result.tensors.find(item => item.id === `${stem}${id}`)!;
   const ids = record('IDs'), positions = record('Positions'), keys = record('Keys'), values = record('Values');
-  return <section aria-label={label}><h4>{label}</h4><p><Shape record={keys} /></p><p><Shape record={values} /></p>
+  return <section role="group" aria-label={label}><h4>{label}</h4><p><Shape record={keys} /></p><p><Shape record={values} /></p>
     <SavedTable label={label} headers={['Cache row', 'Observed public ID', 'Absolute position', 'Already rotated K0', 'K1', 'Unrotated V0', 'V1']}>
       {ids.values.map((id, j) => <tr key={j} data-cache-row={`${stem}${j}`}><th scope="row">{j}</th><td>{tokenLabel(id as number)}</td><td>{String(positions.values[j])}</td><td>{String(keys.values[j * 2])}</td><td>{String(keys.values[j * 2 + 1])}</td><td>{String(values.values[j * 2])}</td><td>{String(values.values[j * 2 + 1])}</td></tr>)}
     </SavedTable>

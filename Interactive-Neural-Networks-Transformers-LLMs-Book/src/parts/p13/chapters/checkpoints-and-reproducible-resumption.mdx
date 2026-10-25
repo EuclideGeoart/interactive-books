@@ -35,6 +35,8 @@ Begin with the default full restore. The comparison panel separates **Prefix →
 
 There are exactly five editable experiment controls:
 
+<div class="table-scroll" role="region" aria-label="Checkpoint controls and input domains" tabindex="0">
+
 | Label | Meaning |
 | --- | --- |
 | Initial seed (unsigned 32-bit integer) | `IV-53-seed`; integer 0…4294967295, default 0 |
@@ -42,6 +44,8 @@ There are exactly five editable experiment controls:
 | Recovery after decoding the saved checkpoint | `IV-53-mode`; complete restore, reset only m/v, reset only future RNG, or reset only cursor; default mode 0 |
 | Learning rate η (eta) | `IV-53-eta`; finite number in `[0,1]`, default .1 |
 | Optimizer throughout both runs | `IV-53-optimizer`; SGD or Adam with saved moments, default Adam |
+
+</div>
 
 An edit creates a fresh complete experiment from initial weights and zero memories. It does not append training to the preceding result. Seed and learning rate are native number inputs; split, mode and optimizer are native selectors. A fractional seed reaches the numerical guard and is invalid even though it lies within the numeric input's endpoints. Invalid drafts retain their visible reason and remove the unavailable result and graded questions. **Reset example** restores the five defaults, trace position and unanswered questions. The fixed documents have no text editor, and the actual checkpoint JSON is read only.
 
@@ -57,6 +61,8 @@ Next inspect `Prefix`, `Decoded` and `Recovered` to distinguish lossless decodin
 
 The lab above contains the chapter's only five graded questions. This is a reading key for that same set, not another quiz. Every selected answer immediately shows **Correct.** or **Try again.** followed by the same explanatory reasoning; changing an answer permits correction.
 
+<div class="table-scroll" role="region" aria-label="Checkpoint exercise choices and reasoning" tabindex="0">
+
 | Actual question ID | Correct choice in the lab and its reasoning |
 | --- | --- |
 | `iv53-continuation-state` | Third option: Adam needs moments and its counter, and continuation needs current order/cursor plus future RNG under the same fixed context. A past loss or equal displayed weights cannot replace those dependencies, authenticate origin or certify a different backend. |
@@ -64,6 +70,8 @@ The lab above contains the chapter's only five graded questions. This is a readi
 | `iv53-current-prefix-cursor` | Second option, filled from the actual current `Prefix_Order[Prefix_Position[0]]`. At split 1 its saved cursor is 1; at split 2 it is 0. The displayed document can be A or B depending on the actual prefetched order. Decode preserves that pending choice; a fresh RNG draw is not needed on every selection. The case is always original Prefix, before mode 2 or 3, independent of inspection selections. |
 | `iv53-current-comparison` | First option: roundtripEqual compares prefix/decode, while stateEqual and trajectoryEqual compare baseline/resumed evidence. thetaEqual alone is insufficient. The prompt includes the actual seed, split, mode, eta, optimizer and saved flags; its feedback follows the branches explained below. |
 | `iv53-fixed-rng-transfer` | Third option for its explicitly fixed split-1/mode-2/eta-.1/Adam cases: seed 0 can keep samples A,B,A and weight arithmetic while RNG differs; seed 3 changes the third sample from B to A. Neither conclusion forces every numerical value to differ or proves another backend or authentic origin. |
+
+</div>
 
 The comparison feedback covers every recovery mode: mode 0 alters nothing after decode and uses conditional same-backend induction; mode 1 changes only m/v to positive zero and preserves old counters/data; mode 2 changes only future RNG while retaining the current prefetched choice; mode 3 changes only cursor and deliberately leaves epoch/completedUpdates untouched. For SGD it explains that already-zero moments make mode 1 a possible no-op. For Adam it explains that resetting moments retains the old correction step and changes optimizer memory, without claiming every weight must differ. At split 2 it explains cursor 0→0; at split 1 it explains cursor 1→0 with the old order/counters retained. With eta=0 it separates fixed weights from advancing data/counters and Adam memories; with positive eta it rejects guaranteed divergence or guaranteed loss decrease. The feedback compares all 45 floating coordinates and seven discrete coordinates, then the sample/loss/gradient/post-state evidence in the trajectory. Coincident interventions are legitimate results.
 
@@ -81,6 +89,8 @@ The **readout** turns features into class scores. Its weight array U has shape `
 
 Collect the ten U entries followed by the five biases into theta, written θ, a vector of shape `[15]`. Its order is `U00…U04, U10…U14, b0…b4`. Initially U00=U11=1 and every other entry is positive zero. The Adam memory vectors m and v each have shape `[15]`, initially zero. A **shape** lists axis lengths; a **tensor** is an array with those axes given mathematical roles. Book II's <PrerequisiteLink id="II.9" /> explains matrix/vector orientation. Here y is a feature row, while U has feature rows and class columns; the equivalent column-vector calculation uses the transpose of U.
 
+<div class="table-scroll" role="region" aria-label="Continuation state fields and dependencies" tabindex="0">
+
 | State field | Shape or domain | What the next transition needs it for |
 | --- | --- | --- |
 | theta | `[15]`, finite binary64 | Current readout weights and biases |
@@ -92,6 +102,8 @@ Collect the ten U entries followed by the five biases into theta, written θ, a 
 | order | `[2]`, either `[0,1]` or `[1,0]` | Current prefetched document order; 0=A, 1=B |
 | cursor | Integer 0 or 1 | Next position within that saved order |
 | epoch | Nonnegative integer | Number of completed two-example traversals |
+
+</div>
 
 These are nine named fields, not nine numbers. The three floating vectors contain 45 values. Some information is redundant on an ordinary run; the representation keeps it explicit so that recovery interventions remain understandable. Past gradients, past losses and a full trace are useful evidence, but do not replace these continuation fields. Fixed model, tokenizer, data, arithmetic and optimizer settings must also agree. They are the context in which the state has meaning.
 
@@ -180,12 +192,16 @@ For seed 0, the first multiplication is 0, the sum is 1013904223 and the remaind
 
 The second remainder is also below 2147483648. Consequently the first three selected samples are A, B, A. The normal states around them are:
 
+<div class="table-scroll" role="region" aria-label="Seed zero iterator states after completed updates" tabindex="0">
+
 | Completed updates | rng | order | cursor | epoch | Next sample |
 | --- | --- | --- | --- | --- | --- |
 | 0 | 1013904223 | `[0,1]` | 0 | 0 | A |
 | 1 | 1013904223 | `[0,1]` | 1 | 0 | B |
 | 2 | 1196435762 | `[0,1]` | 0 | 1 | A |
 | 3 | 1196435762 | `[0,1]` | 1 | 1 | B |
+
+</div>
 
 These are manually derived iterator states, not measured losses. Every product and sum is exact as an integer in binary64: for any unsigned 32-bit s, `1664525*s+1013904223 < (1664525+1)*2^32 < 2^53`. Binary64 represents all integers in this range exactly.
 
@@ -210,11 +226,15 @@ Now the remainder exceeds 2147483648, so the second order is B,A and the normal 
 
 Mode 0 restores every field of the actual prefix checkpoint. The other modes first perform the same complete valid decode and then apply exactly one declared intervention:
 
+<div class="table-scroll" role="region" aria-label="Recovery interventions and retained fields" tabindex="0">
+
 | Mode | Recovery change | Fields deliberately retained |
 | --- | --- | --- |
 | 1 | Set all m and v entries to positive zero | theta, tAdam, completedUpdates, RNG and entire iterator |
 | 2 | Set rng to the raw initial seed | theta, moments, counters, current order, cursor and epoch |
 | 3 | Set cursor to 0 | theta, moments, counters, rng, order and epoch |
+
+</div>
 
 A mode describes a controlled recovery mistake, not a different decoder standard. Preserve the original saved checkpoint and decoded state separately from the altered continuation. Detached arrays prevent a recovery edit from rewriting earlier evidence.
 
@@ -226,6 +246,8 @@ Not every mistake causes visible numerical divergence. With SGD the moments are 
 
 Binary64 is the IEEE floating-point format with one sign bit, eleven exponent bits and 52 explicitly stored fraction bits. A finite value has one exact stored 64-bit pattern. **Big-endian** order places its most significant byte first. One hexadecimal digit represents four bits, so a full word is exactly sixteen lowercase hexadecimal digits, including leading zeros.
 
+<div class="table-scroll" role="region" aria-label="Binary64 words and signed integer halves" tabindex="0">
+
 | Finite value | Canonical big-endian word | Signed 32-bit high half | Signed 32-bit low half |
 | --- | --- | --- | --- |
 | +0 | `0000000000000000` | 0 | 0 |
@@ -234,6 +256,8 @@ Binary64 is the IEEE floating-point format with one sign bit, eleven exponent bi
 | 1 | `3ff0000000000000` | 1072693248 | 0 |
 | −1 | `bff0000000000000` | −1074790400 | 0 |
 | `1+2^-52` | `3ff0000000000001` | 1072693248 | 1 |
+
+</div>
 
 The two halves are signed int32 **bit representations**, not two floating-point contributions to add. If a signed half h is negative, its unsigned bit-pattern value is `h+2^32`; otherwise it is h. For −0 the high pattern is hexadecimal `80000000`, whose unsigned value is 2147483648 but whose signed int32 value is −2147483648. Decode reconstructs the eight bytes and reads them as binary64; numerically casting an integer half to a float is a different operation.
 
@@ -244,6 +268,8 @@ Signed zero deserves care: ordinary numerical equality treats +0 and −0 as equ
 ## The ten-slot checkpoint and configuration identity
 
 The checkpoint is standard JSON containing arrays, strings and permitted numeric integer fields. JSON is a text format for structured data. Its root is an array of exactly ten ordered slots; arrays inside it also have fixed lengths. Objects are not accepted anywhere.
+
+<div class="table-scroll" role="region" aria-label="Saved checkpoint root slots" tabindex="0">
 
 | Root slot | Contents |
 | --- | --- |
@@ -257,6 +283,8 @@ The checkpoint is standard JSON containing arrays, strings and permitted numeric
 | 7 | Fifteen v words |
 | 8 | `[tAdam, completedUpdates]` |
 | 9 | `[rng, order0, order1, cursor, epoch]` |
+
+</div>
 
 There are **49 floating words**: 45 state words and four configuration words. Encoding and decoding the configuration are real conversions too. The optimizer choice is a numeric integer, not a fiftieth float word. The signed high/low evidence fits a `[49,2]` tensor, with Word and Half axes; flattening all 98 halves into one axis would exceed the lesson platform's per-axis bound of 64. State words alone account for 90 halves, also too many for one axis. Neither unsigned RNG values nor high unsigned bit halves should silently overflow signed int32 storage.
 
@@ -278,6 +306,8 @@ Begin at `setup`, then follow the complete `docA_` tokenizer, explicit EOS appen
 
 For an update prefix P such as `baseline_1`, read these actual saved groups in order:
 
+<div class="table-scroll" role="region" aria-label="Saved update operation groups and arithmetic" tabindex="0">
+
 | Saved step or group | Arithmetic to inspect |
 | --- | --- |
 | `P_select` | Current `order[cursor]`, observed input and known EOS target |
@@ -287,6 +317,8 @@ For an update prefix P such as `baseline_1`, read these actual saved groups in o
 | `P_gradient_count`, `P_gradient_row_0`, `P_gradient_parameter_0…14` | N=1, active derivatives and every actual contraction, including inactive zero contributions |
 | `P_optimizer_setup`, `P_optimizer_parameter_0…14` | Old-state SGD or Adam operations; for Adam the actual powers, corrections, moments and epsilon outside sqrt |
 | `P_rng` only on wrap, then `P_advance` | Actual eager prefetch if cursor reaches 2, followed by complete committed state and reported normal-history relations |
+
+</div>
 
 Each update has 48 frames excluding its optional draw. One shared initial draw and one wrap on each branch give three draws. The baseline wrap is `baseline_2_rng`. The interrupted wrap is `prefix_2_rng` at split 2; at split 1 it is `resume_2_rng` for modes 0–2, or `resume_3_rng` for mode 3. A non-wrap update has no invented RNG frame.
 

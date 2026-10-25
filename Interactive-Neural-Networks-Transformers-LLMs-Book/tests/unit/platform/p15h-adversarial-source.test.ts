@@ -64,9 +64,9 @@ function tracePacket():Packet{
 }
 function ordinary(wire:string){const report=JSON.parse(future([oracle,'--verify','-'],wire));expect(report.chapter).toBe('IV-66');expect(report.status).toMatch(/^verified(?:-helper)?$/);return report;}
 
-it('admits a finite actual Node/canonical default+67-leaf root/helper matrix FIRST, then hooks the SAME supplied records — UNRUN',()=>{
- const specs=[{value:{...DEFAULT_IV66}},{value:forced},{value:{...DEFAULT_IV66},prefix:'Actual'},{value:forced,prefix:'Actual'}];
- for(const backend of ['Node','canonical'])for(const spec of specs){
+const specs=[{value:{...DEFAULT_IV66}},{value:forced},{value:{...DEFAULT_IV66},prefix:'Actual'},{value:forced,prefix:'Actual'}];
+for(const backend of ['Node','canonical']){
+ it.each(specs)('admits actual '+backend+' default/67-leaf root/helper [packet %#] FIRST, then hooks the SAME supplied record — UNRUN',(spec)=>{
   const wire=backend==='Node'?transport(numerical(spec.value,spec.prefix)):probe(canonical+String.raw`
 request=c.strict_json(sys.stdin.read())
 value=request['value']
@@ -99,9 +99,11 @@ need(touched==[True] and json.dumps(p,allow_nan=False)==before,'Actual baseline 
 print('same supplied record')
 `,wire);
   expect(report.scope).toBe(spec.prefix?'complete-ordered-public-helper':'complete-ordered-public-record');
- }
- const p=tracePacket();
- for(const backend of ['Node','canonical']){
+ },6_000_000);
+}
+for(const backend of ['Node','canonical']){
+ it('admits actual '+backend+' trace FIRST, then hooks the SAME supplied record — UNRUN',()=>{
+  const p=tracePacket();
   const wire=backend==='Node'?transport(p):probe(canonical+String.raw`
 state=c.strict_json(sys.stdin.read())
 need(list(state)==['helper','calls'] and state['helper']=='capstoneTrace')
@@ -130,8 +132,8 @@ def mutate(copy):
 d.check_public_mutation(state,record,mutate)
 need(touched==[True] and json.dumps(p,allow_nan=False)==before,'WORD-zero mutation must leave the SAME supplied baseline intact.')
 `,wire);
- }
-},6_000_000);
+ },6_000_000);
+}
 
 it('pins hostile-cwd cold/warm SIX/SEVEN-file identities, declaring globals/classes and the genuine39 wrapper exception — UNRUN',()=>{
  probe(canonical+independent+String.raw`
@@ -178,10 +180,10 @@ for module,namespace in readonly:
 
 it('profiles actual code identities: ordinary import/state/helper/root/fault/CLI call zero checks; REAL aggregates traverse the declared graph — UNRUN',()=>{
  probe(String.raw`
-events=[]
+events=set()
 def profile(frame,event,arg):
  if not __debug__:raise RuntimeError('H explicit profile refuses -O.')
- if event=='call':events.append((frame.f_code,None if frame.f_back is None else frame.f_back.f_code))
+ if event=='call':events.add(frame.f_code)
 sys.setprofile(profile)
 try:
 `+canonical.split('\n').filter(Boolean).map(l=>' '+l).join('\n')+'\n'+independent.split('\n').filter(Boolean).map(l=>' '+l).join('\n')+String.raw`
@@ -197,18 +199,32 @@ try:
 finally:sys.setprofile(None)
 all_modules=(c,r,d,a,*a._support().values())
 forbidden=set().union(*(check_codes(m) for m in all_modules))
-need(not any(code in forbidden for code,parent in events),'Ordinary paths called explicit check code.')
+need(not any(code in forbidden for code in events),'Ordinary paths called explicit check code.')
 entry_order=['check_parser','check_faults_and_binding','check_ordinary_paths','check_cli','check_loader_identity','check_loader_staging','check_loader_rollback']
 helper_order=['check_hand_anchors','check_guards_and_codec','check_storage_and_capture','check_public_binding','check_projection_capture','check_source_identity','check_loader_preflight','check_once_capture']
 first_order=['check_raw_guards','check_integer_anchors','check_hand_anchors','check_native_contract','check_adopted_codec','check_public_contract','check_factory_boundaries','check_fault_identity']
 pinned=[(f,f.__code__) for m in (c,r,d,a) for f in vars(m).values() if type(f) is FunctionType and f.__module__==m.__name__]
-events=[];sys.setprofile(profile)
+edges=[
+ (c.source_self_check.__code__,len(entry_order)+1,False,[]),
+ (r.source_self_check.__code__,len(helper_order),False,[]),
+ (d.source_self_check.__code__,2,False,[]),
+ (d.check_first_sources.__code__,len(first_order)+4,True,[]),
+]
+def profile_edges(frame,event,arg):
+ if not __debug__:raise RuntimeError('H explicit profile refuses -O.')
+ if event!='call':return
+ parent=None if frame.f_back is None else frame.f_back.f_code
+ for owner,limit,checks_only,observed in edges:
+  # One overflow edge preserves failure without retaining an unbounded call history.
+  if parent is owner and (not checks_only or frame.f_code in forbidden) and len(observed)<=limit:
+   observed.append(frame.f_code)
+sys.setprofile(profile_edges)
 try:c.source_self_check();d.source_self_check()
 finally:sys.setprofile(None)
-need([code for code,parent in events if parent is c.source_self_check.__code__]==[r.source_self_check.__code__]+[getattr(c,n).__code__ for n in entry_order])
-need([code for code,parent in events if parent is r.source_self_check.__code__]==[getattr(r,n).__code__ for n in helper_order])
-need([code for code,parent in events if parent is d.source_self_check.__code__]==[d.check_first_sources.__code__,d.check_source_identity.__code__])
-actual=[code for code,parent in events if parent is d.check_first_sources.__code__ and code in forbidden]
+need(edges[0][3]==[r.source_self_check.__code__]+[getattr(c,n).__code__ for n in entry_order])
+need(edges[1][3]==[getattr(r,n).__code__ for n in helper_order])
+need(edges[2][3]==[d.check_first_sources.__code__,d.check_source_identity.__code__])
+actual=edges[3][3]
 need(actual==[getattr(a,n).__code__ for n in first_order]+[d.check_json_contract.__code__,d.check_json_replays.__code__,d.check_cli_contract.__code__,d.check_cache_contract.__code__])
 need(all(f.__code__ is code for f,code in pinned),'Real aggregates/checks must not be replaced by stubs.')
 `);
@@ -359,8 +375,8 @@ for module in (c,r,d,a):
   try:function(*([object()]*code.co_argcount),**kwargs)
   except RuntimeError:pass
   else:raise AssertionError('Explicit code did not refuse synchronously: '+code.co_qualname)
-events=[]
-sys.setprofile(lambda frame,event,arg:events.append(frame.f_code) if event=='call' else None)
+events=set()
+sys.setprofile(lambda frame,event,arg:events.add(frame.f_code) if event=='call' else None)
 try:
  need(c.derive_iv66({})['status']=='unavailable')
  need(c.derive_iv66(c.DEFAULT_IV66)['status']=='defined')

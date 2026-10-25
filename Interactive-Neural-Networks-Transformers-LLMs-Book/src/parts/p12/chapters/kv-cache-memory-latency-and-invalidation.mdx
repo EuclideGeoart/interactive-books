@@ -44,6 +44,8 @@ A **token** is an observed input piece represented by an integer ID. **Prefill**
 
 Q denotes queries, K denotes keys and V denotes values. A **tensor** is an array with named dimensions, called axes. A shape such as `[B,Hkv,T,Dk]` tells us how many entries occur along each axis. Multiplying those lengths counts scalar entries. A **payload** means only the numeric K/V entries counted here. A **bit** is one binary digit; eight bits make one byte. A proposed bit width is a storage assumption, not evidence that the running model uses that representation.
 
+<div class="table-scroll" role="region" aria-label="Planner controls, domains and reset values" tabindex="0">
+
 | Planner symbol / control | Meaning | Allowed values | Reset |
 | --- | --- | --- | --- |
 | B | Number of sequences in the batch | Integer 1 through 4 | 1 |
@@ -55,6 +57,8 @@ Q denotes queries, K denotes keys and V denotes values. A **tensor** is an array
 | bits | Hypothetical stored bits per K/V scalar | Exactly 8, 16, 32 or 64 | 64 |
 | editKind | Which real reuse request to try | Integer 0 through 5 | 0 |
 | delta, written δ in equations | Requested parameter adjustment in selected edits | Finite number from −1 through 1 | 0.5 |
+
+</div>
 
 All nine fields validate, including δ when the chosen edit does not use it. Dimensions must already be integers: 2.5 is rejected, not rounded down. At the raw state boundary, a numeric string is not a number; the native controls separately parse and validate their text drafts. Nonfinite numeric inputs are unavailable, and an invalid state has a reason rather than an old successful result.
 
@@ -166,6 +170,8 @@ These expressions are exact-real explanations, not a substitute for the saved bi
 
 **Invalidation** means refusing reuse because the request does not satisfy the cache contract. It does not mean silently editing the old cache to make the request fit. The **model** is its parameters and fixed kernel revision; the **prefix** is the ordered old IDs; the **position** records where those IDs occurred. Matching shapes alone cannot establish any of those identities.
 
+<div class="table-scroll" role="region" aria-label="Six cache reuse requests and identity outcomes" tabindex="0">
+
 | editKind | Actual request | What the probe demonstrates |
 | --- | --- | --- |
 | 0 | Same model, requested IDs `[97,98]`, positions `[0,1]` | Reuse succeeds for every valid δ; δ is inactive |
@@ -174,6 +180,8 @@ These expressions are exact-real explanations, not a substitute for the saved bi
 | 3 | A detached attempted cache has positions `[1,2]` | Rejected position identity; this helper requires the original0-based positions |
 | 4 | Target u00 becomes represented1+δ | An actual change rejects the conservative model policy even though readout is downstream of old K/V |
 | 5 | Target e40 becomes represented1+δ | An actual change rejects the same policy even though row4 is inactive here |
+
+</div>
 
 **Policy versus minimum dependency:** old K/V in this one-layer model depend on old embeddings, normalization, projections and positions. U reads final features afterward, so changing only U does not require different old K/V mathematically. An inactive embedding row is not read by this observed prefix either. Nevertheless, this helper deliberately compares all26 numeric fields. That conservative rule is simple and safe within its declared contract; it does not assert that every changed field mathematically changes every cache coordinate. Deeper decoders require reasoning about dependencies separately for each layer.
 
@@ -193,6 +201,8 @@ $$
 -2^{-54}\leq\delta\leq2^{-53}.
 $$
 
+<div class="table-scroll" role="region" aria-label="Represented model edits and cache reuse" tabindex="0">
+
 | Represented δ | Target after the addition | Model-edit reuse for edits1,4,5 |
 | --- | --- | --- |
 | 0, including either signed zero | 1 | Accepted |
@@ -202,6 +212,8 @@ $$
 | −2^−53 | 1−2^−53 | Rejected: actual model change |
 | ±2^−1074, the smallest nonzero binary64 magnitudes | 1 | Accepted |
 | +0.5 | 1.5 | Rejected: actual model change |
+
+</div>
 
 The smallest positive magnitude is `Number.MIN_VALUE` in JavaScript. Such **subnormal** numbers extend representation toward zero with fixed tiny spacing; adding either sign here is too small to change1. The unequal midpoint distances are why the same-sized positive and negative edits can behave differently. For example, +2^−53 leaves1 unchanged while −2^−53 changes it. No tolerance or “δ is nonzero” shortcut reproduces these boundary cases correctly. Signed zeros compare numerically equal. All of this concerns the actual target addition; planner integers are never silently rounded into a valid dimension.
 
@@ -213,10 +225,14 @@ A successful attempt gathers only the new a row, projects it, rotates its Q/K on
 
 For orientation, the source retains112 full-prefill steps and one capture step, plus57 original full-forward tensors and four captured cache tensors. The accepted append contributes57 more steps and67 tensors. Three small planner vectors and the request/outcome evidence complete the record:
 
+<div class="table-scroll" role="region" aria-label="Accepted and rejected lesson record counts" tabindex="0">
+
 | Complete saved lesson record | Steps | Tensors | Actual query rows |
 | --- | --- | --- | --- |
 | Accepted reuse | 177 | 138 | 2 prefill + 1 append = 3 |
 | Rejected reuse | 120 | 71 | 2 prefill + 0 append = 2 |
+
+</div>
 
 These are manually counted source declarations, not observed execution results. They stay the same when only planner dimensions change. A **step** saves an operation and its operands/outputs; a **tensor record** saves an array and its shape/axis/dtype/provenance metadata, so these are different counts. Extra teaching records are excluded from the logical payload budget.
 

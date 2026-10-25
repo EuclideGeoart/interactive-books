@@ -9,7 +9,7 @@ import { DEFAULT_IV58 } from '../../../src/parts/p14/model/iv58';
 import { exercisesIV58, iv58Controls } from '../../../src/parts/p14/IV58Lab';
 import type { DefinedTextResult, TextState } from '../../../src/parts/p09/model/text';
 import { transport } from '../../unit/p13/float_support';
-import bookIII from '../../../src/curriculum/book-iii.json';
+import bookIII from '../../../src/curriculum/book-iii.json' with { type: 'json' };
 import { chapterHref, externalHref } from '../../../src/curriculum/paths.mjs';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));

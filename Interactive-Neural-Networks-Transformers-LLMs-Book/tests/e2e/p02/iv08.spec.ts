@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
-import fixture from '../../../fixtures/p02/iv08.json';
+import fixture from '../../../fixtures/p02/iv08.json' with { type: 'json' };
 
 // Owner runs later against BOOK_TEST_URL ending in '/' or '/neural-networks/'.
 // Relative navigation preserves that base; no browser is launched by authoring.
