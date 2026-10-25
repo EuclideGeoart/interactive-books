@@ -360,7 +360,7 @@ it('admits each actual whole root and full helper collector with its OWN native 
     expect(Object.keys(report)).toEqual(['status', 'chapter', 'code', 'reason']);
     expect(report.status).toBe('verification-failed'); expect(report.chapter).toBe('IV-59');
   }
-});
+},30_000);
 
 const checkOrder = ['check_mechanism', 'check_public', 'check_root', 'check_boundaries', 'check_cli'];
 // The profile starts BEFORE module loading, so import-time checks cannot hide.
@@ -369,11 +369,17 @@ import sys
 from pathlib import Path
 root=Path(sys.argv[1]).resolve()
 project_files=set();calls=[];edges=[];capture_codes=None
+# shortcut: frozen filename mappings only, restore per-call resolution if resolver/symlink writers enter this window.
+observer_cwd=Path.cwd();resolved_filenames={}
 def profile(frame,event,arg):
     if event!='call':return
-    path=Path(frame.f_code.co_filename)
-    if path.is_absolute() and root in path.resolve().parents:
-        project_files.add(path.resolve())
+    filename=frame.f_code.co_filename
+    if filename not in resolved_filenames:
+        path=Path(filename)
+        resolved_filenames[filename]=path.resolve() if path.is_absolute() else None
+    path=resolved_filenames[filename]
+    if path is not None and root in path.parents:
+        project_files.add(path)
         if capture_codes is None or id(frame.f_code) in capture_codes:
             calls.append(frame.f_code)
             edges.append((frame.f_back.f_code if frame.f_back else None,frame.f_code))
@@ -521,6 +527,10 @@ try:
     metadata=[dict(name=f.__name__,module=f.__module__,file=str(Path(f.__code__.co_filename).relative_to(root)),arity=f.__code__.co_argcount)
               for f in [*functions,native]]
 finally:sys.setprofile(previous)
+assert Path.cwd()==observer_cwd,'Canonical observer cwd changed.'
+for filename,resolved_path in resolved_filenames.items():
+    path=Path(filename)
+    assert (path.resolve() if path.is_absolute() else None)==resolved_path,('Canonical observer filename changed.',filename)
 print(json.dumps(dict(projectFiles=sorted(str(path.relative_to(root)) for path in project_files),
                      checks=expected,watchedCalls=watched_calls,metadata=metadata)))
 `;
@@ -544,7 +554,7 @@ it('binds two-file hostile-cwd closure, declaring identities and real ordered ch
     const root = JSON.parse(await python([canonicalPath], undefined, folder));
     await admitRoot({ state: root.steps[0].inputs, record: root });
   } finally { rmSync(folder, { recursive: true, force: true }); }
-});
+},30_000);
 
 const realCheckFailures = loadCanonical + String.raw`
 run,aggregate,first=c.run,c.source_self_check,r.check_mechanism

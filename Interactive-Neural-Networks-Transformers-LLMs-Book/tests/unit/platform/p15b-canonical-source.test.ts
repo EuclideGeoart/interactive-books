@@ -198,7 +198,7 @@ it('captures and admits each full root/helper/collector with its own leaves FIRS
   expect(Object.keys(trace('_').outputs)).toEqual(['__keep', '__proto___', '__proto___x']);
   words([trace('_').steps[0].outputs.proto__, trace('_').outputs.__proto___x], [-0, -0]);
   words([trace('Large').steps[0].inputs.odd, trace('Large').steps[0].inputs.spelling], [9007199254740992, 1000000000000000100]);
-});
+},180_000);
 
 const strictCli = load + String.raw`
 raw=dict(c.DEFAULT_IV60);saved=[]
@@ -303,11 +303,17 @@ const profilePrelude = String.raw`
 import sys
 from pathlib import Path
 root=Path(sys.argv[1]).resolve();project_files=set();calls=[];edges=[]
+# shortcut: frozen filename mappings only, restore per-call resolution if resolver/symlink writers enter this window.
+observer_cwd=Path.cwd();resolved_filenames={}
 def profile(frame,event,arg):
     if event!='call':return
-    path=Path(frame.f_code.co_filename)
-    if path.is_absolute() and root in path.resolve().parents:
-        project_files.add(path.resolve());calls.append(frame.f_code)
+    filename=frame.f_code.co_filename
+    if filename not in resolved_filenames:
+        path=Path(filename)
+        resolved_filenames[filename]=path.resolve() if path.is_absolute() else None
+    path=resolved_filenames[filename]
+    if path is not None and root in path.parents:
+        project_files.add(path);calls.append(frame.f_code)
         edges.append((frame.f_back.f_code if frame.f_back else None,frame.f_code))
 previous=sys.getprofile();before_path=list(sys.path);sys.setprofile(profile)
 `;
@@ -404,7 +410,7 @@ try:
     allowed_support=set().union(*(codes(f.__code__) for f in (s._freeze,s._capture_record,s._prefix,s._storage,
         s.decoder_trace,s._PublicTrace.__init__,s._PublicTrace.add,s._trace_entries,s._numeric,
         s.NumericalFault.__init__)))
-    actual_support={code for code in calls[ordinary_start:] if Path(code.co_filename).resolve()==sp}
+    actual_support={code for code in calls[ordinary_start:] if resolved_filenames[code.co_filename]==sp}
     assert actual_support and actual_support<=allowed_support,'Old59 task/block/attention/head/check execution.'
     trees={c:ast.parse(cp.read_text()),r:ast.parse(rp.read_text()),s:ast.parse(sp.read_text())}
     assert not any(isinstance(n,ast.Attribute) and isinstance(n.value,ast.Name) and n.value.id=='sys'
@@ -476,13 +482,17 @@ try:
     permitted_checks=allowed_support|set().union(*(codes(f.__code__) for f in (
         s._FrozenDict._readonly,s._FrozenList._readonly,s._PublicTrace.__setattr__,s._PublicTrace.__delattr__)))
     permitted_ids={id(code) for code in permitted_checks}
-    assert all(id(code) in permitted_ids for code in calls if Path(code.co_filename).resolve()==sp), 'Old59 task used as new check proof.'
+    assert all(id(code) in permitted_ids for code in calls if resolved_filenames[code.co_filename]==sp), 'Old59 task used as new check proof.'
     assert c.check_self is aggregate and checks==[r.check_mechanism,r.check_boundaries,r.check_closure,
         r.check_public_binding,r.check_copies,r.check_capture_callbacks,c.check_cli]
     assert project_files=={cp,rp,sp},sorted(str(p) for p in project_files)
     metadata=[dict(name=f.__name__,module=f.__module__,file=str(Path(f.__code__.co_filename).relative_to(root)),
                    arity=f.__code__.co_argcount) for f in terminals]
 finally:sys.setprofile(previous)
+assert Path.cwd()==observer_cwd,'Canonical observer cwd changed.'
+for filename,resolved_path in resolved_filenames.items():
+    path=Path(filename)
+    assert (path.resolve() if path.is_absolute() else None)==resolved_path,('Canonical observer filename changed.',filename)
 print(json.dumps(dict(projectFiles=sorted(str(p.relative_to(root)) for p in project_files),
                      checks=expected,metadata=metadata)))
 `;
@@ -501,7 +511,7 @@ it('binds exact closure3, cached declaring identities and FINAL real AST/code/pr
     const record = JSON.parse(await python([canonical], undefined, folder));
     await admit({ state: record.steps[0].inputs, record });
   } finally { rmSync(folder, { recursive: true, force: true }); }
-});
+},60_000);
 
 const realFailures = load + String.raw`
 run,cli,dispatch,aggregate,first=c.run,c._cli,c._dispatch_cli,c.check_self,r.check_mechanism

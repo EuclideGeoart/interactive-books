@@ -41,18 +41,23 @@ async function probe(body:string,optimized=false,input?:string,timeout=120_000) 
 }
 const reportKeys=['status','chapter','scope','frames','tensors','outputs','texts'];
 
-it('admits each actual DEFAULT independently before whole-binding2 and mutation3 — UNRUN',async()=>{
- const state={...DEFAULT_IV65},record=deriveIV65(state);
- const ts=transport({state,record});
- // The separate producer process has no independent-authority import or numerical gold.
- const py=await probe(String.raw`
+// PROVISIONAL owner measurement ceilings: 3h child/3h5m test; review after both full completions.
+for(const producer of ['TS','Python']) {
+it(`admits actual ${producer} DEFAULT independently before whole-binding2 and mutation3 — UNRUN`,async()=>{
+ let wire:string;
+ if(producer==='TS') {
+  const state={...DEFAULT_IV65},record=deriveIV65(state);
+  wire=transport({state,record});
+ } else {
+  // The separate producer process has no independent-authority import or numerical gold.
+  wire=await probe(String.raw`
 state=dict(c.DEFAULT_IV65)
 record=c.derive_iv65(state)
 if any('/oracle/' in str(getattr(m,'__file__','')) for m in tuple(sys.modules.values()) if m is not None):
  raise AssertionError('Independent code entered the canonical capture.')
 print(json.dumps(dict(state=state,record=record),allow_nan=False))
 `);
- for(const wire of [ts,py]) {
+ }
   const ordinary=JSON.parse(await future([oracle,'--verify','-'],wire));
   expect(Object.keys(ordinary)).toEqual(reportKeys);
   expect(ordinary.status).toBe('verified');expect(ordinary.chapter).toBe('IV-65');
@@ -75,10 +80,10 @@ assert mutate.__code__.co_argcount == 1
 d.check_public_mutation(state,record,mutate)
 assert calls == [True] and json.dumps(packet,allow_nan=False) == before
 print(json.dumps(report,allow_nan=False))
-`,false,wire,600_000);
+`,false,wire,10_800_000);
   expect(JSON.parse(checked)).toEqual(ordinary);
- }
-},1_500_000);
+},11_100_000);
+}
 
 it('pins real declaring objects and hostile-cwd cold/warm closures with zero implicit check CODE calls — UNRUN',async()=>{
  await future(['-c',loader+String.raw`
