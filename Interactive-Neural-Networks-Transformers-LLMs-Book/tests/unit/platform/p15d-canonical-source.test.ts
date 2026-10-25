@@ -515,7 +515,7 @@ def direct_edges(node):
         if isinstance(item,(ast.FunctionDef,ast.AsyncFunctionDef,ast.ClassDef)):continue
         if isinstance(item,ast.Call):
             called=ast.unparse(item.func);tail=called.split('.')[-1]
-            if tail.startswith(('check_','_check_')) or tail=='self_check':result.add(called)
+            if tail.startswith(('check_','_check_')) or tail in ('self_check','_expect_fault'):result.add(called)
         pending.extend(ast.iter_child_nodes(item))
     return result
 for tree,expected in ((ct,{
