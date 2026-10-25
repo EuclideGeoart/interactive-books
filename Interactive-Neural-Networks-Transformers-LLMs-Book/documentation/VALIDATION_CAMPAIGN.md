@@ -68,3 +68,10 @@ At bd80230375221d9ebdf2be9c2e549184afe525a6, focused reference/accessibility reg
 The next root six-project whole-chapter sweep stopped after64 desktop-light passes and one IV65 axe failure (four math-only headers);331 cases did not run. All11 earlier failures were past the corresponding assertions. The test report is complete, but the outer execution returned143 and its gate JSON was not finalized; the cause is unknown. Preserve `root-all-chapters-bd80230-termination.json`; do not invent the child exit code or credit a complete campaign. IV65 now adds ordinary descriptive header text without changing equations or numeric records.
 
 The source-reviewed interaction patch uses trusted native CDP touch gestures in configured mobile IV17 cases, retaining atomic updates, pointer capture, cancellation and coordinate bounds. IV64 cancellation observation is armed before the actual measure click, watches genuine rendered RUNNING and button wiring, then uses the real cancel control. No clock, scheduler, workload, timeout, numerical expectation or production model is replaced. These changes await runtime validation.
+
+
+## Interaction and failure-localization follow-up
+
+The first real-pointer browser case at50b4547 failed its30000ms watchdog because the vector plane's accessible name concatenated its title and long description. The correct ARIA binding now uses the title as `aria-labelledby` and the description as `aria-describedby`; no geometry or numerical expectation changes. Nine remaining targeted cases did not run. Isolating the command with the standard `setsid --wait` retained the actual exit1 and completed gate metadata, unlike the prior unexplained outer termination.
+
+Vitest now stops after its first failed test (`bail:1`) to localize repairs and avoid continuing expensive validation after a gate is already failed. This is a resource/execution policy: a green full-suite run still requires every registered case to complete; stopped/unrun cases never count as passes. No assertion, case, timeout, mathematical tolerance or independent guard is removed or relaxed. The actual milestone runner is unchanged.

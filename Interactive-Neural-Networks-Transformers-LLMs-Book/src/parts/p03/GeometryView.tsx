@@ -30,7 +30,7 @@ export default function GeometryView({ result, patchInputs }: Props) {
   }
   return <div aria-label="Interactive vector geometry">
     <p>Drag the labelled A or B endpoint. The four labelled numeric inputs above are equivalent keyboard controls, including when endpoints overlap. Dragging bounds both coordinates to the visible square [−4,4]; both enter the model in one edit.</p>
-    <svg ref={svg} viewBox="-5 -5 10 10" preserveAspectRatio="xMidYMid meet" role="img" aria-labelledby="iv17-plane-title iv17-plane-description"
+    <svg ref={svg} viewBox="-5 -5 10 10" preserveAspectRatio="xMidYMid meet" role="img" aria-labelledby="iv17-plane-title" aria-describedby="iv17-plane-description"
       style={{ width: '100%', maxWidth: '40rem', height: 'auto', aspectRatio: '4 / 3', touchAction: 'none', border: '1px solid currentColor' }}
       onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
       <title id="iv17-plane-title">Editable vectors A and B in a two dimensional plane</title>
