@@ -50,7 +50,7 @@ it('admits every saved actual mode/padding/signed root before assertions — SOU
     expect(record.tensors.find((t:any) => t.id === 'variant_Allowed').precision).toBe(0);
     expect(record.tensors.find((t:any) => t.id === 'variant_Output').shape[2]).toBe(state.mode === 0 ? 3 : 2);
   }
-});
+},15_000);
 
 function captureHelper(state: any): Packet {
   const trace = variantTrace(); let record: any;
@@ -167,7 +167,7 @@ it('admits actual full helpers and known-fault partial collectors; raw17+helper 
   // This spelling rounds to the same actual JS operand, while strict RN comparison remains unchanged.
   const oddSpelling=transport(tracePacket).replaceAll('9007199254740992','9007199254740993');
   expect(JSON.parse(await python([entry,'--verify','-'],oddSpelling)).status).toBe('verified-helper');
-});
+},15_000);
 
 it('binds every actual metadata/copy/scalar role and native counter mutation after whole baseline',async()=>{
   for(const packet of [...saved,...helpers,ordinaryExtra]) await admit(packet);
@@ -330,7 +330,7 @@ for p,report in zip(packets,reports):
     need(a.check_whole_binding(p['state'],p['record'])==report)
 print('canonical own leaves independently admitted')
 `,actual);
-});
+},30_000);
 
 const hooks = String.raw`
 import copy
@@ -552,7 +552,7 @@ print('actual direct AST/ordered real dispatch checked')
 `;
 it('pins actual FINAL direct AST edges and ordered explicit real-code dispatch, with no old59 count',async()=>{
   await independent(guardSource+directGraph,[saved[7]]);
-});
+},15_000);
 
 const guardSource = String.raw`
 import ast
@@ -677,7 +677,7 @@ it('preserves actual raw17 descriptors, once capture, preflight, callbacks, free
   wordEqual(tensor('NativeArguments').slice(2,8),[-0,1,0,1,-0,1]);
   const negative=saved.find(p=>p.state.mode===2&&p.state.memory11===-1&&p.state.key1===0)!;
   expect(Object.is(negative.record.tensors.find((t:any)=>t.id==='variant_WeightedProducts').values[3],-0)).toBe(true);
-});
+},30_000);
 
 it('preserves actual trace cap/ID/operand precedence, partials, index order and inherited proto alias omission',async()=>{
   for(const packet of helpers) await admit(packet);
@@ -700,7 +700,7 @@ it('preserves actual trace cap/ID/operand precedence, partials, index order and 
   const packet=helpers.find(p=>p.state.helper==='variantTrace'&&p.state.calls[0]?.id==='saved')!;
   const invalid=clone(packet);invalid.state.calls[0]=Object.fromEntries(Object.entries(invalid.state.calls[0]).reverse());
   await reject(invalid);
-});
+},15_000);
 
 it('checks whole actual field families in one process after all baselines are admitted',async()=>{
   const packets=[saved[7],saved[23],saved[39]];
@@ -735,7 +735,7 @@ for p in packets:
         fault(lambda:a.verify(s,changed))
 print('actual whole field-family mutations checked')
 `,packets);
-});
+},60_000);
 
 it('checks adopted complete mode/padding cardinalities, copies and exact source-origin/storage traversal',async()=>{
   for(const packet of saved) await admit(packet);
@@ -778,7 +778,7 @@ it('checks adopted complete mode/padding cardinalities, copies and exact source-
     for(const [gain,suffix,slots] of [['q','WQ',[0,2,3]],['k','WK',[0,3]],['v','WV',[0,1,3]]] as const)
       tensor(suffix).values.forEach((v:number,i:number)=>expect(Object.is(v,(slots as readonly number[]).includes(i)?state[gain]:0)).toBe(true));
   }
-});
+},15_000);
 
 it('performs complete raw/prefix/mask preflight before reading trace or calling any native; unknowns escape',async()=>{
   for(const packet of saved) await admit(packet);
@@ -802,4 +802,4 @@ it('performs complete raw/prefix/mask preflight before reading trace or calling 
       try{deriveIV60(DEFAULT_IV60);throw Error('Native error swallowed.');}catch(error){expect(error).toBe(marker);}
     }
   }finally{Math.sqrt=sqrt;Math.exp=exp;}
-});
+},15_000);

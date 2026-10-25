@@ -725,7 +725,7 @@ def check_copies():
                               [keep for row in m["allowed"] for keep in row], m["maxima"], m["terms"],
                               m["denominators"], m["probabilities"], m["products"], m["partials"], m["output"],
                               [word for leaf in m["natives"] for word in (leaf["input"], leaf["output"])],
-                              [0 if leaf["kind"] == "sqrt" else 1 for leaf in m["natives"]))
+                              [0 if leaf["kind"] == "sqrt" else 1 for leaf in m["natives"]])
             for tensor, expected in zip(helper["tensors"], tensor_sources):
                 _same(tensor["values"], expected)
             _same(helper["state"], m["state"])
