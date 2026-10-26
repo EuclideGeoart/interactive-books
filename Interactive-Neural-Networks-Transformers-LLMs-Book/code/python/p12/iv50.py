@@ -396,7 +396,7 @@ def run():
         else:
             raw = sys.stdin.read() if args.state == "-" else args.state
             state = json.loads(raw, object_pairs_hook=_helper._json_object,
-                               parse_constant=_helper._json_constant)
+                               parse_constant=_helper._json_constant, parse_int=_helper._json_integer)
     except (ValueError, OSError) as error:
         result = dict(status="unavailable", code="INVALID_INPUT", reason=str(error))
     else:

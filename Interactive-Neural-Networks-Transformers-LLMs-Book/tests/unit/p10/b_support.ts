@@ -1,5 +1,6 @@
 // SOURCE ONLY — every import, child process and assertion remains UNRUN.
 import { expect } from 'vitest';
+import { transport } from '../p13/float_support';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
@@ -30,13 +31,14 @@ export function unavailable(result: TextResult, code?: string): void {
   expect(result.status).toBe('unavailable');
   if (result.status !== 'unavailable') throw new Error('Unavailable result exposed stale data.');
   exact(Object.keys(result), ['status','code','reason']);
+  expect(typeof result.code).toBe('string');
   if (code) expect(result.code).toBe(code);
-  expect(result.reason.length).toBeGreaterThan(0);
+  expect(typeof result.reason).toBe('string'); expect(result.reason.length).toBeGreaterThan(0);
 }
 export function query(state: State, independent = true, mathOnly = false): any {
   const path = independent ? 'oracle/p10/iv43_decimal.py' : 'code/python/p10/iv43.py';
   const run = spawnSync(process.env.BOOK_PYTHON || 'python3', ['-E', resolve(ROOT,path), ...(mathOnly ? ['--math'] : []), '-'],
-    { cwd:ROOT, input: JSON.stringify(state), encoding:'utf8', maxBuffer:16*1024*1024 });
+    { cwd:ROOT, input: transport(state), encoding:'utf8', maxBuffer:16*1024*1024 });
   expect(run.error).toBeUndefined(); expect(run.status, run.stderr).toBe(0);
   return JSON.parse(run.stdout);
 }
@@ -110,7 +112,7 @@ export function schema(result: Defined): void {
   expect(new Set(result.tensors.map(t=>t.id)).size).toBe(result.tensors.length);
   for (const step of result.steps) {
     exact(Object.keys(step), ['id','label','equation','explanation','inputs','outputs']);
-    for (const text of [step.label,step.equation,step.explanation]) expect(text.length).toBeGreaterThan(0);
+    for (const text of [step.label,step.equation,step.explanation]) { expect(typeof text).toBe('string'); expect(text.length).toBeGreaterThan(0); }
     for (const value of [...Object.values(step.inputs),...Object.values(step.outputs)]) expect(typeof value === 'number' && Number.isFinite(value)).toBe(true);
     for (const [key,value] of Object.entries(step.outputs)) expect(result.outputs[`${step.id}_${key}`]).toBe(value);
   }
@@ -120,7 +122,7 @@ export function schema(result: Defined): void {
     expect(new Set(tensor.axes).size).toBe(tensor.axes.length);
     expect(tensor.shape.every(d=>Number.isInteger(d)&&d>0)).toBe(true);
     expect(tensor.values.length).toBe(tensor.shape.reduce((a,b)=>a*b,1));
-    expect(tensor.provenance.length).toBeGreaterThan(0);
+    expect(typeof tensor.provenance).toBe('string'); expect(tensor.provenance.length).toBeGreaterThan(0);
     expect(tensor.precision).toBe(tensor.dtype==='int32' ? 0 : 8);
     for (let i=0;i<tensor.values.length;i++) {
       expect(Object.hasOwn(tensor.values,i)).toBe(true);
@@ -144,6 +146,11 @@ export function schema(result: Defined): void {
       exact([output.scaled,output.value],[output.normalized,output.normalized]);
     }
   }
+  const setup=result.steps.find(s=>s.id==='setup')!.inputs;
+  for (const [id,keys] of [
+    ['E',Array.from({length:10},(_,i)=>`e${Math.floor(i/2)}${i%2}`)],
+    ['U',Array.from({length:10},(_,i)=>`u${Math.floor(i/5)}${i%5}`)], ['Bias',Array.from({length:5},(_,i)=>`b${i}`)],
+  ] as [string,string[]][]) keys.forEach((key,i)=>expect(values(result,id)[i]).toBe(setup[key]));
   computedWinners(result);
 }
 export function boundaries(defaults: State, derive: (state:State)=>TextResult): void {

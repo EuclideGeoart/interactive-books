@@ -442,6 +442,13 @@ def verify_record(chapter, state, record):
     return checked_report(chapter, calls, draws, len(witness.steps), len(witness.tensors))
 
 
+_JSON_INT = int
+
+
+def _json_integer(token):
+    return -0.0 if token == '-0' else _JSON_INT(token)
+
+
 def strict_json(source):
     def object_pairs(pairs):
         value = {}
@@ -451,7 +458,8 @@ def strict_json(source):
         return value
     def constant(value):
         raise Fault('INVALID_INPUT', 'Non-JSON numeric constant: '+value)
-    return json.loads(source, object_pairs_hook=object_pairs, parse_constant=constant)
+    return json.loads(source, object_pairs_hook=object_pairs,
+                      parse_constant=constant, parse_int=_json_integer)
 
 
 @precision

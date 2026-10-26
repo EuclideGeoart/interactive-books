@@ -2,7 +2,7 @@
 from pathlib import Path
 import json
 import sys
-from precision import Ball, bmap, emit, flatten, frequency, step, tensor, trig, validate
+from precision import Ball, bmap, emit, query, flatten, frequency, step, tensor, trig, validate
 
 FIXTURE = Path(__file__).resolve().parents[2] / 'fixtures/p08/iv35.json'
 
@@ -82,6 +82,6 @@ def self_check():
 if __name__ == '__main__':
     from precision import checked
     if len(sys.argv) > 1:
-        emit(expectation, json.loads(sys.argv[1]))
+        query(expectation, sys.argv[1])
     else:
         checked(self_check, 35)

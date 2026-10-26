@@ -194,6 +194,9 @@ def emit(expectation, state):
     print(json.dumps(result, ensure_ascii=True, allow_nan=False, separators=(',', ':')))
 
 
+_JSON_INT = int  # Bind the trusted built-in, not a caller-supplied converter.
+
+
 def command(expectation, self_check):
     if len(sys.argv) == 1:
         if not __debug__:
@@ -201,7 +204,40 @@ def command(expectation, self_check):
         self_check()
         print('Independent p09a assert self-checks complete.')
     elif len(sys.argv) == 2:
-        emit(expectation, json.loads(sys.argv[1]))
+        class ParseFault(ValueError):
+            """Only faults owned by the local JSON hooks."""
+
+
+        def _integer(token):
+            if token == '-0':
+                return -0.0
+            try:
+                return _JSON_INT(token)
+            except ValueError as error:
+                if type(error) is not ValueError:
+                    raise
+                raise ParseFault("JSON integer exceeds the interpreter's conversion capacity.") from error
+
+
+        def _constant(token):
+            raise ParseFault(f'Nonstandard JSON constant: {token}.')
+
+
+        def _pairs(pairs):
+            result = {}
+            for key, value in pairs:
+                if key in result:
+                    raise ParseFault(f'Duplicate JSON object key: {key!r}.')
+                result[key] = value
+            return result
+
+        try:
+            state = json.loads(sys.argv[1], parse_int=_integer, parse_constant=_constant, object_pairs_hook=_pairs)
+        except (json.JSONDecodeError, ParseFault) as error:
+            result = dict(status='unavailable', code='INVALID_INPUT', reason=str(error))
+        else:
+            return emit(expectation, state)
+        print(json.dumps(result, ensure_ascii=True, allow_nan=False, separators=(',', ':')))
     else:
         raise SystemExit('Use no arguments for asserts or exactly one JSON state argument.')
 

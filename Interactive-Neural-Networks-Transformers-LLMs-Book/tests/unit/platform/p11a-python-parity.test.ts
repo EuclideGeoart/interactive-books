@@ -1,6 +1,7 @@
 // SOURCE ONLY — every Python launch, import, assertion and parity check is UNRUN.
 import { describe, expect, it } from 'vitest';
-import { spawnSync } from 'node:child_process';
+import { clone, transport } from '../p13/float_support';
+import { launchAsync as p13LaunchAsync } from '../p13/a_support';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
@@ -8,11 +9,20 @@ import fixture44 from '../../../fixtures/p11/iv44.json';
 import fixture45 from '../../../fixtures/p11/iv45.json';
 import { DEFAULT_IV44, deriveIV44 } from '../../../src/parts/p11/model/iv44';
 import { DEFAULT_IV45, deriveIV45 } from '../../../src/parts/p11/model/iv45';
-import { compare, defined, exact, numeric, python, query, ROOT, schema, unavailable, values } from '../p11/a_support';
+import { compare, defined, exact, numeric, ROOT, schema, unavailable, values, type State } from '../p11/a_support';
 
+async function python(args:string[],input?:string,cwd=ROOT):Promise<string> {
+  const run=await p13LaunchAsync(args,input,cwd,undefined,16*1024*1024);
+  expect(run.error).toBeUndefined(); expect(run.status,run.stderr).toBe(0); expect(run.stdinError).toBeUndefined();
+  return run.stdout.trim();
+}
+async function query(chapter:44|45,state:unknown,independent=true,mathOnly=false):Promise<any> {
+  const path=independent ? `oracle/p11/iv${chapter}_decimal.py` : `code/python/p11/iv${chapter}.py`;
+  return JSON.parse(await python([resolve(ROOT,path),...(mathOnly ? ['--math'] : []),'-'],transport(state)));
+}
 const defaults={44:DEFAULT_IV44,45:DEFAULT_IV45};
-function parity(chapter:44|45,state:any,sample?:any):void {
-  const ts=chapter===44 ? deriveIV44(state) : deriveIV45(state), canonical=query(chapter,state,false), independent=query(chapter,state);
+async function parity(chapter:44|45,state:any,sample?:any):Promise<void> {
+  const ts=chapter===44 ? deriveIV44(state) : deriveIV45(state), canonical=await query(chapter,state,false), independent=await query(chapter,state);
   if (independent.status==='unavailable') { for (const result of [ts,canonical,independent]) unavailable(result,independent.code); return; }
   for (const result of [ts,canonical]) { schema(chapter,defined(result)); compare(numeric(result),independent); if (sample) literalCopies(chapter,result,sample); }
 }
@@ -260,48 +270,48 @@ for module,filename in [(a,'iv44_decimal.py'),(b,'iv45_decimal.py')]:
         assert out.getvalue().strip()==('IV44' if module is a else 'IV45')+' independent assertions complete'
 print('p11 independent eight-function declarations and assertion modes complete')
 `;
-function hostileCwd(script:string,expected:string):void {
+async function hostileCwd(script:string,expected:string):Promise<void> {
   const directory=mkdtempSync(resolve(tmpdir(),'p11-deferred-source-'));
   try {
     for (const name of ['inference_reference','choice_reference','tiny_reference','component_reference','ffn_reference','head_reference','bpe_reference','token_reference','inference_authority','tiny_authority','utf8_authority','bpe_authority','iv39_integer']) writeFileSync(resolve(directory,name+'.py'),"raise AssertionError('cwd helper executed')\n");
-    expect(python(['-c',script,ROOT],undefined,directory)).toBe(expected);
+    expect(await python(['-c',script,ROOT],undefined,directory)).toBe(expected);
   } finally { rmSync(directory,{recursive:true,force:true}); }
 }
 describe('p11a V5 whole ordered TS/canonical/independent evidence — SOURCE ONLY, UNRUN',()=>{
-  for (const sample of fixture44.cases) it(`IV44 ordered record ${sample.id}`,()=>parity(44,{...DEFAULT_IV44,...sample.patch},sample));
-  for (const sample of fixture45.cases) it(`IV45 ordered record ${sample.id}`,()=>parity(45,{...DEFAULT_IV45,...sample.patch},sample));
-  for (const sample of fixture44.badPatches) it(`IV44 whole fault ${sample.id}`,()=>parity(44,{...DEFAULT_IV44,...sample.patch},sample));
-  for (const sample of fixture45.badPatches) it(`IV45 whole fault ${sample.id}`,()=>parity(45,{...DEFAULT_IV45,...sample.patch},sample));
-  it('compares all raw fields, missing/extra keys and ordered mixed faults across JSON boundaries',()=>{
+  for (const sample of fixture44.cases) it(`IV44 ordered record ${sample.id}`,async()=>await parity(44,{...DEFAULT_IV44,...sample.patch},sample));
+  for (const sample of fixture45.cases) it(`IV45 ordered record ${sample.id}`,async()=>await parity(45,{...DEFAULT_IV45,...sample.patch},sample));
+  for (const sample of fixture44.badPatches) it(`IV44 whole fault ${sample.id}`,async()=>await parity(44,{...DEFAULT_IV44,...sample.patch},sample));
+  for (const sample of fixture45.badPatches) it(`IV45 whole fault ${sample.id}`,async()=>await parity(45,{...DEFAULT_IV45,...sample.patch},sample));
+  it('compares all raw fields, missing/extra keys and ordered mixed faults across JSON boundaries',async()=>{
     for (const chapter of [44,45] as const) {
       const base=defaults[chapter];
       for (const key of Object.keys(base)) {
-        for (const value of [null,true,'1',[],{}]) parity(chapter,{...base,[key]:value});
-        const missing:any={...base}; delete missing[key]; parity(chapter,missing);
+        for (const value of [null,true,'1',[],{}]) await parity(chapter,{...base,[key]:value});
+        const missing:any={...base}; delete missing[key]; await parity(chapter,missing);
       }
-      parity(chapter,{...base,extra:0}); parity(chapter,{}); parity(chapter,null); parity(chapter,[]);
+      await parity(chapter,{...base,extra:0}); await parity(chapter,{}); await parity(chapter,null); await parity(chapter,[]);
     }
-    for (const patch of [{text:null,merges:null},{text:'\ud800',b4:null,nextID:512},{text:'',e00:3,nextID:null},{text:'aaaaaa\ud800',nextID:null}]) parity(44,{...DEFAULT_IV44,...patch});
-    for (const patch of [{V:2,z0:null},{z0:null,z4:41},{z0:41,z1:null}]) parity(45,{...DEFAULT_IV45,...patch});
-  });
-  it('profiles canonical seven-FILE/six-explicit graph and hostile guards, actual dtypes and detachment',()=>hostileCwd(canonicalHarness,'p11 canonical loader/guards/storage/seven-file declarations complete'));
-  it('profiles independent seven-FILE/eight-function/six-explicit graph, binding restoration and query isolation',()=>hostileCwd(independentHarness,'p11 independent eight-function declarations and assertion modes complete'));
-  it('covers default, full replacement, stdin, math, malformed CLI and no-argument independent assertions',()=>{
+    for (const patch of [{text:null,merges:null},{text:'\ud800',b4:null,nextID:512},{text:'',e00:3,nextID:null},{text:'aaaaaa\ud800',nextID:null}]) await parity(44,{...DEFAULT_IV44,...patch});
+    for (const patch of [{V:2,z0:null},{z0:null,z4:41},{z0:41,z1:null}]) await parity(45,{...DEFAULT_IV45,...patch});
+  },120_000);
+  it('profiles canonical seven-FILE/six-explicit graph and hostile guards, actual dtypes and detachment',async()=>await hostileCwd(canonicalHarness,'p11 canonical loader/guards/storage/seven-file declarations complete'),600_000);
+  it('profiles independent seven-FILE/eight-function/six-explicit graph, binding restoration and query isolation',async()=>await hostileCwd(independentHarness,'p11 independent eight-function declarations and assertion modes complete'),600_000);
+  it('covers default, full replacement, stdin, math, malformed CLI and no-argument independent assertions',async()=>{
     for (const chapter of [44,45] as const) {
       const base=defaults[chapter], canonical=resolve(ROOT,`code/python/p11/iv${chapter}.py`), oracle=resolve(ROOT,`oracle/p11/iv${chapter}_decimal.py`);
-      expect(python([oracle])).toBe(`IV${chapter} independent assertions complete`);
-      expect(python([oracle,'--self-check'])).toBe(`IV${chapter} independent assertions complete`);
-      const defaultRecord=JSON.parse(python([canonical],undefined,tmpdir())); schema(chapter,defined(defaultRecord)); compare(numeric(defaultRecord),query(chapter,base));
+      expect(await python([oracle])).toBe(`IV${chapter} independent assertions complete`);
+      expect(await python([oracle,'--self-check'])).toBe(`IV${chapter} independent assertions complete`);
+      const defaultRecord=JSON.parse(await python([canonical],undefined,tmpdir())); schema(chapter,defined(defaultRecord)); compare(numeric(defaultRecord),await query(chapter,base));
       const state=chapter===44 ? {...DEFAULT_IV44,merges:2,nextID:256} : {...DEFAULT_IV45,V:5,z0:0,z2:1,z3:1};
       for (const file of [canonical,oracle]) {
-        const argument=JSON.parse(python([file,JSON.stringify(state)],undefined,tmpdir())), stdin=JSON.parse(python([file,'-'],JSON.stringify(state),tmpdir()));
+        const argument=JSON.parse(await python([file,transport(state)],undefined,tmpdir())), stdin=JSON.parse(await python([file,'-'],transport(state),tmpdir()));
         exact(argument,stdin);
-        for (const text of ['{}','{"text":"ab"}','null','[]','{','{"z0":']) unavailable(JSON.parse(python([file,'-'],text,tmpdir())),'INVALID_INPUT');
+        for (const text of ['{}','{"text":"ab"}','null','[]','{','{"z0":']) unavailable(JSON.parse(await python([file,'-'],text,tmpdir())),'INVALID_INPUT');
       }
-      exact(JSON.parse(python([oracle,'--math',JSON.stringify(state)])),JSON.parse(python([oracle,'--math','-'],JSON.stringify(state))));
+      exact(JSON.parse(await python([oracle,'--math',transport(state)])),JSON.parse(await python([oracle,'--math','-'],transport(state))));
     }
   });
-  it('cannot convert assertion-mode Fault/ValueError/AssertionError into exit-zero JSON',()=>{
+  it('cannot convert assertion-mode Fault/ValueError/AssertionError into exit-zero JSON',async()=>{
     const script=String.raw`
 import importlib.util
 import sys
@@ -320,27 +330,30 @@ sys.argv=[str(path)]+(['--self-check'] if sys.argv[3]=='explicit' else [])
 m.main()
 `;
     for (const chapter of [44,45]) for (const kind of ['Fault','ValueError','AssertionError']) for (const mode of ['noargs','explicit']) {
-      const run=spawnSync(process.env.BOOK_PYTHON || 'python3',['-E','-c',script,resolve(ROOT,`oracle/p11/iv${chapter}_decimal.py`),kind,mode],{cwd:ROOT,encoding:'utf8'});
-      expect(run.error).toBeUndefined(); expect(run.status).not.toBe(0); expect(run.stdout.trim()).toBe(''); expect(run.stderr).toContain('assertion-mode sentinel');
+      const run=await p13LaunchAsync(['-c',script,resolve(ROOT,`oracle/p11/iv${chapter}_decimal.py`),kind,mode],undefined,ROOT,undefined,1024*1024);
+      expect(run.error).toBeUndefined(); expect(run.stdinError).toBeUndefined(); expect(run.status).not.toBe(0); expect(run.stdout.trim()).toBe(''); expect(run.stderr).toContain('assertion-mode sentinel');
     }
   });
-  it('keeps conditional neural witnesses on their actual phase, including exact finite subnormal winners',()=>{
+  it('keeps conditional neural witnesses on their actual phase, including exact finite subnormal winners',async()=>{
     const sample=fixture44.cases.find(item=>item.id==='subnormal-bias-computed-winner')!, state={...DEFAULT_IV44,...sample.patch};
-    for (const result of [defined(deriveIV44(state)),defined(query(44,state,false))]) {
-      schema(44,result); compare(numeric(result),query(44,state));
+    for (const result of [defined(deriveIV44(state)),defined(await query(44,state,false))]) {
+      schema(44,result); compare(numeric(result),await query(44,state));
       for (const phase of ['Prefill','Decode']) { expect(values(result,phase+'NextIDs').every(id=>id===98)).toBe(true); expect(values(result,phase+'Logits')[1]).toBe(Number.MIN_VALUE); }
     }
   });
 });
 
 describe('p11a exact stored-copy regressions — SOURCE ONLY, UNRUN',()=>{
-  it('rejects an in-envelope nonwinning P tensor mutation in BOTH actual implementations',()=>{
+  it('rejects an in-envelope nonwinning P tensor mutation in BOTH actual implementations',async()=>{
     for (const chapter of [44,45] as const) {
-      const state=defaults[chapter], truth=query(chapter,state);
+      const state=defaults[chapter], truth=await query(chapter,state);
       const ts=chapter===44 ? deriveIV44(DEFAULT_IV44) : deriveIV45(DEFAULT_IV45);
-      for (const actual of [defined(ts),defined(query(chapter,state,false))]) {
-        const changed=JSON.parse(JSON.stringify(actual)), id=chapter===44 ? 'DecodeP' : 'P';
-        const record=changed.tensors.find((item:any)=>item.id===id), index=chapter===44 ? changed.outputs.promptTokens*changed.outputs.classCount+1 : 1, before=record.values[index];
+      for (const actual of [defined(ts),defined(await query(chapter,state,false))]) {
+        const changed=clone(actual), id=chapter===44 ? 'DecodeP' : 'P';
+        const record=changed.tensors.find(item=>item.id===id), index=chapter===44 ? changed.outputs.promptTokens*changed.outputs.classCount+1 : 1;
+        if(!record)throw new Error(`Missing actual probability tensor ${id}.`);
+        const before=record.values[index];
+        if(typeof before!=='number')throw new Error('Expected an actual numerical probability word.');
         record.values[index]=before*(1+Number.EPSILON); expect(record.values[index]===before).toBe(false);
         // Continuous envelopes may permit a low-bit perturbation; saved copies may not.
         compare(numeric(changed),truth);
@@ -367,3 +380,102 @@ function literalCopies(chapter:44|45,result:any,sample:any):void {
     if (sample.id==='thin-positive-tail') for (const c of [0,2]) expect(values(result,'P')[c]).toBeGreaterThan(0);
   }
 }
+
+it('binds real neural/raw-logit WORD copies without imposing WORD equality on token decisions — UNRUN',async()=>{
+  for (const chapter of [44,45] as const) for (const zero of [0,-0]) {
+    const state:any=chapter===44 ? {...DEFAULT_IV44,e00:zero} : {...DEFAULT_IV45,z0:zero}; await parity(chapter,state);
+    const ts=chapter===44 ? deriveIV44(state) : deriveIV45(state);
+    for (const actual of [defined(ts),defined(await query(chapter,state,false))]) {
+      schema(chapter,actual);
+      const id=chapter===44 ? 'PrefillE' : 'RawZ'; expect(values(actual,id)[0]).toBe(zero);
+      const changed=clone(actual); expect(values(changed,id)[0]).toBe(zero);
+      values(changed,id)[0]=Object.is(zero,-0) ? 0 : -0;
+      expect(transport(changed)).not.toBe(transport(actual)); expect(()=>schema(chapter,changed)).toThrow();
+    }
+  }
+});
+
+it('declares literal strict CLI boundaries plus valid full replacement and stdin — UNRUN',async()=>{
+  for (const entry of ([44,45] as const).map(chapter=>({chapter,defaults:defaults[chapter]}))) {
+    const key=entry.chapter===44 ? 'b0' : 'z0', state:any={...entry.defaults,[key]:0.25}, wire=transport(state), field=new RegExp(`"${key}":[^,}]+`);
+    const malformed=[
+      '{}', '', wire.slice(0,-1)+',"extra":0}', wire.slice(0,-1)+`,"${key}":${transport(state[key])}}`,
+      wire+' {}', '{',
+      wire.replace(field,`"${key}":{"k":0,"k":0}`),
+      wire.replace(field,`"${key}":{"k":0,"\\u006b":0}`),
+      ...['NaN','Infinity','-Infinity'].map(token=>wire.replace(field,`"${key}":${token}`)),
+    ];
+    for (const path of [`code/python/p11/iv${entry.chapter}.py`, `oracle/p11/iv${entry.chapter}_decimal.py`]) {
+      const independent=path.startsWith('oracle/'), modes=independent && entry.chapter<40 ? [false] : [false,true];
+      const launch=async(raw:string,stdin:boolean)=>{
+        const run=await p13LaunchAsync([path,stdin ? '-' : raw],stdin ? raw : undefined,process.cwd(),undefined,16*1024*1024);
+        expect(run.error).toBeUndefined(); expect(run.stdinError).toBeUndefined(); expect(run.status,run.stderr).toBe(0);
+        return JSON.parse(run.stdout);
+      };
+      const expectation=async(input:State)=>await query(entry.chapter,input);
+      const verify=(actual:any,input:State,expected:any)=>{
+        expect(actual.status).toBe('defined'); expect(expected.status).toBe('defined');
+        if (independent) expect(actual).toEqual(expected);
+        else { schema(entry.chapter,defined(actual)); compare(numeric(actual),expected); }
+      };
+      const expected=await expectation(state), replacement=await launch(wire,false);
+      verify(replacement,state,expected);
+      // P08/P09 independent wrappers retain their existing argv-only queries.
+      if (modes.includes(true)) {
+        const stdin=await launch(wire,true); verify(stdin,state,expected); expect(stdin).toEqual(replacement);
+      }
+      for (const fromStdin of modes) {
+        for (const raw of malformed) unavailable(await launch(raw,fromStdin),'INVALID_INPUT');
+        const control=await launch(wire.replace(field,`"${key}":{"k":0}`),fromStdin);
+        unavailable(control,'NONFINITE'); expect(control.reason).toContain(key);
+        // Both signs are valid JSON numbers; required-field finite guards own overflow.
+        for (const token of ['1e999','-1e999']) {
+          const raw=wire.replace(field,`"${key}":${token}`); expect(raw).not.toBe(wire);
+          const fault=await launch(raw,fromStdin); unavailable(fault,'NONFINITE'); expect(fault.reason).toContain(key);
+        }
+      }
+      const zeroKey=entry.chapter===44 ? 'e00' : 'z0', raw=wire.replace(new RegExp(`"${zeroKey}":[^,}]+`),`"${zeroKey}":-0`);
+      const zeroState=JSON.parse(raw) as State; expect(Object.is(zeroState[zeroKey],-0)).toBe(true);
+      const zeroExpected=await expectation(zeroState);
+      // Observe the existing expectation's entry before Fraction/Decimal or integer conversion.
+      // The real main, decoder hooks, precision decorators and expectation still run.
+      const capture=String.raw`
+import json, math, runpy, sys
+from pathlib import Path
+path=Path(sys.argv[1]).resolve()
+key,chapter=sys.argv[2],int(sys.argv[3])
+args=sys.argv[4:]
+source=path if chapter<40 else path.with_name('language_authority.py' if chapter<43 else 'tiny_authority.py' if chapter==43 else 'inference_authority.py')
+function='expectation' if chapter<44 else 'expectation'+str(chapter)
+seen=[]
+def observe(frame,event,arg):
+    if event=='call' and frame.f_code.co_name==function and Path(frame.f_code.co_filename).resolve()==source:
+        state=frame.f_locals['state']
+        assert type(state[key]) is float and math.copysign(1.0,state[key])==-1.0
+        seen.append(dict(state))
+sys.path.insert(0,str(path.parent))
+sys.argv=[str(path),*args]
+sys.setprofile(observe)
+try:
+    runpy.run_path(str(path),run_name='__main__')
+finally:
+    sys.setprofile(None)
+assert len(seen)==1, len(seen)
+print(json.dumps(seen[0],allow_nan=False),file=sys.stderr)
+`;
+      for (const fromStdin of modes) {
+        if (independent) {
+          const run=await p13LaunchAsync(['-c',capture,path,zeroKey,String(entry.chapter),fromStdin ? '-' : raw],fromStdin ? raw : undefined,process.cwd(),undefined,16*1024*1024);
+          expect(run.error).toBeUndefined(); expect(run.stdinError).toBeUndefined(); expect(run.status,run.stderr).toBe(0);
+          const actual=JSON.parse(run.stdout), parsedState=JSON.parse(run.stderr);
+          expect(parsedState).toEqual(zeroState); expect(Object.is(parsedState[zeroKey],-0)).toBe(true);
+          verify(actual,zeroState,zeroExpected);
+        } else {
+          const actual=await launch(raw,fromStdin); verify(actual,zeroState,zeroExpected);
+          expect(Object.is(actual.steps[0].inputs[zeroKey],-0)).toBe(true);
+          const id=entry.chapter===44 ? 'PrefillE' : 'RawZ'; expect(Object.is(actual.tensors.find((t:any)=>t.id===id)!.values[0],-0)).toBe(true);
+        }
+      }
+    }
+  }
+},120_000);

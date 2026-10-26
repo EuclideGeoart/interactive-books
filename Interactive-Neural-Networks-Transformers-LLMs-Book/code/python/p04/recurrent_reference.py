@@ -11,6 +11,37 @@ import sys
 import numpy as np
 
 
+class ParseFault(ValueError):
+    """Owned JSON syntax/profile failure, separate from numerical validation."""
+
+
+_JSON_INT = int
+
+
+def _members(pairs):
+    value = {}
+    for key, member in pairs:
+        if key in value:
+            raise ParseFault("Duplicate JSON object members are not allowed.")
+        value[key] = member
+    return value
+
+
+def _constant(token):
+    raise ParseFault(f"Nonstandard JSON constant {token} is not allowed.")
+
+
+def _integer(token):
+    if token == "-0":
+        return -0.0
+    try:
+        return _JSON_INT(token)
+    except ValueError as error:
+        if type(error) is not ValueError:
+            raise
+        raise ParseFault("JSON integer exceeds the interpreter's conversion capacity.") from error
+
+
 class NumericalFault(ValueError):
     def __init__(self, code, reason):
         super().__init__(reason)
@@ -162,14 +193,15 @@ def run(derive, defaults):
     parser = argparse.ArgumentParser(description=derive.__doc__)
     parser.add_argument("state", nargs="?")
     args = parser.parse_args()
-    try:
-        if args.state is None:
-            state = dict(defaults)
-        elif args.state == "-":
-            state = json.load(sys.stdin)
+    if args.state is not None:
+        source = sys.stdin.read() if args.state == "-" else args.state
+        try:
+            state = json.loads(source, object_pairs_hook=_members, parse_constant=_constant, parse_int=_integer)
+        except (json.JSONDecodeError, ParseFault) as error:
+            result = {"status": "unavailable", "code": "INVALID_INPUT", "reason": str(error)}
         else:
-            state = json.loads(args.state)
+            result = derive(state)
+    else:
+        state = dict(defaults)
         result = derive(state)
-    except (ValueError, OSError) as error:
-        result = {"status": "unavailable", "code": "INVALID_INPUT", "reason": str(error)}
     print(json.dumps(result, allow_nan=False, separators=(",", ":")))

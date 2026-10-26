@@ -1,5 +1,6 @@
 // SOURCE ONLY — UNRUN. No child process/import evaluation during authoring.
 import { expect } from 'vitest';
+import { transport } from '../p13/float_support';
 import { spawnSync } from 'node:child_process';
 import type { NumericalResult } from '../../../src/platform/numerics';
 import { snapshot, traceFrom } from '../../../src/platform/trace';
@@ -32,8 +33,9 @@ export function unavailable(result:NumericalResult, code?:string): void {
   expect(result.status).toBe('unavailable');
   if (result.status !== 'unavailable') throw new Error('Invalid state exposed partial numeric output');
   expect(Object.keys(result)).toEqual(['status','code','reason']);
+  expect(typeof result.code).toBe('string');
   if (code) expect(result.code).toBe(code);
-  expect(result.reason.length).toBeGreaterThan(0);
+  expect(typeof result.reason).toBe('string'); expect(result.reason.length).toBeGreaterThan(0);
 }
 export function exact(actual:unknown, expected:unknown): void {
   if (typeof expected === 'number') { expect(actual === expected).toBe(true); return; } // arithmetic === includes signed zero.
@@ -49,7 +51,7 @@ export function near(actual:number, expected:number, scale=1+Math.abs(expected))
 }
 export function query(chapter:number, state:State, independent=true): any {
   const path = independent ? `oracle/p10/iv${chapter}_decimal.py` : `code/python/p10/iv${chapter}.py`;
-  const run = spawnSync(process.env.BOOK_PYTHON || 'python3',['-E',path,JSON.stringify(state)],{encoding:'utf8',maxBuffer:8*1024*1024});
+  const run = spawnSync(process.env.BOOK_PYTHON || 'python3',['-E',path,transport(state)],{encoding:'utf8',maxBuffer:8*1024*1024});
   expect(run.error).toBeUndefined(); expect(run.status,run.stderr).toBe(0);
   return JSON.parse(run.stdout);
 }
@@ -131,7 +133,7 @@ export function schema(chapter:number, state:State, result:Defined): void {
     expect(tensor.axes.length).toBe(tensor.shape.length); expect(new Set(tensor.axes).size).toBe(tensor.axes.length);
     expect(tensor.shape.every(n=>Number.isInteger(n)&&n>0)).toBe(true);
     expect(tensor.values.length).toBe(tensor.shape.reduce((a,b)=>a*b,1));
-    expect(tensor.provenance.length).toBeGreaterThan(0);
+    expect(typeof tensor.provenance).toBe('string'); expect(tensor.provenance.length).toBeGreaterThan(0);
     expect(tensor.precision).toBe(tensor.dtype === 'int32' ? 0 : 8);
     for (let i=0;i<tensor.values.length;i++) {
       expect(Object.hasOwn(tensor.values,i)).toBe(true); expect(Number.isFinite(tensor.values[i] as number)).toBe(true);
@@ -140,10 +142,23 @@ export function schema(chapter:number, state:State, result:Defined): void {
   }
   for (const step of result.steps) {
     expect(Object.keys(step)).toEqual(['id','label','equation','explanation','inputs','outputs']);
-    for (const text of [step.label,step.equation,step.explanation]) expect(text.length).toBeGreaterThan(0);
+    for (const text of [step.label,step.equation,step.explanation]) { expect(typeof text).toBe('string'); expect(text.length).toBeGreaterThan(0); }
     for (const value of [...Object.values(step.inputs),...Object.values(step.outputs)]) expect(Number.isFinite(value)).toBe(true);
     for (const [key,value] of Object.entries(step.outputs)) expect(result.outputs[`${step.id}_${key}`] === value).toBe(true);
   }
+  if (chapter !== 42) for (const [id,keys] of [
+    ['E',['e00','e01','e10','e11']], ['U',['u00','u01','u02','u10','u11','u12']], ['Bias',['b0','b1','b2']],
+  ] as [string,string[]][]) keys.forEach((key,i) => { expect(result.steps[0].inputs[key]).toBe(state[key]); expect(values(result,id)[i]).toBe(state[key]); });
+  positions.forEach((t,row) => {
+    const maximum=result.steps.find(s=>s.id===`row_${t}_max`)!;
+    for (let c=0;c<3;c++) {
+      const logit=values(result,'Logits')[3*row+c]; expect(maximum.inputs[`z${c}`]).toBe(logit);
+      if (chapter===42) {
+        const read=result.steps.find(s=>s.id===`row_${t}_logits`)!;
+        expect(result.steps[0].inputs[`z${t}${c}`]).toBe(state[`z${t}${c}`]); expect(logit).toBe(state[`z${t}${c}`]); expect(read.inputs[`z${c}`]).toBe(logit); expect(read.outputs[`z${c}`]).toBe(logit);
+      } else expect(result.steps.find(s=>s.id===`row_${t}_affine_${c}`)!.outputs.logit).toBe(logit);
+    }
+  });
   if (chapter === 41) {
     exact(values(result,'ComputedPositions'),positions);
     exact(values(result,'TargetRows'),[state.s1,state.s2,state.s3].map(id=>id===768 ? -1 : [97,98,512].indexOf(id)));

@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { stableSoftmax, NumericalFault } from '../../../src/platform/numerics';
 import { spawnSync } from 'node:child_process';
 import iv25Fixture from '../../../fixtures/p05/iv25.json';
 import { transport } from '../p13/float_support';
@@ -73,6 +74,7 @@ const nonsymmetric={wq00:1,wq01:2,wq10:0,wq11:1,wk00:0,wk01:1,wk10:1,wk11:0,wv00
 const signedZeroPatches=[
  {T:1,Dk:1,Dv:1,x000:-0,wq10:-0,wk10:-0,wv10:-0},
  {T:1,Dk:1,Dv:1,x120:-0,wq01:-0,wk01:-0,wv01:-0,shift:-0},
+ {T:2,mode:0,shift:-0,wq00:-0,wq01:-0,wq10:-0,wq11:-0,wk00:1,wk01:1,wk10:-1,wk11:-1},
 ];
 const iv25TailPatches=[
  'tiny representable probability tails',
@@ -95,11 +97,79 @@ describe('Part V protected full-attention Python/TS records — execution deferr
   const python=JSON.parse(run.stdout);expect(python.status).toBe(ts.status);
   if(entry.id==='25'&&iv25TailPatches.some(required=>required===patch)){expect(ts.status).toBe('defined');expect(python.status).toBe('defined');}
   if(signedZeroPatches.some(required=>required===patch)){expect(ts.status).toBe('defined');expect(python.status).toBe('defined');}
-  if(ts.status==='unavailable'){expect(python.code).toBe(ts.code);expect(python.reason).toBeTruthy();return;}
+  if(ts.status==='unavailable'){for(const record of [ts,python]){expect(Object.keys(record)).toEqual(['status','code','reason']);expect(typeof record.reason).toBe('string');expect(record.reason.length).toBeGreaterThan(0);}expect(python.code).toBe(ts.code);expect(python.reason).toBe(ts.reason);return;}
   for(const record of [ts,python]){
    if(patch===signedZeroPatches[0])expect(Object.is(record.outputs.mix_0_0_0_product0,-0),'active weighted product must retain -0').toBe(true);
    if(patch===signedZeroPatches[1])expect(Object.is(record.steps[0].inputs.x120,-0),'inactive setup slot must retain -0').toBe(true);
+   if(patch===signedZeroPatches[2]){
+    expect(Object.is(record.steps[0].inputs.shift,-0),'mixed-zero query must retain its shift').toBe(true);
+    const raw=record.tensors.find((t:any)=>t.id==='raw').values;
+    expect(Object.is(raw[0],-0)).toBe(true);expect(Object.is(raw[1],0)).toBe(true);
+   }
   }
   compare(python,ts,ts,false,state.shift||0,shiftedMagnitude(ts));
  });
+});
+
+it('keeps allowed maximum zero signs and actual exp operands in both attention helpers',()=>{
+ const cases=[
+  {id:'mixed',logits:[-0,0],allowed:[true,true],maximum:0,shifted:[-0,0]},
+  {id:'reversed',logits:[0,-0],allowed:[true,true],maximum:0,shifted:[0,-0]},
+  {id:'all negative',logits:[-0,-0],allowed:[true,true],maximum:-0,shifted:[0,0]},
+  {id:'singleton negative',logits:[-0],allowed:[true],maximum:-0,shifted:[0]},
+  {id:'negative zero and negative',logits:[-0,-1],allowed:[true,true],maximum:-0,shifted:[0,-1]},
+  {id:'forbidden positive',logits:[-0,0],allowed:[true,false],maximum:-0,shifted:[0]},
+  {id:'nonzero',logits:[-2,-1],allowed:[true,true],maximum:-1,shifted:[-1,0]},
+  {id:'tiny nonzero',logits:[Number.MIN_VALUE,0],allowed:[true,true],maximum:Number.MIN_VALUE,shifted:[0,-Number.MIN_VALUE]},
+  {id:'equal nonzero',logits:[1,1],allowed:[true,true],maximum:1,shifted:[0,0]},
+ ];
+ const errors=[
+  {logits:[],allowed:[],code:'SHAPE_MISMATCH'},
+  {logits:[-0,0],allowed:[false,false],code:'FULLY_MASKED_ROW'},
+  {logits:[0],allowed:[1] as unknown as boolean[],code:'INVALID_INPUT'},
+  {logits:[Infinity],allowed:[true],code:'NONFINITE'},
+ ];
+ const actual=cases.map(example=>{
+  const exp=vi.spyOn(Math,'exp');
+  try{const result=stableSoftmax(example.logits,example.allowed);return {maximum:result.max,calls:exp.mock.calls.map(call=>call[0]),terms:result.terms,denominator:result.denominator};}
+  finally{exp.mockRestore();}
+ });
+ for(const example of errors){
+  try{stableSoftmax(example.logits,example.allowed);throw new Error('Invalid support was accepted.');}
+  catch(error){expect(error).toBeInstanceOf(NumericalFault);expect((error as NumericalFault).code).toBe(example.code);}
+ }
+ const run=spawnSync(process.env.BOOK_PYTHON||'python3',['-E','-B','-c',String.raw`
+import importlib.util,json,sys
+from pathlib import Path
+root=Path(sys.argv[1]);cases=json.loads(sys.stdin.read());records=[]
+for part,name in (('p05','attention_reference'),('p06','head_reference')):
+ path=root/'code/python'/part/(name+'.py');spec=importlib.util.spec_from_file_location('_zero_'+part,path)
+ module=importlib.util.module_from_spec(spec);sys.modules[spec.name]=module;spec.loader.exec_module(module)
+ rows=[]
+ for example in cases:
+  calls=[];original=module.math.exp
+  def exp(value):calls.append(value);return original(value)
+  module.math.exp=exp
+  try:result=module.stable_softmax(example['logits'],example['allowed'])
+  finally:module.math.exp=original
+  rows.append(dict(maximum=result['max'],calls=calls,terms=result['terms'],denominator=result['denominator']))
+ errors=[]
+ for logits,allowed in (([],[]),([-0.0,0.0],[False,False]),([0.0],[1]),([float('inf')],[True])):
+  try:module.stable_softmax(logits,allowed)
+  except module.NumericalFault as error:errors.append(error.code)
+  else:raise AssertionError('Invalid support was accepted.')
+ records.append(dict(part=part,rows=rows,errors=errors))
+print(json.dumps(records,allow_nan=False))
+`,process.cwd()],{encoding:'utf8',input:transport(cases)});
+ expect(run.error).toBeUndefined();expect(run.status,run.stderr).toBe(0);
+ const python=JSON.parse(run.stdout);
+ expect(python.map((record:any)=>record.part)).toEqual(['p05','p06']);
+ for(const record of python)expect(record.errors).toEqual(errors.map(example=>example.code));
+ for(const rows of [actual,...python.map((record:any)=>record.rows)])for(const [index,row]of rows.entries()){
+  const example=cases[index];expect(Object.is(row.maximum,example.maximum),example.id).toBe(true);
+  expect(row.calls.length,example.id).toBe(example.shifted.length);
+  row.calls.forEach((value:number,i:number)=>expect(Object.is(value,example.shifted[i]),example.id+' exp operand '+i).toBe(true));
+  example.allowed.forEach((allowed,i)=>{if(!allowed)expect(Object.is(row.terms[i],0),example.id+' forbidden term').toBe(true);});
+  if(example.logits.every(value=>value===0)){expect(row.denominator).toBe(example.shifted.length);example.allowed.forEach((allowed,i)=>expect(row.terms[i]).toBe(allowed?1:0));}
+ }
 });

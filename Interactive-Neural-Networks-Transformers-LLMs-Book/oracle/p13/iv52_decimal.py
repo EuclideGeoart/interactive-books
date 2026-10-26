@@ -404,7 +404,8 @@ def strict_json(source):
         require(math.isfinite(number), 'Nonfinite parsed JSON number.', 'INVALID_INPUT')
         return number
     try:
-        return json.loads(source, object_pairs_hook=pairs, parse_constant=constant, parse_float=finite_float)
+        return json.loads(source, object_pairs_hook=pairs, parse_constant=constant,
+                          parse_float=finite_float, parse_int=_rn._json_integer)
     except Fault:
         raise
     except ValueError as error:

@@ -247,6 +247,9 @@ def stable_softmax(logits, allowed):
     if not candidates:
         raise NumericalFault("FULLY_MASKED_ROW", "This query has no allowed keys; no probability distribution exists.")
     maximum = max(candidates)
+    # Match Math.max zero ties without erasing an all-negative-zero maximum.
+    if maximum == 0.0 and any(value == 0.0 and math.copysign(1.0, value) > 0.0 for value in candidates):
+        maximum = 0.0
     terms = []
     for j, logit in enumerate(logits):
         term = finite(math.exp(finite(logit - maximum, "shifted logit")), "softmax term") if allowed[j] else 0.0
@@ -408,19 +411,47 @@ def join_heads(s, attended, trace):
     return dict(C=C, WO=WO, Y=Y, aliases=aliases, tensors=tensors)
 
 
+_JSON_INT = int
+
+
 def run(derive, defaults):
     """No argument uses defaults; JSON replaces all fields; '-' reads stdin."""
+    class ParseFault(ValueError):
+        """Only locally owned JSON profile/conversion faults."""
+
+    def _members(pairs):
+        value = {}
+        for key, member in pairs:
+            if key in value:
+                raise ParseFault("Duplicate JSON object members are not allowed.")
+            value[key] = member
+        return value
+
+    def _constant(token):
+        raise ParseFault(f"Nonstandard JSON constant {token} is not allowed.")
+
+    def _integer(token):
+        if token == "-0":
+            return -0.0
+        try:
+            return _JSON_INT(token)
+        except ValueError as fault:
+            if type(fault) is not ValueError:
+                raise
+            raise ParseFault("JSON integer exceeds the interpreter's conversion capacity.") from fault
+
     parser = argparse.ArgumentParser(description=derive.__doc__)
     parser.add_argument("state", nargs="?")
     args = parser.parse_args()
-    try:
-        if args.state is None:
-            state = dict(defaults)
-        elif args.state == "-":
-            state = json.load(sys.stdin)
+    if args.state is not None:
+        source = sys.stdin.read() if args.state == "-" else args.state
+        try:
+            state = json.loads(source, object_pairs_hook=_members,
+                               parse_constant=_constant, parse_int=_integer)
+        except (json.JSONDecodeError, ParseFault) as error:
+            result = dict(status="unavailable", code="INVALID_INPUT", reason=str(error))
         else:
-            state = json.loads(args.state)
-        result = derive(state)
-    except (ValueError, OSError) as error:
-        result = dict(status="unavailable", code="INVALID_INPUT", reason=str(error))
+            result = derive(state)
+    else:
+        result = derive(dict(defaults))
     print(json.dumps(result, allow_nan=False, separators=(",", ":")))

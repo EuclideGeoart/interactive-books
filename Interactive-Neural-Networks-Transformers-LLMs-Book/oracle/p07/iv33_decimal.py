@@ -200,7 +200,7 @@ def self_check():
 if __name__ == "__main__":
     if len(sys.argv) > 1:
         # Decimal strings preserve110-digit truth through the test bridge.
-        print(json.dumps(expectation(json.loads(sys.argv[1])), default=str))
+        print(json.dumps(expectation(json.loads(sys.argv[1], parse_int=lambda token: -0.0 if token == '-0' else int(token))), default=str))
     else:
         self_check()
         print("IV33 authority executed only by owner after explicit clearance.")

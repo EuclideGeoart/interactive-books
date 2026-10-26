@@ -604,20 +604,53 @@ def _objective(forward, targets, trace):
     return dict(validCount=T, lossSum=loss_sum, meanNLL=mean_nll, perplexity=perplexity, tensors=tensors)
 
 
+_JSON_INT = int
+
+
 def run(derive, defaults):
     """No args: default; one JSON argument: COMPLETE replacement; '-': stdin.
 
     No query calls any self-check. Invalid data returns only status/code/reason.
     No caller cwd supplies a helper; source loading above is file-relative.
     """
+    class ParseFault(ValueError):
+        """Only locally owned JSON profile/conversion faults."""
+
+    def _members(pairs):
+        value = {}
+        for key, member in pairs:
+            if key in value:
+                raise ParseFault("Duplicate JSON object members are not allowed.")
+            value[key] = member
+        return value
+
+    def _constant(token):
+        raise ParseFault(f"Nonstandard JSON constant {token} is not allowed.")
+
+    def _integer(token):
+        if token == "-0":
+            return -0.0
+        try:
+            return _JSON_INT(token)
+        except ValueError as fault:
+            if type(fault) is not ValueError:
+                raise
+            raise ParseFault("JSON integer exceeds the interpreter's conversion capacity.") from fault
+
     parser = argparse.ArgumentParser(description=derive.__doc__)
     parser.add_argument("state", nargs="?")
     args = parser.parse_args()
-    try:
-        state = dict(defaults) if args.state is None else json.load(sys.stdin) if args.state == "-" else json.loads(args.state)
-        result = derive(state)
-    except (ValueError, OSError) as error:
-        result = dict(status="unavailable", code="INVALID_INPUT", reason=str(error))
+    if args.state is not None:
+        source = sys.stdin.read() if args.state == "-" else args.state
+        try:
+            state = json.loads(source, object_pairs_hook=_members,
+                               parse_constant=_constant, parse_int=_integer)
+        except (json.JSONDecodeError, ParseFault) as error:
+            result = dict(status="unavailable", code="INVALID_INPUT", reason=str(error))
+        else:
+            result = derive(state)
+    else:
+        result = derive(dict(defaults))
     print(json.dumps(result, allow_nan=False, separators=(",", ":")))
 
 

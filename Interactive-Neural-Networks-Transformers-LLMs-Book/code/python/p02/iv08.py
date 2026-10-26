@@ -22,6 +22,37 @@ DEFAULT_IV08 = {
 }
 
 
+class ParseFault(ValueError):
+    """Owned JSON syntax/profile failure, separate from numerical validation."""
+
+
+_JSON_INT = int
+
+
+def _members(pairs):
+    value = {}
+    for key, member in pairs:
+        if key in value:
+            raise ParseFault("Duplicate JSON object members are not allowed.")
+        value[key] = member
+    return value
+
+
+def _constant(token):
+    raise ParseFault(f"Nonstandard JSON constant {token} is not allowed.")
+
+
+def _integer(token):
+    if token == "-0":
+        return -0.0
+    try:
+        return _JSON_INT(token)
+    except ValueError as error:
+        if type(error) is not ValueError:
+            raise
+        raise ParseFault("JSON integer exceeds the interpreter's conversion capacity.") from error
+
+
 class NumericalFault(ValueError):
     def __init__(self, code, reason):
         super().__init__(reason)
@@ -294,12 +325,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("state", nargs="?", help="Complete JSON state, '-' for stdin, or omit for the default.")
     args = parser.parse_args()
-    try:
-        state = (json.load(sys.stdin) if args.state == "-" else
-                 json.loads(args.state) if args.state is not None else dict(DEFAULT_IV08))
+    if args.state is not None:
+        source = sys.stdin.read() if args.state == "-" else args.state
+        try:
+            state = json.loads(source, object_pairs_hook=_members, parse_constant=_constant, parse_int=_integer)
+        except (json.JSONDecodeError, ParseFault) as error:
+            result = {"status": "unavailable", "code": "INVALID_INPUT", "reason": str(error)}
+        else:
+            result = derive_iv08(state)
+    else:
+        state = dict(DEFAULT_IV08)
         result = derive_iv08(state)
-    except (ValueError, OSError) as error:
-        result = {"status": "unavailable", "code": "INVALID_INPUT", "reason": str(error)}
+    # Keep the protected derivation and its first required-field fault unchanged.
+    if result["status"] == "defined" and any(key not in DEFAULT_IV08 for key in state):
+        result = {"status": "unavailable", "code": "INVALID_INPUT", "reason": "Only the declared scalar fields are supported."}
     print(json.dumps(result, allow_nan=False, separators=(",", ":")))
 
 

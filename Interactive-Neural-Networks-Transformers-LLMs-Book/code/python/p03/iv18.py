@@ -106,7 +106,7 @@ def derive_iv18(state):
                     tensor("UHistory", [s["steps"]+1, 1, 2], ["Snapshot", "Output", "D"], U_history, "Detached classifier rows, initial first."),
                     tensor("bHistory", [s["steps"]+1], ["Snapshot"], b_history, "Initial and actual updated biases.")])
     changed = sum(E[2*r] != initialE[2*r] or E[2*r+1] != initialE[2*r+1] for r in range(3))
-    return trace.result(dict(initialLoss=initial_loss, finalLoss=current["loss"], steps=s["steps"], updatedRows=changed, **initial_gradients, **final), tensors)
+    return trace.result(dict(initialLoss=initial_loss, finalLoss=current["loss"], steps=s["steps"], updatedRows=changed, **trace.outputs, **initial_gradients, **final), tensors)
 
 
 if __name__ == "__main__":

@@ -8,23 +8,73 @@ import { DEFAULT_IV52,deriveIV52 } from '../../../src/parts/p13/model/iv52';
 import { finiteReadout,TRAINABLE_KEYS } from '../../../src/parts/p13/model/training';
 import { tinyTrace } from '../../../src/parts/p10/model/tiny';
 import type { DefinedTextResult,TextResult,TextState } from '../../../src/parts/p09/model/text';
-import { ROOT,clone,defined,launch,python,values } from '../p13/a_support';
+import { ROOT, defined, values } from '../p13/a_support';
+import { clone,transport } from '../p13/float_support';
+import { distributionCopies } from '../p11/b_support';
+import { launchAsync as p13LaunchAsync } from '../p13/a_support';
+
+// Keep the original cwd and output cap; let the worker service RPCs while Python runs.
+async function launch(args:string[],input?:string,cwd=ROOT) {
+  const run=await p13LaunchAsync(args,input,cwd,undefined,32*1024*1024);
+  expect(run.stdinError).toBeUndefined();return run;
+}
+async function python(args:string[],input?:string,cwd=ROOT):Promise<string> {
+  const run=await launch(args,input,cwd);expect(run.error).toBeUndefined();expect(run.status,run.stderr).toBe(0);return run.stdout.trim();
+}
+
 const defaults:TextState={...DEFAULT_IV52},canonicalPath=resolve(ROOT,'code/python/p13/iv52.py'),authorityPath=resolve(ROOT,'oracle/p13/iv52_decimal.py');
-const canonical=(state:unknown):TextResult=>JSON.parse(python([canonicalPath,'-'],JSON.stringify(state)));
-function verify(state:unknown,record:TextResult):void{
-  const report=JSON.parse(python([authorityPath,'--verify','-'],JSON.stringify({state,record})));
+const canonical=async (state:unknown):Promise<TextResult>=>JSON.parse(await python([canonicalPath,'-'],transport(state)));
+async function verify(state:unknown,record:TextResult):Promise<void>{
+  const report=JSON.parse(await python([authorityPath,'--verify','-'],transport({state,record})));
   expect(report.status).toBe(record.status==='defined'?'verified':'verified-expected-fault');
   expect(report.scope).toBe(record.status==='defined'?'complete-ordered-public-record':'complete-unavailable-record');
   if(record.status==='defined')expect(report.conditionalPremises.length).toBeGreaterThan(0);
 }
-function reject(state:unknown,record:unknown):void{
-  const r=launch([authorityPath,'--verify','-'],JSON.stringify({state,record}));expect(r.error).toBeUndefined();expect(r.status).not.toBe(0);expect(JSON.parse(r.stdout).status).toBe('verification-failed');
+async function reject(state:unknown,record:unknown):Promise<void>{
+  const r=await launch([authorityPath,'--verify','-'],transport({state,record}));expect(r.error).toBeUndefined();expect(typeof r.status).toBe('number');expect(r.status).not.toBe(0);expect(JSON.parse(r.stdout).status).toBe('verification-failed');
 }
-function actuals(state:TextState):DefinedTextResult[]{
-  const records=[deriveIV52(state),canonical(state)];for(const record of records)verify(state,record);
+// WORD copies within one producer; all IDs, masks and counters retain their existing VALUE checks.
+function trainingCopies(record:DefinedTextResult,state:TextState):void{
+  const step=(id:string)=>{const s=record.steps.find(s=>s.id===id);expect(s,id).toBeDefined();return s!;};
+  const theta=values(record,'ThetaBefore').map(Number),after=values(record,'ThetaAfter').map(Number),gradient=values(record,'Gradient').map(Number);
+  for(const id of ['MBefore','VBefore',...(state.optimizer===0?['MAfter','VAfter']:[])])expect(values(record,id).every(n=>Object.is(n,0)),id).toBe(true);
+  expect(theta).toEqual(TRAINABLE_KEYS.map(k=>state[k]));expect(TRAINABLE_KEYS.map(k=>step('setup').inputs[k])).toEqual(theta);
+  for(const key of ['eta','beta1','beta2','epsilon'])expect(Object.is(step('optimizer_setup').inputs[key],state[key]),key).toBe(true);
+  for(let k=0;k<15;k++){
+    const g=step('gradient_parameter_'+k),update=step('optimizer_parameter_'+k);
+    if(k%5>=record.outputs.classCount)expect(Object.is(gradient[k],0)).toBe(true);
+    expect(Object.is(gradient[k],g.outputs.gradient)).toBe(true);expect(Object.is(gradient[k],values(record,k<10?'dU':'db')[k<10?k:k-10])).toBe(true);
+    expect([update.inputs.theta,update.inputs.gradient,update.inputs.eta,update.inputs.mOld,update.inputs.vOld]).toEqual([theta[k],gradient[k],state.eta,values(record,'MBefore')[k],values(record,'VBefore')[k]]);
+    expect([update.outputs.thetaNew,update.outputs.mNew,update.outputs.vNew]).toEqual([after[k],values(record,'MAfter')[k],values(record,'VAfter')[k]]);
+  }
+  expect(values(record,'UAfter')).toEqual(after.slice(0,10));expect(values(record,'BiasAfter')).toEqual(after.slice(10));
+  const docs=values(record,'RowDocIDs').map(Number),positions=values(record,'RowPositions').map(Number),V=record.outputs.classCount;
+  for(let r=0;r<docs.length;r++){
+    const forward='forward'+'AB'[docs[r]],post='post'+'AB'[docs[r]]+'_'+positions[r],y=values(record,forward+'_Y').slice(2*positions[r],2*positions[r]+2);
+    expect(values(record,forward+'_U')).toEqual(theta.slice(0,10));expect(values(record,forward+'_Bias')).toEqual(theta.slice(10));
+    for(let c=0;c<5;c++){expect(Object.is(values(record,'dLogits')[5*r+c],step('gradient_row_'+r).outputs['gradient'+c])).toBe(true);if(c>=V)expect(Object.is(values(record,'dLogits')[5*r+c],0)).toBe(true);}
+    for(let c=0;c<V;c++){
+      const read=step(post+'_readout_'+c);
+      expect([read.inputs.y0,read.inputs.u0,read.inputs.y1,read.inputs.u1,read.inputs.bias]).toEqual([y[0],after[c],y[1],after[5+c],after[10+c]]);
+      expect(Object.is(read.outputs.logit,values(record,post+'_Z')[c])).toBe(true);
+    }
+    distributionCopies(record,post+'_',post+'_class');
+    for(const [phase,id] of [['Before',forward+'_loss_'+positions[r]],['After',post+'_loss']]){
+      const loss=step(id);
+      for(const [suffix,key] of [['Max','max'],['TargetLogits','targetLogit'],['TargetProbability','probability']])expect(Object.is(values(record,phase+suffix)[r],loss.inputs[key])).toBe(true);
+      for(const [suffix,key] of [['Gap','gap'],['NLL','nll'],['WeightedNLL','weightedNLL'],['LossRunning','lossSum']])expect(Object.is(values(record,phase+suffix)[r],loss.outputs[key])).toBe(true);
+    }
+  }
+  // Floating training aliases only: no WORD rule for tokenizer/active flags/counters.
+  for(const s of record.steps)if(/^(gradient_parameter_|optimizer_parameter_|gradient_row_|before_mean$|after_mean$)/.test(s.id))
+    for(const [key,value] of Object.entries(s.outputs))if(!/^active\d+$/.test(key))expect(Object.is(record.outputs[s.id+'_'+key],value)).toBe(true);
+  expect([record.outputs.meanNLLBefore,record.outputs.meanNLLAfter,record.outputs.lossChange]).toEqual([step('before_mean').outputs.meanNLLBefore,step('after_mean').outputs.meanNLLAfter,step('after_mean').outputs.lossChange]);
+}
+async function actuals(state:TextState):Promise<DefinedTextResult[]>{
+  const records=[deriveIV52(state),await canonical(state)];for(const record of records)await verify(state,record);
   // Each producer has its own complete primitive/conditional elementary witness.
   // Cross-language continuous floats need not be bit-identical across libm implementations.
-  const [a,b]=records.map(defined);
+  const [a,b]=records.map(defined);for(const record of [a,b])trainingCopies(record,state);
   expect(Object.keys(a)).toEqual(Object.keys(b));expect(Object.keys(a.outputs)).toEqual(Object.keys(b.outputs));expect(a.texts).toEqual(b.texts);
   expect(a.steps.map(s=>[s.id,s.label,s.equation,s.explanation,Object.keys(s.inputs),Object.keys(s.outputs)])).toEqual(b.steps.map(s=>[s.id,s.label,s.equation,s.explanation,Object.keys(s.inputs),Object.keys(s.outputs)]));
   expect(a.tensors.map(t=>[t.id,t.shape,t.axes,t.dtype,t.provenance,t.precision])).toEqual(b.tensors.map(t=>[t.id,t.shape,t.axes,t.dtype,t.provenance,t.precision]));
@@ -32,19 +82,19 @@ function actuals(state:TextState):DefinedTextResult[]{
   return [a,b];
 }
 describe('IV52 complete independent witnesses and strict transport — SOURCE ONLY, UNRUN',()=>{
-  for(const sample of fixture.tokenCases)it(`hand-authored token/mask fixture ${sample.id}`,()=>{
+  for(const sample of fixture.tokenCases)it(`hand-authored token/mask fixture ${sample.id}`,async ()=>{
     const state={...defaults,...sample.patch} as TextState;
-    for(const record of actuals(state)){
+    for(const record of await actuals(state)){
       expect([values(record,'docA_SequenceIDs'),values(record,'docB_SequenceIDs')]).toEqual(sample.sequences);
       expect(record.outputs.validTargets).toBe(sample.N);expect(values(record,'RequestedMask')).toEqual(sample.realMasks);
     }
   });
-  for(const sample of fixture.publicFaults)it(`complete expected fault ${sample.id}`,()=>{
+  for(const sample of fixture.publicFaults)it(`complete expected fault ${sample.id}`,async ()=>{
     const state:unknown={...defaults,...sample.patch},expected={status:'unavailable',code:sample.code,reason:sample.reason};
-    for(const record of [deriveIV52(state as TextState),canonical(state)]){verify(state,record);expect(record).toEqual(expected);}
+    for(const record of [deriveIV52(state as TextState),await canonical(state)]){await verify(state,record);expect(record).toEqual(expected);}
   });
-  for(const sample of fixture.sourceInventories)it(`complete manually counted inventory ${sample.id}`,()=>{
-    for(const record of actuals({...defaults,...sample.patch} as TextState)){
+  for(const sample of fixture.sourceInventories)it(`complete manually counted inventory ${sample.id}`,async ()=>{
+    for(const record of await actuals({...defaults,...sample.patch} as TextState)){
       expect(record.steps).toHaveLength(sample.frames);expect(record.tensors).toHaveLength(sample.tensors);expect(Object.keys(record.texts)).toHaveLength(sample.textKeys);
       if('outputKeys' in sample)expect(Object.keys(record.outputs)).toHaveLength(sample.outputKeys!);
     }
@@ -52,17 +102,17 @@ describe('IV52 complete independent witnesses and strict transport — SOURCE ON
   const patches:TextState[]=[{docA:'ab',docB:'ba',merges:1},{docA:'ba',docB:'ab',merges:2,optimizer:1,beta1:0,beta2:0,epsilon:1},
     {docA:'aa',docB:'bb',merges:2,optimizer:1,eta:0},{docB:'aa',mB0:0,mB1:0},{batchSize:1,docB:'ba',mB0:0,mB1:0},
     {u00:2,u11:-2,b0:4,b2:-4,optimizer:1,beta1:0.5,beta2:0.5},fixture.lossIncreaseCounterexample.patch];
-  for(const [i,patch] of patches.entries())it(`complete nondefault actual witness ${i}`,()=>{actuals({...defaults,...patch});});
-  it('verifies complete unavailable roots for malformed inputs and own-field precedence',()=>{
+  for(const [i,patch] of patches.entries())it(`complete nondefault actual witness ${i}`,async ()=>{await actuals({...defaults,...patch});});
+  it('verifies complete unavailable roots for malformed inputs and own-field precedence',async ()=>{
     for(const state of [null,[],{},true,{...defaults,extra:0},{...defaults,docA:1},{...defaults,docA:'',docB:'aaa'},
       ...['aaa','\ud800aa','\ud800','a\udc00','é\ud800','😀','€','é',' A',''].flatMap(docA=>[{...defaults,docA},{...defaults,docB:docA}])]){
-      const a=deriveIV52(state as TextState),b=canonical(state);expect(a.status).toBe('unavailable');verify(state,a);verify(state,b);expect(a).toEqual(b);
+      const a=deriveIV52(state as TextState),b=await canonical(state);expect(a.status).toBe('unavailable');await verify(state,a);await verify(state,b);expect(a).toEqual(b);
     }
-  });
-  it('rejects changed copies, primitive operands, old neural evidence, metadata and complete-root order',()=>{
-    for(const record of actuals(defaults)){
+  },120_000);
+  it('rejects changed copies, primitive operands, old neural evidence, metadata and complete-root order',async ()=>{
+    for(const record of await actuals(defaults)){
       for(const path of fixture.publicMutationPaths){
-        const bad=clone(record);let target:any=bad;for(const key of path.slice(0,-1))target=target[key];const key=path[path.length-1];target[key]=typeof target[key]==='string'?target[key]+' changed':target[key]+1;reject(defaults,bad);
+        const bad=clone(record);let target:any=bad;for(const key of path.slice(0,-1))target=target[key];const key=path[path.length-1];target[key]=typeof target[key]==='string'?target[key]+' changed':target[key]+1;await reject(defaults,bad);
       }
       const edits:Array<(r:DefinedTextResult)=>void>=[
         r=>{r.steps.find(s=>s.id==='forwardA_input_0')!.explanation+=' changed';},
@@ -77,21 +127,21 @@ describe('IV52 complete independent witnesses and strict transport — SOURCE ON
         r=>{r.texts=Object.fromEntries(Object.entries(r.texts).reverse());},
         r=>{r.steps.reverse();},r=>{r.tensors.reverse();},
       ];
-      for(const edit of edits){const bad=clone(record);edit(bad);expect(JSON.stringify(bad)).not.toBe(JSON.stringify(record));reject(defaults,bad);}
-      reject(defaults,{...record,extra:0});reject(defaults,{outputs:record.outputs,status:record.status,steps:record.steps,tensors:record.tensors,texts:record.texts});
+      for(const edit of edits){const bad=clone(record);edit(bad);expect(transport(bad)).not.toBe(transport(record));await reject(defaults,bad);}
+      await reject(defaults,{...record,extra:0});await reject(defaults,{outputs:record.outputs,status:record.status,steps:record.steps,tensors:record.tensors,texts:record.texts});
     }
-  });
-  it('keeps the real relative closure, replacement JSON and parser errors separate from semantic errors',()=>{
+  },120_000);
+  it('keeps the real relative closure, replacement JSON and parser errors separate from semantic errors',async ()=>{
     const folder=mkdtempSync(resolve(tmpdir(),'book-iv52-cli-'));
     try{
       for(const name of ['training_reference.py','packing_reference.py','tiny_reference.py','choice_reference.py','iv39.py','bpe_reference.py','token_reference.py'])writeFileSync(resolve(folder,name),'raise AssertionError("cwd shadow imported")\n');
-      const a=JSON.parse(python([canonicalPath],undefined,folder)),b=canonical(defaults),c=JSON.parse(python([canonicalPath,'-'],JSON.stringify(defaults),folder));expect(a).toEqual(b);expect(b).toEqual(c);verify(defaults,a);
-      const partial=JSON.parse(python([canonicalPath,'{}'],undefined,folder));expect(partial.code).toBe('INVALID_INPUT');
-      for(const raw of ['NaN','Infinity','-Infinity','{','{"docA":"a","docA":"b"}','9'.repeat(5000)])expect(JSON.parse(python([canonicalPath,'-'],raw,folder)).code).toBe('INVALID_INPUT');
-      const huge=JSON.stringify(defaults).replace('"merges":0','"merges":'+'9'.repeat(400));expect(JSON.parse(python([canonicalPath,'-'],huge,folder))).toEqual({status:'unavailable',code:'INVALID_INPUT',reason:'merges must be an integer from 0 to 2.'});
-      for(const raw of [...fixture.invalidJSON,...fixture.additionalInvalidJSON,'9'.repeat(5000),'true','{}']){const r=launch([authorityPath,'--verify','-'],raw,folder);expect(r.error).toBeUndefined();expect(r.status).not.toBe(0);expect(JSON.parse(r.stdout).status).toBe('verification-failed');}
+      const a=JSON.parse(await python([canonicalPath],undefined,folder)),b=await canonical(defaults),c=JSON.parse(await python([canonicalPath,'-'],transport(defaults),folder));expect(a).toEqual(b);expect(b).toEqual(c);await verify(defaults,a);
+      const partial=JSON.parse(await python([canonicalPath,'{}'],undefined,folder));expect(partial.code).toBe('INVALID_INPUT');
+      for(const raw of ['NaN','Infinity','-Infinity','{','{"docA":"a","docA":"b"}','9'.repeat(5000)])expect(JSON.parse(await python([canonicalPath,'-'],raw,folder)).code).toBe('INVALID_INPUT');
+      const huge=transport(defaults).replace('"merges":0','"merges":'+'9'.repeat(400));expect(JSON.parse(await python([canonicalPath,'-'],huge,folder))).toEqual({status:'unavailable',code:'INVALID_INPUT',reason:'merges must be an integer from 0 to 2.'});
+      for(const raw of [...fixture.invalidJSON,...fixture.additionalInvalidJSON,'9'.repeat(5000),'true','{}']){const r=await launch([authorityPath,'--verify','-'],raw,folder);expect(r.error).toBeUndefined();expect(typeof r.status).toBe('number');expect(r.status).not.toBe(0);expect(JSON.parse(r.stdout).status).toBe('verification-failed');}
     }finally{rmSync(folder,{recursive:true,force:true});}
-  });
+  },120_000);
 });
 
 // Complete actual helper rows, not finite-difference values manufactured from an oracle.
@@ -106,6 +156,26 @@ function endpointPacket(record:DefinedTextResult,k:number){
     });return {theta:weights,loss:loss/2,rows};
   }
   return {coordinate:TRAINABLE_KEYS[k],analyticGradient:values(record,'Gradient')[k],minus:endpoint('minus',-1),plus:endpoint('plus',1)};
+}
+function endpointCopies(bundle:{record:DefinedTextResult;packets:ReturnType<typeof endpointPacket>[]},state:TextState):void{
+  trainingCopies(bundle.record,state);
+  const theta=values(bundle.record,'ThetaBefore').map(Number),gradient=values(bundle.record,'Gradient').map(Number),V=bundle.record.outputs.classCount;
+  for(const [k,packet] of bundle.packets.entries()){
+    expect(packet.coordinate).toBe(TRAINABLE_KEYS[k]);expect(Object.is(packet.analyticGradient,gradient[k])).toBe(true);
+    for(const label of ['minus','plus'] as const){
+      const endpoint=packet[label],expected=theta.slice();expected[k]=theta[k]+(label==='minus'?-1:1)*2**-12;expect(endpoint.theta).toEqual(expected);
+      for(const [r,row] of endpoint.rows.entries()){
+        const prefix=`v3_${label}_${r}`,y=values(bundle.record,r===0?'forwardA_Y':'forwardB_Y');
+        for(let c=0;c<V;c++){
+          const read=row.steps.find(s=>s.id===prefix+'_readout_'+c)!;
+          expect([read.inputs.y0,read.inputs.u0,read.inputs.y1,read.inputs.u1,read.inputs.bias]).toEqual([y[0],endpoint.theta[c],y[1],endpoint.theta[5+c],endpoint.theta[10+c]]);
+          expect(Object.is(read.outputs.product0,read.inputs.y0*read.inputs.u0)).toBe(true);expect(Object.is(read.outputs.product1,read.inputs.y1*read.inputs.u1)).toBe(true);
+          expect(Object.is(read.outputs.logit,row.tensors.find(t=>t.id===prefix+'_Z')!.values[c])).toBe(true);
+        }
+        distributionCopies(row,prefix+'_',prefix+'_class');
+      }
+    }
+  }
 }
 const canonicalEndpoints=String.raw`
 import importlib.util,json,sys
@@ -148,18 +218,25 @@ except d.Fault as error:
     print(json.dumps(dict(status='verification-failed',code=error.code,reason=str(error))));sys.exit(1)
 print(json.dumps(dict(status='verified',reports=reports),allow_nan=False))
 `;
-for(const [i,patch] of ([{}, {merges:2}, {u00:2,u11:-2,b0:4,b2:-4}] as TextState[]).entries())it(`IV52 actual TS/canonical all15 coordinate endpoint witnesses ${i} — SOURCE ONLY, UNRUN`,()=>{
-  const state={...defaults,...patch},coordinates=Array.from({length:15},(_,k)=>k),record=defined(deriveIV52(state));verify(state,record);
+for(const [i,patch] of ([{}, {merges:2}, {u00:2,u11:-2,b0:4,b2:-4}] as TextState[]).entries())it(`IV52 actual TS/canonical all15 coordinate endpoint witnesses ${i} — SOURCE ONLY, UNRUN`,async ()=>{
+  const state={...defaults,...patch},coordinates=Array.from({length:15},(_,k)=>k),record=defined(deriveIV52(state));await verify(state,record);
   const ts={record,packets:coordinates.map(k=>endpointPacket(record,k))};
-  const py=JSON.parse(python(['-c',canonicalEndpoints,ROOT],JSON.stringify({state,coordinates})));verify(state,py.record);
+  const py=JSON.parse(await python(['-c',canonicalEndpoints,ROOT],transport({state,coordinates})));await verify(state,py.record);
   for(const bundle of [ts,py]){
-    const report=JSON.parse(python(['-c',verifyEndpoints,ROOT],JSON.stringify({state,...bundle,mutations:true})));
+    const report=JSON.parse(await python(['-c',verifyEndpoints,ROOT],transport({state,...bundle,mutations:true})));
     expect(report.status).toBe('verified');expect(report.reports).toHaveLength(15);
     for(const certificate of report.reports){expect(certificate.scope).toBe('conditional-fixed-feature-V3-with-complete-central-record');expect(certificate.conditionalPremises.length).toBeGreaterThan(0);}
+    endpointCopies(bundle,state);expect(transport(clone(bundle))).toBe(transport(bundle));
+    // Coordinate14 leaves u10=+0: the real negative saved Y1 times +0 is -0.
+    const read=bundle.packets[14].plus.rows[0].steps.find((s:any)=>s.id==='v3_plus_0_readout_0')!;
+    expect(read.inputs.y1).toBeLessThan(0);expect(Object.is(read.outputs.product1,-0)).toBe(true);
+    const sign=clone(bundle);sign.packets[14].plus.rows[0].steps.find((s:any)=>s.id==='v3_plus_0_readout_0')!.outputs.product1=0;
+    expect(transport(sign)).not.toBe(transport(bundle));expect(()=>endpointCopies(sign,state)).toThrow();
+
     const bad=clone(bundle);bad.packets[0].analyticGradient+=0.001;
-    const failure=launch(['-c',verifyEndpoints,ROOT],JSON.stringify({state,...bad}));expect(failure.status).not.toBe(0);expect(JSON.parse(failure.stdout).status).toBe('verification-failed');
+    const failure=await launch(['-c',verifyEndpoints,ROOT],transport({state,...bad}));expect(failure.error).toBeUndefined();expect(typeof failure.status).toBe('number');expect(failure.status).not.toBe(0);expect(JSON.parse(failure.stdout).status).toBe('verification-failed');
   }
-});
+},600_000);
 
 const checkGraphSource=String.raw`
 import contextlib,importlib.util,io,json,sys
@@ -227,4 +304,79 @@ for module in (c,d):
     finally:module.source_self_check=previous;sys.argv=old_argv
 print('IV52 actual closures, zero implicit checks and explicit declaring-function inventory complete')
 `;
-it('IV52 actual source closures and declared check graph — SOURCE ONLY, UNRUN',()=>{python(['-c',checkGraphSource,ROOT]);});
+it('IV52 actual source closures and declared check graph — SOURCE ONLY, UNRUN',async ()=>{await python(['-c',checkGraphSource,ROOT]);},600_000);
+
+it('retains IV52 actual raw parameters, signed SGD deltas and all15 gradient WORD copies — SOURCE ONLY, UNRUN',async ()=>{
+  const state={...defaults,u04:-0,b4:-0,eta:-0};
+  for(const record of await actuals(state)){
+    expect(Object.is(values(record,'ThetaBefore')[4],-0)).toBe(true);expect(Object.is(values(record,'ThetaBefore')[14],-0)).toBe(true);
+    const update=record.steps.find(s=>s.id==='optimizer_parameter_14')!;
+    expect(Object.is(update.inputs.eta,-0)).toBe(true);expect(Object.is(update.outputs.delta,-0)).toBe(true);
+    expect(Object.is(record.outputs.optimizer_parameter_14_delta,-0)).toBe(true);expect(transport(clone(record))).toBe(transport(record));
+    const bad=clone(record);bad.tensors.find(t=>t.id==='ThetaBefore')!.values[4]=0;expect(()=>trainingCopies(bad,state)).toThrow();
+    const gradient=clone(record);expect(Object.is(values(record,'Gradient')[14],0)).toBe(true);gradient.tensors.find(t=>t.id==='Gradient')!.values[14]=-0;expect(()=>trainingCopies(gradient,state)).toThrow();
+  }
+  for(const eta of [NaN,Infinity,-Infinity])expect(deriveIV52({...defaults,eta})).toEqual({status:'unavailable',code:'NONFINITE',reason:'eta must be an actual finite number.'});
+},5_000);
+
+for(const chapter of [52] as const)it(`IV${chapter} empty/decoded duplicate numeric CLI boundaries — SOURCE ONLY, UNRUN`,async ()=>{
+  const base=defaults,key='eta',file=canonicalPath,oracle=authorityPath;
+  const wire=transport(base),field=new RegExp(`"${key}":[^,}]+`),escaped=`\\u${key.charCodeAt(0).toString(16).padStart(4,'0')}${key.slice(1)}`;
+  const raws=['',wire.slice(0,-1)+`,"${escaped}":0}`,wire.replace(field,`"${key}":{"${key}":0,"${escaped}":1}`)];
+  for(const raw of raws)for(const stdin of [false,true]){
+    const record=JSON.parse(await python([file,stdin?'-':raw],stdin?raw:undefined));
+    expect(Object.keys(record)).toEqual(['status','code','reason']);expect(record.status).toBe('unavailable');expect(record.code).toBe('INVALID_INPUT');expect(typeof record.reason).toBe('string');expect(record.reason.trim().length).toBeGreaterThan(0);
+    const payload=raw===''?'':`{"state":${raw},"record":{}}`,run=await launch([oracle,'--verify',stdin?'-':payload],stdin?payload:undefined);
+    expect(run.error).toBeUndefined();expect(typeof run.status).toBe('number');expect(run.status).not.toBe(0);
+    const report=JSON.parse(run.stdout);
+    expect(Object.keys(report)).toEqual(['status','chapter','code','reason']);expect(report.status).toBe('verification-failed');expect(report.chapter).toBe(`IV-${chapter}`);expect(report.code).toBe('INVALID_INPUT');expect(typeof report.reason).toBe('string');expect(report.reason.trim().length).toBeGreaterThan(0);
+  }
+},120_000);
+
+for(const chapter of [52] as const)it(`IV${chapter} raw integer-token -0 canonical WORDs — SOURCE ONLY, UNRUN`,async ()=>{
+  const base=defaults,key='eta',file=canonicalPath,oracle=authorityPath;
+  const raw=transport(base).replace(new RegExp(`"${key}":[^,}]+`),`"${key}":-0`),state=JSON.parse(raw);
+  expect(Object.is(state[key],-0)).toBe(true);
+  const ts=deriveIV52(state);
+  for(const stdin of [false,true]){
+    const py=JSON.parse(await python([file,stdin?'-':raw],stdin?raw:undefined));
+    for(const record of [ts,py]){
+      await verify(state,record);
+      expect(record.status).toBe('defined');if(record.status!=='defined')throw new Error('Expected a complete actual record.');
+      trainingCopies(record,state);
+      expect(Object.is(record.steps[0].inputs[key],-0),key).toBe(true);
+    }
+  }
+},120_000);
+
+for(const chapter of [52] as const)it(`IV${chapter} actual independent pre-conversion raw -0 capture — SOURCE ONLY, UNRUN`,async ()=>{
+  const base=defaults,key='eta',file=canonicalPath,oracle=authorityPath;
+  const raw=transport(base).replace(new RegExp(`"${key}":[^,}]+`),`"${key}":-0`),state=JSON.parse(raw);
+  expect(Object.is(state[key],-0)).toBe(true);
+  const capture=String.raw`
+import math, runpy, sys
+from pathlib import Path
+path, key, *args = sys.argv[1:]
+seen = []
+def capture(frame, event, arg):
+    if event == "call" and frame.f_code.co_name == "prepare" and Path(frame.f_code.co_filename).resolve() == Path(path).with_name("training_authority.py").resolve():
+        value = frame.f_locals["state"][key]
+        assert type(value) is float and math.copysign(1.0, value) < 0, "raw -0 lost before independent expectation"
+        seen.append(True)
+sys.argv = [path, *args]
+sys.setprofile(capture)
+try:
+    runpy.run_path(path, run_name="__main__")
+except SystemExit as exit:
+    if exit.code not in (None, 0):
+        raise
+finally:
+    sys.setprofile(None)
+assert seen, "actual query expectation was not captured"
+`;
+  const record=deriveIV52(state);await verify(state,record);
+  const payload=`{"state":${raw},"record":${transport(record)}}`;
+  // Complete records exceed Linux's per-argument limit; keep the real query on stdin.
+  const report=JSON.parse(await python(['-c',capture,oracle,key,'--verify','-'],payload));
+  expect(report.status).toBe('verified');expect(report.scope).toBe('complete-ordered-public-record');
+},5_000);

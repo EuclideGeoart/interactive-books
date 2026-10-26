@@ -1,5 +1,6 @@
 // SOURCE ONLY — UNRUN. Independent authority processes execute only after owner clearance.
 import { expect } from 'vitest';
+import { transport } from '../p13/float_support';
 import { spawnSync } from 'node:child_process';
 import type { NumericalResult } from '../../../src/platform/numerics';
 import f34 from '../../../fixtures/p08/iv34.json';
@@ -30,8 +31,9 @@ export function unavailable(result: NumericalResult, code?: string) {
   expect(result.status).toBe('unavailable');
   if (result.status !== 'unavailable') throw new Error('Partial defined output for invalid state');
   expect(Object.keys(result)).toEqual(['status', 'code', 'reason']);
+  expect(typeof result.code).toBe('string');
   if (code) expect(result.code).toBe(code);
-  expect(result.reason.length).toBeGreaterThan(0);
+  expect(typeof result.reason).toBe('string'); expect(result.reason.length).toBeGreaterThan(0);
 }
 export function numeric(result: any) {
   return { outputs: result.outputs,
@@ -39,7 +41,7 @@ export function numeric(result: any) {
     tensors: result.tensors.map((t: any) => ({ id: t.id, shape: t.shape, axes: t.axes, dtype: t.dtype, values: t.values, precision: t.precision })) };
 }
 export function authority(chapter: number, state: State): any {
-  const run = spawnSync(process.env.BOOK_PYTHON || 'python3', ['-E', `oracle/p08/iv${chapter}_decimal.py`, JSON.stringify(state)], { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 });
+  const run = spawnSync(process.env.BOOK_PYTHON || 'python3', ['-E', `oracle/p08/iv${chapter}_decimal.py`, transport(state)], { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 });
   expect(run.error).toBeUndefined(); expect(run.status, run.stderr).toBe(0);
   return JSON.parse(run.stdout);
 }
@@ -60,7 +62,7 @@ export function compare(actual: any, expected: any, root = expected, path = ''):
     const center = Number(expected.value), budget = radius(expected);
     expect(typeof actual, path).toBe('number'); expect(Number.isFinite(actual), path).toBe(true);
     expect(Number.isFinite(center) && Number.isFinite(budget) && budget >= 0, path).toBe(true);
-    if (budget === 0) { expect(actual === center, path).toBe(true); return; } // +0/-0 agree across JSON.
+    if (budget === 0) { expect(actual === center, path).toBe(true); return; } // Mathematical singleton; WORD copies are checked separately.
     const relative = center !== 0 && (probability(root, path) || Math.abs(center) < 1e-10 && budget < Math.abs(center) * 1e-4);
     if (relative) {
       expect(actual !== 0 && Math.sign(actual) === Math.sign(center), path).toBe(true);
@@ -107,15 +109,32 @@ export function schema(chapter: number, state: State, r: Defined) {
   expect(Object.keys(r.steps[0].inputs)).toEqual(Object.keys(entries.find(e => e.chapter === chapter)!.defaults));
   for (const t of r.tensors) {
     expect(Object.keys(t)).toEqual(['id','shape','axes','dtype','values','provenance','precision']); expect(t.precision).toBe(8);
-    expect(new Set(t.axes).size).toBe(t.axes.length); expect(t.values).toHaveLength(t.shape.reduce((a,b) => a*b,1)); expect(t.provenance.length).toBeGreaterThan(0);
+    expect(new Set(t.axes).size).toBe(t.axes.length); expect(t.values).toHaveLength(t.shape.reduce((a,b) => a*b,1)); expect(typeof t.provenance).toBe('string'); expect(t.provenance.length).toBeGreaterThan(0);
     for (let i=0;i<t.values.length;i++) { expect(Object.hasOwn(t.values,i)).toBe(true); expect(t.dtype === 'bool' ? typeof t.values[i] === 'boolean' : typeof t.values[i] === 'number' && Number.isFinite(t.values[i])).toBe(true); }
     if (t.dtype === 'int32') expect(t.values.every(v => typeof v === 'number' && Number.isInteger(v))).toBe(true);
   }
   for (const s of r.steps) {
     expect(Object.keys(s)).toEqual(['id','label','equation','explanation','inputs','outputs']);
-    for (const prose of [s.label,s.equation,s.explanation]) expect(prose.length).toBeGreaterThan(0);
+    for (const prose of [s.label,s.equation,s.explanation]) { expect(typeof prose).toBe('string'); expect(prose.length).toBeGreaterThan(0); }
     for (const v of [...Object.values(s.inputs),...Object.values(s.outputs)]) expect(Number.isFinite(v)).toBe(true);
     for (const [key,v] of Object.entries(s.outputs)) expect(r.outputs[`${s.id}_${key}`] === v).toBe(true);
+  }
+  for (const key of Object.keys(state).filter(key=>/^(x|l|q|k|wq|wk|wv)\d/.test(key))) expect(r.steps[0].inputs[key]).toBe(state[key]);
+  const raw = chapter === 34 ? [['RawX',Array.from({length:6},(_,i)=>`x0${Math.floor(i/2)}${i%2}`)]]
+    : chapter === 35 ? [['X',Array.from({length:12},(_,i)=>`x${Math.floor(i/4)}${i%4}`)],['LearnedTable',Array.from({length:16},(_,i)=>`l${Math.floor(i/4)}${i%4}`)]]
+    : [['Q',Array.from({length:state.D},(_,i)=>`q${i}`)],['K',Array.from({length:state.D},(_,i)=>`k${i}`)]];
+  for (const [id,keys] of raw as [string,string[]][]) keys.forEach((key,i) => {
+    expect(r.steps[0].inputs[key]).toBe(state[key]); expect(values(r,id)[i]).toBe(state[key]);
+  });
+  if (chapter === 35) for (let t=0;t<3;t++) for (let d=0;d<4;d++) {
+    const i=4*t+d, add=r.steps.find(s=>s.id===`add_${t}_${d}`)!;
+    expect(add.inputs.token).toBe(values(r,'X')[i]); expect(add.inputs.position).toBe(values(r,'PE')[i]);
+    expect(add.outputs.value).toBe(values(r,'Y')[i]); expect(r.outputs[`y${t}${d}`]).toBe(add.outputs.value); expect(r.outputs[`pe${t}${d}`]).toBe(add.inputs.position);
+    if (state.kind===0) {
+      const lookup=r.steps.find(s=>s.id===`lookup_${t}_${d}`)!;
+      expect(lookup.inputs.source).toBe(values(r,'LearnedTable')[4*state[`p${t}`]+d]);
+      expect(lookup.outputs.value).toBe(lookup.inputs.source); expect(values(r,'PE')[i]).toBe(lookup.outputs.value);
+    }
   }
   const first = chapter === 34 ? ['maxAbsDifference','difference00','difference01','difference10'] : chapter === 35 ? ['y00','y01','y02','y03'] : ['dot','relativeDot','score','difference'];
   expect(Object.keys(r.outputs).slice(0,4)).toEqual(first);

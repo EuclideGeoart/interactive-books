@@ -58,7 +58,7 @@ export function schema(chapter: number, state: State, result: Defined): void {
   expect(result.steps.length).toBeLessThanOrEqual(512);
   expect(new Set(result.steps.map(s => s.id)).size).toBe(result.steps.length);
   expect(Object.keys(result.steps[0].inputs)).toEqual(chapter === 37 ? ['eos'] : ['vocabLimit','eos']);
-  expect(result.steps[0].inputs).toEqual(chapter === 37 ? {eos:state.eos} : {vocabLimit:state.vocabLimit,eos:state.eos});
+  exact(result.steps[0].inputs,chapter === 37 ? {eos:state.eos} : {vocabLimit:state.vocabLimit,eos:state.eos});
   for (const step of result.steps) {
     expect(Object.keys(step)).toEqual(['id','label','equation','explanation','inputs','outputs']);
     for (const prose of [step.label,step.equation,step.explanation]) {

@@ -1,5 +1,6 @@
 // SOURCE ONLY — imports, assertions and subprocesses are all UNRUN under the hold.
 import { expect } from 'vitest';
+import { transport } from '../p13/float_support';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
@@ -37,8 +38,9 @@ export function unavailable(result: Result, code?: string): void {
   expect(result.status).toBe('unavailable');
   if (result.status !== 'unavailable') throw new Error('Unavailable input exposed a successful record.');
   exact(Object.keys(result), ['status','code','reason']);
+  expect(typeof result.code).toBe('string');
   if (code) expect(result.code).toBe(code);
-  expect(result.reason.trim().length).toBeGreaterThan(0);
+  expect(typeof result.reason).toBe('string'); expect(result.reason.trim().length).toBeGreaterThan(0);
 }
 export function python(args:string[], input?:string, cwd=ROOT): string {
   const run = spawnSync(process.env.BOOK_PYTHON || 'python3', ['-E',...args],
@@ -48,7 +50,7 @@ export function python(args:string[], input?:string, cwd=ROOT): string {
 }
 export function query(chapter:44|45, state:unknown, independent=true, mathOnly=false): any {
   const path = independent ? `oracle/p11/iv${chapter}_decimal.py` : `code/python/p11/iv${chapter}.py`;
-  return JSON.parse(python([resolve(ROOT,path),...(mathOnly ? ['--math'] : []),'-'],JSON.stringify(state)));
+  return JSON.parse(python([resolve(ROOT,path),...(mathOnly ? ['--math'] : []),'-'],transport(state)));
 }
 export function numeric(result:any):any {
   const record:any = {status:result.status,outputs:result.outputs,
@@ -107,7 +109,7 @@ export function schema(chapter:44|45, result:Defined):void {
     expect(item.shape.length).toBe(item.axes.length); expect(new Set(item.axes).size).toBe(item.axes.length);
     expect(item.shape.every(d=>Number.isInteger(d)&&d>0)).toBe(true);
     expect(item.values.length).toBe(item.shape.reduce((a,b)=>a*b,1));
-    expect(item.provenance.trim().length).toBeGreaterThan(0);
+    expect(typeof item.provenance).toBe('string'); expect(item.provenance.trim().length).toBeGreaterThan(0);
     expect(['float64','int32','bool']).toContain(item.dtype); expect(item.precision).toBe(item.dtype==='int32' ? 0 : 8);
     for (let i=0;i<item.values.length;i++) {
       expect(Object.hasOwn(item.values,i)).toBe(true);
@@ -202,15 +204,25 @@ export function immutable(defaults:any, derive:(state:any)=>Result):void {
 export function distributionAliases(result:Defined,phase=''):void {
   const direct=phase==='', get=(id:string)=>values(result,phase+id), ids=get('ClassIDs'), V=ids.length;
   const z=get(direct ? 'Z' : 'Logits'), p=get('P'), T=direct ? 1 : get('InputIDs').length;
-  if (direct) exact(z,values(result,'RawZ').slice(0,V));
+  if (direct) {
+    exact(z,values(result,'RawZ').slice(0,V));
+    values(result,'RawZ').forEach((value,c)=>expect(value).toBe(step(result,'setup').inputs[`z${c}`]));
+    z.forEach((value,c)=>expect(value).toBe(values(result,'RawZ')[c]));
+  } else {
+    const setup=step(result,'setup').inputs;
+    for (const [id,keys] of [
+      ['E',Array.from({length:10},(_,i)=>`e${Math.floor(i/2)}${i%2}`)],
+      ['U',Array.from({length:10},(_,i)=>`u${Math.floor(i/5)}${i%5}`)], ['Bias',Array.from({length:5},(_,i)=>`b${i}`)],
+    ] as [string,string[]][]) keys.forEach((key,i)=>expect(get(id)[i]).toBe(setup[key]));
+  }
   for (let t=0;t<T;t++) {
     const prefix=direct ? 'choice' : `${phase.toLowerCase()}_class_${t}`, rowZ=z.slice(t*V,(t+1)*V);
     const maximum=direct ? result.outputs.max : get('Max')[t];
-    const maxStep=step(result,prefix+'_max'); exact(maxStep.inputs,Object.fromEntries(rowZ.map((value,c)=>[`z${c}`,value]))); exact(maxStep.outputs,{max:maximum});
+    const maxStep=step(result,prefix+'_max'); rowZ.forEach((value,c)=>expect(maxStep.inputs[`z${c}`]).toBe(value)); exact(maxStep.inputs,Object.fromEntries(rowZ.map((value,c)=>[`z${c}`,value]))); exact(maxStep.outputs,{max:maximum});
     if (!direct) for (let c=0;c<V;c++) {
       const readout=step(result,`${phase.toLowerCase()}_readout_${t}_${c}`), y=get('Y'), u=get('U');
       exact(readout.inputs,{t,c,y0:y[2*t],u0:u[c],y1:y[2*t+1],u1:u[5+c],bias:get('Bias')[c]});
-      exact(readout.outputs.logit,z[t*V+c]);
+      exact(readout.outputs.logit,z[t*V+c]); expect(readout.outputs.logit).toBe(z[t*V+c]);
     }
     const terms=get('Terms').slice(t*V,(t+1)*V), shifted=get('Shifted').slice(t*V,(t+1)*V);
     const normalize=step(result,prefix+'_normalize'), denominator=get('Denominator')[t], logS=get('LogS')[t], lse=get('LSE')[t];
@@ -221,6 +233,8 @@ export function distributionAliases(result:Defined,phase=''):void {
     for (let c=0;c<V;c++) {
       const exponent=step(result,`${prefix}_exp_${c}`), probability=step(result,`${prefix}_probability_${c}`);
       exact(exponent.inputs,direct ? {c,logit:rowZ[c],max:maximum} : {t,c,logit:rowZ[c],max:maximum});
+      expect(exponent.inputs.logit).toBe(rowZ[c]); expect(exponent.inputs.max).toBe(maximum);
+      expect(exponent.outputs.shifted).toBe(shifted[c]); expect(exponent.outputs.term).toBe(terms[c]);
       exact(exponent.outputs,{shifted:shifted[c],term:terms[c]}); exact(shifted[c],rowZ[c]-maximum);
       exact(probability.inputs,direct ? {c,term:terms[c],denominator} : {t,c,term:terms[c],denominator});
       exact(probability.outputs,{probability:p[t*V+c]}); exact(p[t*V+c],terms[c]/denominator);

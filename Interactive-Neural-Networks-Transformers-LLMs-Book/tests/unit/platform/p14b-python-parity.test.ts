@@ -3,23 +3,23 @@ import { describe, expect, it } from 'vitest';
 import { resolve } from 'node:path';
 import { DEFAULT_IV56, deriveIV56 } from '../../../src/parts/p14/model/iv56';
 import type { DefinedTextResult, TextResult, TextState } from '../../../src/parts/p09/model/text';
-import { ROOT, defined, launch, python } from '../p13/a_support';
+import { ROOT, defined, launchAsync as launch, pythonAsync as python } from '../p13/a_support';
 import { clone, transport } from '../p13/float_support';
 import { actualIV56GradientPacket } from '../p14/iv56-gradient';
 const defaults: TextState = { ...DEFAULT_IV56 };
 const canonicalPath = resolve(ROOT, 'code/python/p14/iv56.py'), authorityPath = resolve(ROOT, 'oracle/p14/iv56_exact.py');
-function verify(state: unknown, record: TextResult) {
-  const report = JSON.parse(python([authorityPath, '--verify', '-'], transport({ state, record })));
+async function verify(state: unknown, record: TextResult) {
+  const report = JSON.parse(await python([authorityPath, '--verify', '-'], transport({ state, record })));
   expect(report.status).toBe(record.status === 'defined' ? 'verified' : 'verified-expected-fault');
   expect(report.scope).toBe(record.status === 'defined' ? 'complete-ordered-public-record' : 'complete-unavailable-record'); return report;
 }
-function reject(state: unknown, record: unknown) {
-  const report = launch([authorityPath, '--verify', '-'], transport({ state, record }));
+async function reject(state: unknown, record: unknown) {
+  const report = await launch([authorityPath, '--verify', '-'], transport({ state, record }));
   expect(report.error).toBeUndefined(); expect(report.status).not.toBe(0); expect(JSON.parse(report.stdout).status).toBe('verification-failed');
 }
-function actuals(state: TextState): DefinedTextResult[] {
-  const records = [deriveIV56(state), JSON.parse(python([canonicalPath, '-'], transport(state))) as TextResult];
-  for (const record of records) verify(state, record); // EACH supplied complete producer binds independently BEFORE parity.
+async function actuals(state: TextState): Promise<DefinedTextResult[]> {
+  const records = [deriveIV56(state), JSON.parse(await python([canonicalPath, '-'], transport(state))) as TextResult];
+  for (const record of records) await verify(state, record); // EACH supplied complete producer binds independently BEFORE parity.
   const [a, b] = records.map(defined);
   expect(Object.keys(a)).toEqual(Object.keys(b)); expect(Object.keys(a.outputs)).toEqual(Object.keys(b.outputs)); expect(Object.keys(a.texts)).toEqual(Object.keys(b.texts));
   expect(a.steps.map(s => [s.id, s.label, s.equation, s.explanation, Object.keys(s.inputs), Object.keys(s.outputs)])).toEqual(b.steps.map(s => [s.id, s.label, s.equation, s.explanation, Object.keys(s.inputs), Object.keys(s.outputs)]));
@@ -27,35 +27,35 @@ function actuals(state: TextState): DefinedTextResult[] {
   return [a, b];
 }
 describe('IV56 complete actual producers against independent RN authority — SOURCE ONLY, UNRUN', () => {
-  for (const rank of [1, 2]) for (const alpha of [1, 2]) for (const initialization of [0, 1]) for (const updates of [0, 1, 2, 3]) it(`r${rank}/alpha${alpha}/init${initialization}/U${updates}`, () => { actuals({ ...defaults, rank, alpha, initialization, updates }); });
-  for (const rank of [1, 2]) for (const alpha of [1, 2]) for (const eta of [0, -0, Number.MIN_VALUE, .1, 2]) it(`later real factors r${rank}/alpha${alpha}/eta${Object.is(eta, -0) ? '-0' : eta}`, () => { actuals({ ...defaults, rank, alpha, updates: 3, eta }); });
-  it('binds complete exact unavailable roots from both implementations', () => {
+  for (const rank of [1, 2]) for (const alpha of [1, 2]) for (const initialization of [0, 1]) for (const updates of [0, 1, 2, 3]) it(`r${rank}/alpha${alpha}/init${initialization}/U${updates}`, async () => { await actuals({ ...defaults, rank, alpha, initialization, updates }); });
+  for (const rank of [1, 2]) for (const alpha of [1, 2]) for (const eta of [0, -0, Number.MIN_VALUE, .1, 2]) it(`later real factors r${rank}/alpha${alpha}/eta${Object.is(eta, -0) ? '-0' : eta}`, async () => { await actuals({ ...defaults, rank, alpha, updates: 3, eta }); });
+  it('binds complete exact unavailable roots from both implementations', async () => {
     for (const state of [null, [], {}, true, { ...defaults, extra: 0 }, { ...defaults, rank: 3 }, { ...defaults, alpha: 0 }, { ...defaults, initialization: 2 }, { ...defaults, updates: .5 }, { ...defaults, eta: 2.1 }, { ...defaults, initialization: 1, updates: 0, eta: 'invalid even when inactive' }]) {
-      const a = deriveIV56(state), b = JSON.parse(python([canonicalPath, '-'], transport(state))); expect(a.status).toBe('unavailable'); verify(state, a); verify(state, b); expect(a).toEqual(b);
+      const a = deriveIV56(state), b = JSON.parse(await python([canonicalPath, '-'], transport(state))); expect(a.status).toBe('unavailable'); await verify(state, a); await verify(state, b); expect(a).toEqual(b);
     }
   });
-  it('rejects changed complete schema, metadata, prose, values, aliases and true floating zero signs', () => {
-    for (const record of actuals(defaults)) {
+  it('rejects changed complete schema, metadata, prose, values, aliases and true floating zero signs', async () => {
+    for (const record of await actuals(defaults)) {
       const edits: Array<(r: DefinedTextResult) => void> = [
         r => { r.outputs.adaptValidationLoss += .01; }, r => { r.steps[0].label += ' changed'; }, r => { r.steps[0].equation += ' changed'; }, r => { r.steps[0].explanation += ' changed'; },
         r => { r.steps.pop(); }, r => { r.steps.reverse(); }, r => { r.tensors.pop(); }, r => { r.tensors.reverse(); }, r => { r.tensors[0].provenance += ' changed'; }, r => { r.tensors[0].precision++; },
         r => { r.outputs = Object.fromEntries(Object.entries(r.outputs).reverse()); }, r => { r.texts = Object.fromEntries(Object.entries(r.texts).reverse()); },
         r => { delete r.outputs.adapt_stage_0_materialize_0_scale; }, r => { r.texts.rankCounterexample = 'r certifies the exact rank of rounded entries'; },
       ];
-      for (const edit of edits) { const bad = clone(record); expect(transport(bad)).toBe(transport(record)); edit(bad); expect(transport(bad)).not.toBe(transport(record)); reject(defaults, bad); }
+      for (const edit of edits) { const bad = clone(record); expect(transport(bad)).toBe(transport(record)); edit(bad); expect(transport(bad)).not.toBe(transport(record)); await reject(defaults, bad); }
       const accumulator = clone(record), gradient = accumulator.steps.find(s => s.id === 'adapt_stage_0_gradientA_0')!;
-      expect(Object.is(gradient.inputs.initialSum, 0)).toBe(true); gradient.inputs.initialSum = -0; reject(defaults, accumulator);
+      expect(Object.is(gradient.inputs.initialSum, 0)).toBe(true); gradient.inputs.initialSum = -0; await reject(defaults, accumulator);
       const product = clone(record), material = product.steps.find(s => s.id === 'adapt_stage_1_materialize_3')!;
       expect(Object.is(material.outputs.product0, -0)).toBe(true); material.outputs.product0 = 0; product.outputs[`${material.id}_product0`] = 0;
-      reject(defaults, product); // Coordinated false product+alias still fails independent WORD evidence.
-      reject(defaults, { ...record, extra: 0 }); reject(defaults, { outputs: record.outputs, status: record.status, steps: record.steps, tensors: record.tensors, texts: record.texts });
+      await reject(defaults, product); // Coordinated false product+alias still fails independent WORD evidence.
+      await reject(defaults, { ...record, extra: 0 }); await reject(defaults, { outputs: record.outputs, status: record.status, steps: record.steps, tensors: record.tensors, texts: record.texts });
     }
   });
 });
-it('IV56 supplied full central and complete factor endpoints before scoped zero — SOURCE ONLY, UNRUN', () => {
-  for (const record of actuals(defaults)) for (const factor of [0, 1]) {
+it('IV56 supplied full central and complete factor endpoints before scoped zero — SOURCE ONLY, UNRUN', async () => {
+  for (const record of await actuals(defaults)) for (const factor of [0, 1]) {
     const packet = actualIV56GradientPacket(record, 0, factor, 0), request = { state: defaults, record, packet };
-    expect(JSON.parse(python([authorityPath, '--gradient', '-'], transport(request))).status).toBe('verified-gradient');
+    expect(JSON.parse(await python([authorityPath, '--gradient', '-'], transport(request))).status).toBe('verified-gradient');
     const edits: Array<(p: typeof packet) => void> = [
       p => { p.factor = 9; }, p => { p.coordinate = 9; }, p => { p.h *= 2; }, p => { p.base[0] += .01; }, p => { p.A[0] += .01; }, p => { p.B[0] += .01; },
       p => { p.data[0][5] += .01; }, p => { p.dataSteps.pop(); }, p => { p.dataSteps[0].label += ' changed'; }, p => { p.gradient += .01; }, p => { p.central += .01; },
@@ -67,19 +67,19 @@ it('IV56 supplied full central and complete factor endpoints before scoped zero 
     ];
     for (const edit of edits) {
       const bad = clone(packet); expect(transport(bad)).toBe(transport(packet)); edit(bad); expect(transport(bad)).not.toBe(transport(packet));
-      const report = launch([authorityPath, '--gradient', '-'], transport({ ...request, packet: bad })); expect(report.error).toBeUndefined(); expect(report.status).not.toBe(0); expect(JSON.parse(report.stdout).status).toBe('verification-failed');
+      const report = await launch([authorityPath, '--gradient', '-'], transport({ ...request, packet: bad })); expect(report.error).toBeUndefined(); expect(report.status).not.toBe(0); expect(JSON.parse(report.stdout).status).toBe('verification-failed');
     }
     const badRecord = clone(record); badRecord.steps[0].label += ' changed';
     for (const [central, reason] of [[badRecord, 'record.steps[0].label: literal differs.'], [record, 'V3 ordered packet fields differ.']] as const) {
-      const report = launch([authorityPath, '--gradient', '-'], transport({ ...request, record: central, packet: null }));
+      const report = await launch([authorityPath, '--gradient', '-'], transport({ ...request, record: central, packet: null }));
       expect(report.error).toBeUndefined(); expect(report.status).not.toBe(0); expect(JSON.parse(report.stdout).reason).toBe(reason);
     }
   }
   for (const [patch, stage] of [[{ rank: 1, alpha: 2 }, 0], [{ initialization: 1 }, 0], [{ eta: .1 }, 0], [{ updates: 3 }, 1]] as const) {
     const state = { ...DEFAULT_IV56, ...patch }, record = defined(deriveIV56(state)), packet = actualIV56GradientPacket(record, stage, 0, 0);
-    const report = launch([authorityPath, '--gradient', '-'], transport({ state, record, packet })); expect(report.error).toBeUndefined(); expect(report.status).not.toBe(0); expect(JSON.parse(report.stdout).status).toBe('verification-failed');
+    const report = await launch([authorityPath, '--gradient', '-'], transport({ state, record, packet })); expect(report.error).toBeUndefined(); expect(report.status).not.toBe(0); expect(JSON.parse(report.stdout).status).toBe('verification-failed');
   }
-});
+}, 30_000);
 
 // Final CLI/closure/check bindings follow completed B2/D2 declarations, not FIRST inventories.
 const strictCLI = String.raw`
@@ -177,10 +177,10 @@ it('IV56 actual strict CLI against hostile cwd module shadows — SOURCE ONLY, U
     // Four module roles in each closure; shared names also shadow old55 entry points.
     for (const name of ['iv56.py', 'lora_reference.py', 'iv55.py', 'transfer_reference.py', 'iv56_exact.py', 'lora_authority.py', 'transfer_authority.py', 'generalization_authority.py']) writeFileSync(resolve(folder, name), 'raise AssertionError("cwd shadow imported")\n');
     const record = defined(deriveIV56(defaults));
-    python(['-c', strictCLI, ROOT], transport({ state: defaults, record, packet: actualIV56GradientPacket(record, 0, 0, 0) }), folder);
+    await python(['-c', strictCLI, ROOT], transport({ state: defaults, record, packet: actualIV56GradientPacket(record, 0, 0, 0) }), folder);
     // Also exercise the actual script __main__ entry points from the hostile cwd.
-    const canonical = JSON.parse(python([canonicalPath, '-'], transport(defaults), folder)); verify(defaults, canonical);
-    const report = JSON.parse(python([authorityPath, '--verify', '-'], transport({ state: defaults, record: canonical }), folder)); expect(report.status).toBe('verified');
+    const canonical = JSON.parse(await python([canonicalPath, '-'], transport(defaults), folder)); await verify(defaults, canonical);
+    const report = JSON.parse(await python([authorityPath, '--verify', '-'], transport({ state: defaults, record: canonical }), folder)); expect(report.status).toBe('verified');
   } finally { rmSync(folder, { recursive: true, force: true }); }
 });
 
@@ -192,12 +192,19 @@ root=Path(sys.argv[1]).resolve();project_files=set();calls=[]
 cp=root/'code/python/p14/iv56.py';lp=cp.with_name('lora_reference.py');old=cp.with_name('iv55.py');tp=cp.with_name('transfer_reference.py')
 dp=root/'oracle/p14/iv56_exact.py';ap=dp.with_name('lora_authority.py');transfer=dp.with_name('transfer_authority.py');generic=root/'oracle/p13/generalization_authority.py'
 canonical_files={cp,lp,old,tp};independent_files={dp,ap,transfer,generic}
+# shortcut: cache only stable executed-file/resolver mappings; reclassify each event if relevant mappings can change.
+observer_cwd=Path.cwd();resolved_filenames={}
 def profile(frame,event,arg):
     if event!='call':return
-    path=Path(frame.f_code.co_filename)
-    if not path.is_absolute():return
-    path=path.resolve()
-    if root not in path.parents:return
+    raw_filename=frame.f_code.co_filename
+    if raw_filename not in resolved_filenames:
+        path=Path(raw_filename)
+        if path.is_absolute():
+            path=path.resolve()
+            resolved_filenames[raw_filename]=path if root in path.parents else None
+        else:resolved_filenames[raw_filename]=None
+    path=resolved_filenames[raw_filename]
+    if path is None:return
     project_files.add(path)
     name=frame.f_code.co_name
     if name.startswith('check_') or name=='source_self_check':
@@ -296,12 +303,20 @@ try:
         assert identity not in calls
     assert project_files==canonical_files|independent_files,project_files
 finally:sys.setprofile(None)
+assert Path.cwd()==observer_cwd,'Observer cwd was not restored.'
+for raw_filename,expected in resolved_filenames.items():
+    path=Path(raw_filename)
+    if path.is_absolute():
+        path=path.resolve()
+        actual=path if root in path.parents else None
+    else:actual=None
+    assert actual==expected,('Observer filename mapping changed.',raw_filename)
 print('IV56 exact canonical4/independent4/combined8 paths, ZERO implicit checks, canonical9 terminals and full independent declaring-function graph complete; supplied-input hooks separate')
 `;
-it('IV56 exact final closures and declaring-function call graphs — SOURCE ONLY, UNRUN', () => {
+it('IV56 exact final closures and declaring-function call graphs — SOURCE ONLY, UNRUN', async () => {
   const record = defined(deriveIV56(defaults));
-  python(['-c', closureAndChecks, ROOT], transport({ state: defaults, record, packet: actualIV56GradientPacket(record, 0, 1, 0) }));
-});
+  await python(['-c', closureAndChecks, ROOT], transport({ state: defaults, record, packet: actualIV56GradientPacket(record, 0, 1, 0) }));
+}, 600_000);
 
 const unknownBoundaries = String.raw`
 import contextlib,importlib.util,io,json,sys
@@ -357,7 +372,7 @@ for error in (AssertionError('explicit independent assertion'),d.Fault('CHECK_SE
     for args in ([],['--self-check']):escapes(lambda:d.cli(args,check=failed_check),error)
 print('IV56 unknown actual semantic failures and explicit checks escape with original exception identity')
 `;
-it('IV56 final unknown-error boundaries preserve actual exception identity — SOURCE ONLY, UNRUN', () => { python(['-c', unknownBoundaries, ROOT]); });
+it('IV56 final unknown-error boundaries preserve actual exception identity — SOURCE ONLY, UNRUN', async () => { await python(['-c', unknownBoundaries, ROOT]); });
 
 const actualMutationHooks = String.raw`
 import importlib.util,sys
@@ -373,6 +388,10 @@ report=d.check_v3_mutations(state,record,packet)
 assert report['status']=='first-v3-mutations-rejected'
 print('IV56 supplied actual root and complete TS endpoints exercised nested record+V3 mutation hooks')
 `;
-it('IV56 actual-input mutation hooks bind both producers, flat A and nonflat B — SOURCE ONLY, UNRUN', () => {
-  for (const record of actuals(defaults)) for (const factor of [0, 1]) python(['-c', actualMutationHooks, ROOT], transport({ state: defaults, record, packet: actualIV56GradientPacket(record, 0, factor, 0) }));
-});
+// Finite per-packet measurement after the combined four-packet body exceeded 120s.
+for (const [producer, index] of [['TS', 0], ['Python', 1]] as const) for (const factor of [0, 1]) {
+  it(`IV56 actual-input mutation hooks ${producer}, factor ${factor} — SOURCE ONLY, UNRUN`, async () => {
+    const record = (await actuals(defaults))[index];
+    await python(['-c', actualMutationHooks, ROOT], transport({ state: defaults, record, packet: actualIV56GradientPacket(record, 0, factor, 0) }));
+  }, 600_000);
+}

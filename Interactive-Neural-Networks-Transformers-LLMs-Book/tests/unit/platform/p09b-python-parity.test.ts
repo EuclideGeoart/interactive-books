@@ -1,12 +1,20 @@
 // Deferred V5 source only — no import, Python or test execution during authoring.
 import { describe, expect, it } from 'vitest';
-import { spawnSync } from "node:child_process";
+import { transport } from '../p13/float_support';
+import { launchAsync as p13LaunchAsync } from '../p13/a_support';
 import { DEFAULT_IV39, deriveIV39 } from '../../../src/parts/p09/model/iv39';
 import fixture from '../../../fixtures/p09/iv39.json';
-import { contract, exact, query, schema, unavailable, type State } from '../p09/b_support';
+import { contract, exact, schema, unavailable, type State } from '../p09/b_support';
 
-function parity(state: State): void {
-  const ts = deriveIV39(state), canonical = query(state,false), independent = query(state);
+async function query(state: State, independent = true): Promise<any> {
+  const path = independent ? 'oracle/p09/iv39_integer.py' : 'code/python/p09/iv39.py';
+  const run = await p13LaunchAsync([path,JSON.stringify(state)],undefined,process.cwd(),undefined,8*1024*1024);
+  expect(run.error).toBeUndefined(); expect(run.status,run.stderr).toBe(0); expect(run.stdinError).toBeUndefined();
+  return JSON.parse(run.stdout);
+}
+
+async function parity(state: State): Promise<void> {
+  const ts = deriveIV39(state), canonical = await query(state,false), independent = await query(state);
   if (independent.status === 'unavailable') {
     for (const actual of [ts,canonical,independent]) unavailable(actual,independent.code);
     return;
@@ -21,36 +29,39 @@ function parity(state: State): void {
 }
 
 describe('IV39 complete exact canonical/TS/independent records — UNRUN', () => {
-  for (const example of fixture.cases) it(`literal ${example.id}`, () => parity({...DEFAULT_IV39,...example.patch} as State));
-  for (const example of fixture.badPatches) it(`invalid ${JSON.stringify(example.patch)}`, () => parity({...DEFAULT_IV39,...example.patch} as State));
+  for (const example of fixture.cases) it(`literal ${example.id}`, async () => await parity({...DEFAULT_IV39,...example.patch} as State));
+  for (const example of fixture.badPatches) it(`invalid ${JSON.stringify(example.patch)}`, async () => await parity({...DEFAULT_IV39,...example.patch} as State));
   for (let merges=0;merges<=4;merges++) for (const eos of [0,1]) {
     for (const corpus of ['', 'a','abab','aaaa','abba','bbaa','bc bc ab','猫猫','abcdefghijklmnopqrstuvwx']) {
-      it(`budget${merges} eos${eos} corpus${JSON.stringify(corpus)}`, () => {
+      // Source workload: 11 texts / 22 serial children; 60 s measurement budget, runtime UNRUN.
+      it(`budget${merges} eos${eos} corpus${JSON.stringify(corpus)}`, async () => {
         for (const text of ['', 'ababab','abc','\0','\ufeffA','é','e\u0301','猫',' LOW low ','<eos>','🦊'.repeat(6)])
-          parity({corpus,text,merges,eos});
-      });
+          await parity({corpus,text,merges,eos});
+      },60_000);
     }
   }
-  it('raw type and all numeric domains precede ordered corpus/target Unicode semantics', () => {
+  // Source workload: 17 states / 34 serial children; 60 s measurement budget, runtime UNRUN.
+  it('raw type and all numeric domains precede ordered corpus/target Unicode semantics', async () => {
     for (const key of ['merges','eos']) for (const value of [NaN,Infinity,-Infinity])
-      parity({...DEFAULT_IV39,corpus:'\ud800',[key]:value});
+      await parity({...DEFAULT_IV39,corpus:'\ud800',[key]:value});
     for (const key of ['corpus','text']) for (const value of [null,true,7])
-      parity({...DEFAULT_IV39,[key]:value,eos:NaN} as State);
+      await parity({...DEFAULT_IV39,[key]:value,eos:NaN} as State);
     for (const key of Object.keys(DEFAULT_IV39)) {
-      const state: State = {...DEFAULT_IV39}; delete state[key]; parity(state);
+      const state: State = {...DEFAULT_IV39}; delete state[key]; await parity(state);
     }
-    parity({...DEFAULT_IV39,extra:0});
-  });
+    await parity({...DEFAULT_IV39,extra:0});
+  },60_000);
 });
 
-it('signed zero is the same exact integer through JSON and Python — UNRUN', () => {
+it('signed zero is the same exact integer through JSON and Python — UNRUN', async () => {
   for (const state of [
     {...DEFAULT_IV39,merges:-0}, {...DEFAULT_IV39,eos:-0},
     {...DEFAULT_IV39,merges:-0,eos:-0},
-  ]) parity(state);
+  ]) await parity(state);
 });
 
-it('canonical helper raw storage/nativeUTF8/huge-integer boundaries — deferred source UNRUN', () => {
+// Bounded helper/self-check harness; 60 s measurement budget, runtime UNRUN.
+it('canonical helper raw storage/nativeUTF8/huge-integer boundaries — deferred source UNRUN', async () => {
   const script = String.raw`
 import importlib.util
 from pathlib import Path
@@ -132,7 +143,98 @@ fails(lambda: decode([],[TrappedDict(rule)]))
 fails(lambda: ref.bpe_state(TrappedDict(chapter.DEFAULT_IV39)))
 print('Deferred p09b canonical helper assertions complete')
 `;
-  const run = spawnSync(process.env.BOOK_PYTHON || 'python3',['-E','-c',script],{encoding:'utf8',maxBuffer:8*1024*1024});
+  const run = await p13LaunchAsync(['-c',script],undefined,process.cwd(),undefined,8*1024*1024);
   expect(run.error).toBeUndefined(); expect(run.status,run.stderr).toBe(0);
+  expect(run.stdinError).toBeUndefined();
   expect(run.stdout.trim()).toBe('Deferred p09b canonical helper assertions complete');
-});
+},60_000);
+
+// Source workload: 54 serial children; 120 s measurement budget, runtime UNRUN.
+it('declares literal strict CLI boundaries plus valid full replacement and stdin — UNRUN',async()=>{
+  for (const entry of [{chapter:39,defaults:DEFAULT_IV39}]) {
+    const key='eos', state:State={...entry.defaults,[key]:entry.defaults.eos===0 ? 1 : 0}, wire=transport(state), field=new RegExp(`"${key}":[^,}]+`);
+    const malformed=[
+      '{}', '', wire.slice(0,-1)+',"extra":0}', wire.slice(0,-1)+`,"${key}":${transport(state[key])}}`,
+      wire+' {}', '{',
+      wire.replace(field,`"${key}":{"k":0,"k":0}`),
+      wire.replace(field,`"${key}":{"k":0,"\\u006b":0}`),
+      ...['NaN','Infinity','-Infinity'].map(token=>wire.replace(field,`"${key}":${token}`)),
+    ];
+    for (const path of [`code/python/p09/iv${entry.chapter}.py`, `oracle/p09/iv${entry.chapter}_integer.py`]) {
+      const independent=path.startsWith('oracle/'), modes=independent && entry.chapter<40 ? [false] : [false,true];
+      const launch=async(raw:string,stdin:boolean)=>{
+        const run=await p13LaunchAsync([path,stdin ? '-' : raw],stdin ? raw : undefined,process.cwd(),undefined,16*1024*1024);
+        expect(run.error).toBeUndefined(); expect(run.status,run.stderr).toBe(0); expect(run.stdinError).toBeUndefined();
+        return JSON.parse(run.stdout);
+      };
+      const expectation=async(input:State)=>{
+        const run=await p13LaunchAsync(['oracle/p09/iv39_integer.py',JSON.stringify(input)],undefined,process.cwd(),undefined,8*1024*1024);
+        expect(run.error).toBeUndefined(); expect(run.status,run.stderr).toBe(0); expect(run.stdinError).toBeUndefined();
+        return JSON.parse(run.stdout);
+      };
+      const verify=(actual:any,input:State,expected:any)=>{
+        expect(actual.status).toBe('defined'); expect(expected.status).toBe('defined');
+        if (independent) expect(actual).toEqual(expected);
+        else { schema(input,actual); exact(contract(actual),contract(expected)); }
+      };
+      const expected=await expectation(state), replacement=await launch(wire,false);
+      verify(replacement,state,expected);
+      // P08/P09 independent wrappers retain their existing argv-only queries.
+      if (modes.includes(true)) {
+        const stdin=await launch(wire,true); verify(stdin,state,expected); expect(stdin).toEqual(replacement);
+      }
+      for (const fromStdin of modes) {
+        for (const raw of malformed) unavailable(await launch(raw,fromStdin),'INVALID_INPUT');
+        const control=await launch(wire.replace(field,`"${key}":{"k":0}`),fromStdin);
+        unavailable(control,'NONFINITE'); expect(control.reason).toContain(key);
+        // Both signs are valid JSON numbers; required-field finite guards own overflow.
+        for (const token of ['1e999','-1e999']) {
+          const raw=wire.replace(field,`"${key}":${token}`); expect(raw).not.toBe(wire);
+          const fault=await launch(raw,fromStdin); unavailable(fault,'NONFINITE'); expect(fault.reason).toContain(key);
+        }
+      }
+      const zeroKey='eos', raw=wire.replace(new RegExp(`"${zeroKey}":[^,}]+`),`"${zeroKey}":-0`);
+      const zeroState=JSON.parse(raw) as State; expect(Object.is(zeroState[zeroKey],-0)).toBe(true);
+      const zeroExpected=await expectation(zeroState);
+      // Observe the existing expectation's entry before Fraction/Decimal or integer conversion.
+      // The real main, decoder hooks, precision decorators and expectation still run.
+      const capture=String.raw`
+import json, math, runpy, sys
+from pathlib import Path
+path=Path(sys.argv[1]).resolve()
+key,chapter=sys.argv[2],int(sys.argv[3])
+args=sys.argv[4:]
+source=path if chapter<40 else path.with_name('language_authority.py' if chapter<43 else 'tiny_authority.py' if chapter==43 else 'inference_authority.py')
+function='expectation' if chapter<44 else 'expectation'+str(chapter)
+seen=[]
+def observe(frame,event,arg):
+    if event=='call' and frame.f_code.co_name==function and Path(frame.f_code.co_filename).resolve()==source:
+        state=frame.f_locals['state']
+        assert type(state[key]) is float and math.copysign(1.0,state[key])==-1.0
+        seen.append(dict(state))
+sys.path.insert(0,str(path.parent))
+sys.argv=[str(path),*args]
+sys.setprofile(observe)
+try:
+    runpy.run_path(str(path),run_name='__main__')
+finally:
+    sys.setprofile(None)
+assert len(seen)==1, len(seen)
+print(json.dumps(seen[0],allow_nan=False),file=sys.stderr)
+`;
+      for (const fromStdin of modes) {
+        if (independent) {
+          const run=await p13LaunchAsync(['-c',capture,path,zeroKey,String(entry.chapter),fromStdin ? '-' : raw],fromStdin ? raw : undefined,process.cwd(),undefined,16*1024*1024);
+          expect(run.error).toBeUndefined(); expect(run.status,run.stderr).toBe(0); expect(run.stdinError).toBeUndefined();
+          const actual=JSON.parse(run.stdout), parsedState=JSON.parse(run.stderr);
+          expect(parsedState).toEqual(zeroState); expect(Object.is(parsedState[zeroKey],-0)).toBe(true);
+          verify(actual,zeroState,zeroExpected);
+        } else {
+          const actual=await launch(raw,fromStdin); verify(actual,zeroState,zeroExpected);
+          // EOS is an integer decision: compare VALUEs against the ordinary zero control.
+          exact(contract(actual),contract(await expectation({...zeroState,eos:0})));
+        }
+      }
+    }
+  }
+},120_000);

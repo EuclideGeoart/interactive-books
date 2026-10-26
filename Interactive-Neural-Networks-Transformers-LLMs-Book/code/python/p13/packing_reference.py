@@ -173,6 +173,13 @@ def _json_constant(value):
     raise ValueError(f"Invalid JSON constant: {value}")
 
 
+_JSON_INT = int
+
+
+def _json_integer(token):
+    return -0.0 if token == "-0" else _JSON_INT(token)
+
+
 def run(derive, defaults, self_check):
     """No args/defaults, complete JSON replacement or '-' stdin; checks explicit."""
     parser = argparse.ArgumentParser(description=derive.__doc__)
@@ -189,7 +196,8 @@ def run(derive, defaults, self_check):
             state = dict(defaults)
         else:
             raw = sys.stdin.read() if args.state == "-" else args.state
-            state = json.loads(raw, object_pairs_hook=_json_object, parse_constant=_json_constant)
+            state = json.loads(raw, object_pairs_hook=_json_object,
+                               parse_constant=_json_constant, parse_int=_json_integer)
     except (ValueError, OSError) as error:
         result = dict(status="unavailable", code="INVALID_INPUT", reason=str(error))
     else:

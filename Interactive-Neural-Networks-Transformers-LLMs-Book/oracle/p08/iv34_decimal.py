@@ -4,7 +4,7 @@ All ordered records/tensors are expectations, not generated fixture files. UNRUN
 from pathlib import Path
 import json
 import sys
-from precision import Ball, D, bmap, emit, flatten, step, tensor, validate
+from precision import Ball, D, bmap, emit, query, flatten, step, tensor, validate
 
 FIXTURE = Path(__file__).resolve().parents[2] / 'fixtures/p08/iv34.json'
 PERMUTATIONS = ((0, 1, 2), (0, 2, 1), (1, 0, 2), (1, 2, 0), (2, 0, 1), (2, 1, 0))
@@ -186,6 +186,6 @@ def self_check():
 if __name__ == '__main__':
     from precision import checked
     if len(sys.argv) > 1:
-        emit(expectation, json.loads(sys.argv[1]))
+        query(expectation, sys.argv[1])
     else:
         checked(self_check, 34)

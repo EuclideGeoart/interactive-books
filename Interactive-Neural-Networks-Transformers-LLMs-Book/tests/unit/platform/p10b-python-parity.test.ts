@@ -1,15 +1,23 @@
 // SOURCE ONLY — no imports, subprocesses or assertions executed during authoring.
 import { describe, expect, it } from 'vitest';
-import { spawnSync } from 'node:child_process';
+import { clone, transport } from '../p13/float_support';
+import { launchAsync as p13LaunchAsync } from '../p13/a_support';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import fixture from '../../../fixtures/p10/iv43.json';
 import { DEFAULT_IV43, deriveIV43 } from '../../../src/parts/p10/model/iv43';
-import { compare, exact, numeric, query, ROOT, schema, unavailable, type State } from '../p10/b_support';
+import { compare, exact, numeric, ROOT, schema, unavailable, type State } from '../p10/b_support';
 
-function parity(state:State): void {
-  const ts=deriveIV43(state), canonical=query(state,false), independent=query(state);
+async function query(state: State, independent = true, mathOnly = false): Promise<any> {
+  const path = independent ? 'oracle/p10/iv43_decimal.py' : 'code/python/p10/iv43.py';
+  const run = await p13LaunchAsync([resolve(ROOT,path), ...(mathOnly ? ['--math'] : []), '-'],transport(state),ROOT,undefined,16*1024*1024);
+  expect(run.error).toBeUndefined(); expect(run.stdinError).toBeUndefined(); expect(run.status, run.stderr).toBe(0);
+  return JSON.parse(run.stdout);
+}
+
+async function parity(state:State): Promise<void> {
+  const ts=deriveIV43(state), canonical=await query(state,false), independent=await query(state);
   if (independent.status==='unavailable') {
     for (const result of [ts,canonical,independent]) unavailable(result,independent.code);
     return;
@@ -22,32 +30,31 @@ function parity(state:State): void {
     compare(numeric(result),independent);
   }
 }
-function python(args:string[], input?:string, cwd=ROOT):string {
-  const run=spawnSync(process.env.BOOK_PYTHON || 'python3',['-E',...args],
-    {cwd,input,encoding:'utf8',maxBuffer:16*1024*1024});
-  expect(run.error).toBeUndefined(); expect(run.status,run.stderr).toBe(0);
+async function python(args:string[], input?:string, cwd=ROOT):Promise<string> {
+  const run=await p13LaunchAsync(args,input,cwd,undefined,16*1024*1024);
+  expect(run.error).toBeUndefined(); expect(run.stdinError).toBeUndefined(); expect(run.status,run.stderr).toBe(0);
   return run.stdout.trim();
 }
 
 describe('IV43 V5 complete TS / NumPy / independent records — UNRUN',()=>{
-  for (const sample of fixture.cases) it(`all ordered evidence: ${sample.id}`,()=>parity({...DEFAULT_IV43,...sample.patch} as State));
-  for (const sample of fixture.badPatches) it(`whole unavailable: ${sample.id}`,()=>parity({...DEFAULT_IV43,...sample.patch} as State));
-  it('checks every missing, nonnumeric and extra raw field plus ordered mixed faults',()=>{
+  for (const sample of fixture.cases) it(`all ordered evidence: ${sample.id}`,async ()=>await parity({...DEFAULT_IV43,...sample.patch} as State));
+  for (const sample of fixture.badPatches) it(`whole unavailable: ${sample.id}`,async ()=>await parity({...DEFAULT_IV43,...sample.patch} as State));
+  it('checks every missing, nonnumeric and extra raw field plus ordered mixed faults',async ()=>{
     for (const key of Object.keys(DEFAULT_IV43)) {
       for (const value of [null,true,'1',[],{}]) {
         // text='1' is valid string type but outside the toy alphabet.
-        parity({...DEFAULT_IV43,[key]:value} as unknown as State);
+        await parity({...DEFAULT_IV43,[key]:value} as unknown as State);
       }
-      const missing:State={...DEFAULT_IV43}; delete missing[key]; parity(missing);
+      const missing:State={...DEFAULT_IV43}; delete missing[key]; await parity(missing);
     }
     for (const state of [
       {...DEFAULT_IV43,extra:0}, {...DEFAULT_IV43,text:null,merges:null},
       {...DEFAULT_IV43,e00:3,b4:null}, {...DEFAULT_IV43,e00:null,b4:5},
       {...DEFAULT_IV43,text:'\ud800',u04:null}, {...DEFAULT_IV43,text:'',b4:null},
-    ]) parity(state as unknown as State);
-  });
+    ]) await parity(state as unknown as State);
+  },120_000);
 
-  it('explicitly invokes all three declared canonical self-checks once and guards hostile Python inputs',()=>{
+  it('explicitly invokes all three declared canonical self-checks once and guards hostile Python inputs',async ()=>{
     const script=String.raw`
 import importlib.util
 import sys
@@ -139,25 +146,124 @@ print('IV43 deferred loader, self-check and hostile-boundary assertions complete
     try {
       for (const name of ['component_reference','tiny_reference','head_reference','ffn_reference','bpe_reference','token_reference','utf8_authority','bpe_authority'])
         writeFileSync(resolve(directory,`${name}.py`),"raise AssertionError('cwd dependency executed')\n");
-      expect(python(['-c',script,ROOT],undefined,directory)).toBe('IV43 deferred loader, self-check and hostile-boundary assertions complete');
+      expect(await python(['-c',script,ROOT],undefined,directory)).toBe('IV43 deferred loader, self-check and hostile-boundary assertions complete');
     } finally { rmSync(directory,{recursive:true,force:true}); }
-  });
+  },600_000);
 
-  it('declares default/full-replacement/stdin/malformed CLI and independent explicit self-check coverage',()=>{
+  it('declares default/full-replacement/stdin/malformed CLI and independent explicit self-check coverage',async ()=>{
     // The independent no-argument CLI explicitly invokes its wrapper check once,
     // which invokes the tiny authority self_check once; normal queries do neither.
-    expect(python([resolve(ROOT,'oracle/p10/iv43_decimal.py')])).toBe('IV43 independent authority assertions complete');
+    expect(await python([resolve(ROOT,'oracle/p10/iv43_decimal.py')])).toBe('IV43 independent authority assertions complete');
     for (const relative of ['code/python/p10/iv43.py','oracle/p10/iv43_decimal.py']) {
       const path=resolve(ROOT,relative), state={...DEFAULT_IV43,text:'abab',merges:2};
-      const supplied=JSON.parse(python([path,JSON.stringify(state)],undefined,tmpdir()));
-      const stdin=JSON.parse(python([path,'-'],JSON.stringify(state),tmpdir()));
+      const supplied=JSON.parse(await python([path,transport(state)],undefined,tmpdir()));
+      const stdin=JSON.parse(await python([path,'-'],transport(state),tmpdir()));
       exact(supplied,stdin); expect(supplied.status).toBe('defined');
       for (const text of ['{}','{"text":"ab"}','null','[]','{','{"text":'])
-        unavailable(JSON.parse(python([path,'-'],text,tmpdir())),'INVALID_INPUT');
+        unavailable(JSON.parse(await python([path,'-'],text,tmpdir())),'INVALID_INPUT');
     }
-    const canonicalDefault=JSON.parse(python([resolve(ROOT,'code/python/p10/iv43.py')],undefined,tmpdir()));
-    schema(canonicalDefault); compare(numeric(canonicalDefault),query(DEFAULT_IV43));
-    const helperDefault=JSON.parse(python([resolve(ROOT,'code/python/p10/tiny_reference.py')],undefined,tmpdir()));
+    const canonicalDefault=JSON.parse(await python([resolve(ROOT,'code/python/p10/iv43.py')],undefined,tmpdir()));
+    schema(canonicalDefault); compare(numeric(canonicalDefault),await query(DEFAULT_IV43));
+    const helperDefault=JSON.parse(await python([resolve(ROOT,'code/python/p10/tiny_reference.py')],undefined,tmpdir()));
     schema(helperDefault); exact(numeric(helperDefault),numeric(canonicalDefault));
-  });
+  },120_000);
 });
+
+it('retains a real raw embedding zero word across both producers and structured copies — UNRUN',async ()=>{
+  for (const zero of [0,-0]) {
+    const state={...DEFAULT_IV43,e00:zero}; await parity(state);
+    for (const actual of [deriveIV43(state),await query(state,false)]) {
+      if (actual.status!=='defined') throw new Error(actual.reason);
+      schema(actual);
+      expect(actual.tensors.find((t:any)=>t.id==='E')!.values[0]).toBe(zero);
+      const changed=clone(actual), tensor=changed.tensors.find((t:any)=>t.id==='E')!;
+      expect(tensor.values[0]).toBe(zero); tensor.values[0]=Object.is(zero,-0) ? 0 : -0;
+      expect(transport(changed)).not.toBe(transport(actual)); expect(()=>schema(changed)).toThrow();
+    }
+  }
+},120_000);
+
+it('declares literal strict CLI boundaries plus valid full replacement and stdin — UNRUN',async ()=>{
+  for (const entry of [{chapter:43,defaults:DEFAULT_IV43}]) {
+    const key='b0', state:State={...entry.defaults,[key]:0.25}, wire=transport(state), field=new RegExp(`"${key}":[^,}]+`);
+    const malformed=[
+      '{}', '', wire.slice(0,-1)+',"extra":0}', wire.slice(0,-1)+`,"${key}":${transport(state[key])}}`,
+      wire+' {}', '{',
+      wire.replace(field,`"${key}":{"k":0,"k":0}`),
+      wire.replace(field,`"${key}":{"k":0,"\\u006b":0}`),
+      ...['NaN','Infinity','-Infinity'].map(token=>wire.replace(field,`"${key}":${token}`)),
+    ];
+    for (const path of [`code/python/p10/iv${entry.chapter}.py`, `oracle/p10/iv${entry.chapter}_decimal.py`]) {
+      const independent=path.startsWith('oracle/'), modes=independent && entry.chapter<40 ? [false] : [false,true];
+      const launch=async (raw:string,stdin:boolean)=>{
+        const run=await p13LaunchAsync([path,stdin ? '-' : raw],stdin ? raw : undefined,process.cwd(),undefined,16*1024*1024);
+        expect(run.error).toBeUndefined(); expect(run.stdinError).toBeUndefined(); expect(run.status,run.stderr).toBe(0);
+        return JSON.parse(run.stdout);
+      };
+      const expectation=async (input:State)=>await query(input);
+      const verify=(actual:any,input:State,expected:any)=>{
+        expect(actual.status).toBe('defined'); expect(expected.status).toBe('defined');
+        if (independent) expect(actual).toEqual(expected);
+        else { schema(actual); compare(numeric(actual),expected); }
+      };
+      const expected=await expectation(state), replacement=await launch(wire,false);
+      verify(replacement,state,expected);
+      // P08/P09 independent wrappers retain their existing argv-only queries.
+      if (modes.includes(true)) {
+        const stdin=await launch(wire,true); verify(stdin,state,expected); expect(stdin).toEqual(replacement);
+      }
+      for (const fromStdin of modes) {
+        for (const raw of malformed) unavailable(await launch(raw,fromStdin),'INVALID_INPUT');
+        const control=await launch(wire.replace(field,`"${key}":{"k":0}`),fromStdin);
+        unavailable(control,'NONFINITE'); expect(control.reason).toContain(key);
+        // Both signs are valid JSON numbers; required-field finite guards own overflow.
+        for (const token of ['1e999','-1e999']) {
+          const raw=wire.replace(field,`"${key}":${token}`); expect(raw).not.toBe(wire);
+          const fault=await launch(raw,fromStdin); unavailable(fault,'NONFINITE'); expect(fault.reason).toContain(key);
+        }
+      }
+      const zeroKey='e00', raw=wire.replace(new RegExp(`"${zeroKey}":[^,}]+`),`"${zeroKey}":-0`);
+      const zeroState=JSON.parse(raw) as State; expect(Object.is(zeroState[zeroKey],-0)).toBe(true);
+      const zeroExpected=await expectation(zeroState);
+      // Observe the existing expectation's entry before Fraction/Decimal or integer conversion.
+      // The real main, decoder hooks, precision decorators and expectation still run.
+      const capture=String.raw`
+import json, math, runpy, sys
+from pathlib import Path
+path=Path(sys.argv[1]).resolve()
+key,chapter=sys.argv[2],int(sys.argv[3])
+args=sys.argv[4:]
+source=path if chapter<40 else path.with_name('language_authority.py' if chapter<43 else 'tiny_authority.py' if chapter==43 else 'inference_authority.py')
+function='expectation' if chapter<44 else 'expectation'+str(chapter)
+seen=[]
+def observe(frame,event,arg):
+    if event=='call' and frame.f_code.co_name==function and Path(frame.f_code.co_filename).resolve()==source:
+        state=frame.f_locals['state']
+        assert type(state[key]) is float and math.copysign(1.0,state[key])==-1.0
+        seen.append(dict(state))
+sys.path.insert(0,str(path.parent))
+sys.argv=[str(path),*args]
+sys.setprofile(observe)
+try:
+    runpy.run_path(str(path),run_name='__main__')
+finally:
+    sys.setprofile(None)
+assert len(seen)==1, len(seen)
+print(json.dumps(seen[0],allow_nan=False),file=sys.stderr)
+`;
+      for (const fromStdin of modes) {
+        if (independent) {
+          const run=await p13LaunchAsync(['-c',capture,path,zeroKey,String(entry.chapter),fromStdin ? '-' : raw],fromStdin ? raw : undefined,process.cwd(),undefined,16*1024*1024);
+          expect(run.error).toBeUndefined(); expect(run.stdinError).toBeUndefined(); expect(run.status,run.stderr).toBe(0);
+          const actual=JSON.parse(run.stdout), parsedState=JSON.parse(run.stderr);
+          expect(parsedState).toEqual(zeroState); expect(Object.is(parsedState[zeroKey],-0)).toBe(true);
+          verify(actual,zeroState,zeroExpected);
+        } else {
+          const actual=await launch(raw,fromStdin); verify(actual,zeroState,zeroExpected);
+          expect(Object.is(actual.steps[0].inputs[zeroKey],-0)).toBe(true);
+          const id='E'; expect(Object.is(actual.tensors.find((t:any)=>t.id===id)!.values[0],-0)).toBe(true);
+        }
+      }
+    }
+  }
+},120_000);

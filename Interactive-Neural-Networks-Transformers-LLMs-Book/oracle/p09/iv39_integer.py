@@ -8,7 +8,7 @@ import sys
 from bpe_authority import (DEFAULT, BOUND, mathematical_state, self_check as math_self_check,
                            boundary_self_check, truth24)
 from utf8_authority import (Fault, EOS, step, encode_records, nonempty_tensor, js_literal,
-                            result, digits, utf16_units)
+                            result, digits, utf16_units, command)
 
 
 def scalar_records(truth, prefix):
@@ -219,11 +219,7 @@ def main():
         self_check()
         print('Independent p09b assert self-checks complete.')
     elif len(sys.argv) == 2:
-        try:
-            actual = expectation(json.loads(sys.argv[1]))
-        except Fault as error:
-            actual = dict(status='unavailable',code=error.code,reason=str(error))
-        print(json.dumps(actual,ensure_ascii=True,allow_nan=False,separators=(',',':')))
+        command(expectation, self_check)
     else:
         raise SystemExit('Use no arguments for asserts or exactly one JSON state argument.')
 

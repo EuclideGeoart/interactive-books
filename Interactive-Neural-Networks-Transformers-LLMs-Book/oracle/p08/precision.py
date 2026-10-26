@@ -202,6 +202,9 @@ def encode(value):
     raise TypeError(type(value).__name__)
 
 
+_JSON_INT = int  # Bind the trusted built-in, not a caller-supplied converter.
+
+
 def emit(expectation, state):
     with localcontext() as ctx:
         ctx.prec = PRECISION
@@ -211,6 +214,43 @@ def emit(expectation, state):
             code, _, reason = str(error).partition(':')
             result = {'status': 'unavailable', 'code': code, 'reason': reason.strip()}
         print(json.dumps(result, default=encode, allow_nan=False))
+
+
+def query(expectation, raw):
+    class ParseFault(ValueError):
+        """Only faults owned by the local JSON hooks."""
+
+
+    def _integer(token):
+        if token == '-0':
+            return -0.0
+        try:
+            return _JSON_INT(token)
+        except ValueError as error:
+            if type(error) is not ValueError:
+                raise
+            raise ParseFault("JSON integer exceeds the interpreter's conversion capacity.") from error
+
+
+    def _constant(token):
+        raise ParseFault(f'Nonstandard JSON constant: {token}.')
+
+
+    def _pairs(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ParseFault(f'Duplicate JSON object key: {key!r}.')
+            result[key] = value
+        return result
+
+    try:
+        state = json.loads(raw, parse_int=_integer, parse_constant=_constant, object_pairs_hook=_pairs)
+    except (json.JSONDecodeError, ParseFault) as error:
+        result = dict(status='unavailable', code='INVALID_INPUT', reason=str(error))
+    else:
+        return emit(expectation, state)
+    print(json.dumps(result, allow_nan=False))
 
 
 def precision_self_check():

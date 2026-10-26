@@ -7,16 +7,56 @@ import fixture46 from '../../../fixtures/p11/iv46.json';
 import fixture47 from '../../../fixtures/p11/iv47.json';
 import { DEFAULT_IV46, deriveIV46 } from '../../../src/parts/p11/model/iv46';
 import { DEFAULT_IV47, deriveIV47 } from '../../../src/parts/p11/model/iv47';
-import { canonical, clone, defined, exact, lastRowCopies, launch, prefixCopies, python, rejectWitness, ROOT, samplerCopies, structure, tsSchema, unavailable, values, verify } from '../p11/b_support';
+import { clone, defined, distributionCopies, exact, lastRowCopies, prefixCopies, ROOT, samplerCopies, structure, tsSchema, unavailable, values } from '../p11/b_support';
+import { transport } from '../p13/float_support';
+import { launchAsync as p13LaunchAsync } from '../p13/a_support';
+
+// Keep the original cwd and output cap; let the worker service RPCs while Python runs.
+async function launch(args:string[],input?:string,cwd=ROOT) {
+  const run=await p13LaunchAsync(args,input,cwd,undefined,32*1024*1024);
+  expect(run.stdinError).toBeUndefined();return run;
+}
+async function python(args:string[],input?:string,cwd=ROOT):Promise<string> {
+  const run=await launch(args,input,cwd);expect(run.error).toBeUndefined();expect(run.status,run.stderr).toBe(0);return run.stdout.trim();
+}
+async function canonical(chapter:46|47,state:unknown):Promise<any> {
+  return JSON.parse(await python([resolve(ROOT,`code/python/p11/iv${chapter}.py`),'-'],transport(state)));
+}
+async function verify(chapter:46|47,state:unknown,record:any):Promise<any> {
+  const run=await launch([resolve(ROOT,`oracle/p11/iv${chapter}_decimal.py`),'--verify','-'],transport({state,record}));
+  expect(run.error).toBeUndefined();expect(run.status,run.stderr).toBe(0);const report=JSON.parse(run.stdout);
+  if(record.status==='unavailable')exact(report,{status:'verified-expected-fault',chapter:`IV-${chapter}`,code:record.code,scope:'complete-unavailable-record'});
+  else {
+    exact(Object.keys(report),['status','chapter','scope','modelCalls','rngDraws','stepCount','tensorCount','branchConditioning']);
+    exact([report.status,report.chapter,report.scope,report.modelCalls,report.rngDraws,report.stepCount,report.tensorCount],['verified',`IV-${chapter}`,'complete-ordered-numeric-record',chapter===46?0:record.outputs.modelCalls,chapter===46?1:record.outputs.rngDrawCount,record.steps.length,record.tensors.length]);expect(typeof report.branchConditioning==='string'&&report.branchConditioning.length>0).toBe(true);
+  }return report;
+}
+async function rejectWitness(chapter:46|47,state:unknown,record:any):Promise<void> {
+  const run=await launch([resolve(ROOT,`oracle/p11/iv${chapter}_decimal.py`),'--verify','-'],transport({state,record}));
+  expect(run.error).toBeUndefined();expect(typeof run.status).toBe('number');expect(run.status).not.toBe(0);const report=JSON.parse(run.stdout);exact(Object.keys(report),['status','chapter','code','reason']);exact(report.status,'verification-failed');expect(report.code).not.toBe('RECORD_SCHEMA_PENDING');expect(report.reason.length).toBeGreaterThan(0);
+}
+
 const defaults={46:DEFAULT_IV46,47:DEFAULT_IV47};
-function actuals(chapter:46|47,state:any):any[] {
-  const ts=chapter===46?deriveIV46(state):deriveIV47(state),py=canonical(chapter,state);
+async function actuals(chapter:46|47,state:any):Promise<any[]> {
+  const ts=chapter===46?deriveIV46(state):deriveIV47(state),py=await canonical(chapter,state);
   // TS replay is intentionally local. NEVER replay forwardTiny on Python floats.
   if(ts.status==='defined')tsSchema(chapter,ts,state);
   for(const r of [ts,py]) {
-    verify(chapter,state,r); // FULL public six-field steps; never numeric projection.
+    await verify(chapter,state,r); // FULL public six-field steps; never numeric projection.
     if(r.status==='unavailable'){unavailable(r);continue;}
     structure(r);
+    if(chapter===46) {
+      const raw=Array.from({length:5},(_,c)=>state[`z${c}`]);
+      expect(values(r,'RawZ')).toEqual(raw);expect(Array.from({length:5},(_,c)=>r.steps[0].inputs[`z${c}`])).toEqual(raw);expect(values(r,'InputLogits')).toEqual(raw.slice(0,state.V));
+      expect([r.outputs.max,r.outputs.sampledProbability,r.outputs.baseGreedyProbability]).toEqual([r.steps.find((s:any)=>s.id==='sample_base_max').outputs.max,values(r,'SampledProbability')[0],values(r,'BaseNextProbability')[0]]);
+    } else {
+      for(const key of Object.keys(state).filter(k=>/^[eub]\d+$/.test(k)))expect(Object.is(r.steps[0].inputs[key],state[key]),key).toBe(true);
+      for(let j=0;j<r.outputs.modelCalls;j++)for(const [id,keys] of [['E',Array.from({length:5},(_,i)=>[0,1].map(d=>`e${i}${d}`)).flat()],['U',[0,1].flatMap(d=>Array.from({length:5},(_,i)=>`u${d}${i}`))],['Bias',Array.from({length:5},(_,i)=>`b${i}`)]] as const)expect(values(r,`Call${j}${id}`)).toEqual(keys.map(k=>state[k]));
+      for(let j=0;j<r.outputs.modelCalls;j++)for(let t=0;t<values(r,`Call${j}InputRows`).length;t++){
+        const row=values(r,`Call${j}InputRows`)[t],pair=values(r,`Call${j}X`).slice(2*t,2*t+2),input=r.steps.find((s:any)=>s.id===`call${j}_input_${t}`);
+        expect(pair).toEqual(values(r,`Call${j}E`).slice(2*row,2*row+2));expect([input.outputs.x0,input.outputs.x1]).toEqual(pair);
+      }
+    }
     if(chapter===46)samplerCopies(r);
     else {prefixCopies(r);for(let j=0;j<r.outputs.modelCalls;j++){lastRowCopies(r,j);if(r.outputs.strategy===1)samplerCopies(r,`Call${j}Sample`,`call${j}_sample`,`Actual call${j} last-row sampling. `);}}
   }
@@ -275,83 +315,83 @@ except h.Fault as error: assert error.code=="INVALID_WITNESS"
 else: raise AssertionError("In-envelope stale LAST class-P copy was accepted")
 print('actual full-record independent mutation assertions complete')
 `;
-function hostile(script:string,message:string):void {
+async function hostile(script:string,message:string):Promise<void> {
   const directory=mkdtempSync(resolve(tmpdir(),'p11b-deferred-'));
   try {
     for(const name of ['sampling_reference','generation_reference','choice_reference','tiny_reference','iv39','bpe_reference','token_reference','head_reference','component_reference','ffn_reference','sampling_authority','inference_authority','tiny_authority','utf8_authority','bpe_authority','iv39_integer'])writeFileSync(resolve(directory,name+'.py'),"raise AssertionError('hostile cwd/sys.path helper executed')\n");
     // -c places the hostile cwd in sys.path; file-relative loaders must win.
-    expect(python(['-c',script,ROOT],undefined,directory)).toBe(message);
+    expect(await python(['-c',script,ROOT],undefined,directory)).toBe(message);
   }finally{rmSync(directory,{recursive:true,force:true});}
 }
 describe('p11b complete conditional V5/CLI assurance — SOURCE ONLY, UNRUN',()=>{
   for(const [chapter,fixture] of [[46,fixture46],[47,fixture47]] as const){
-    for(const sample of fixture.cases)it(`IV${chapter} BOTH actual full records ${sample.id}`,()=>actuals(chapter,{...defaults[chapter],...sample.patch}));
-    for(const sample of fixture.badPatches)it(`IV${chapter} BOTH complete faults ${sample.id}`,()=>{const records=actuals(chapter,{...defaults[chapter],...sample.patch});for(const r of records)unavailable(r,sample.code);});
+    for(const sample of fixture.cases)it(`IV${chapter} BOTH actual full records ${sample.id}`,async ()=>await actuals(chapter,{...defaults[chapter],...sample.patch}));
+    for(const sample of fixture.badPatches)it(`IV${chapter} BOTH complete faults ${sample.id}`,async ()=>{const records=await actuals(chapter,{...defaults[chapter],...sample.patch});for(const r of records)unavailable(r,sample.code);});
   }
-  it('proves default finite branch margins independently before exact cross-language path assertions',()=>{
-    for(const chapter of [46,47] as const){const report=JSON.parse(python(['-c',marginHarness,ROOT,String(chapter)]));exact(report.status,'independent-finite-margin');expect(report.margins.length).toBe(chapter===46?1:2);for(const margin of report.margins)expect(Number(margin)).toBeGreaterThan(0);
-      const [ts,py]=actuals(chapter,defaults[chapter]);if(chapter===46)exact(ts.outputs.sampledID,py.outputs.sampledID);else for(const id of ['GeneratedIDs','ResultIDs','CallLengths'])exact(values(ts,id),values(py,id));
+  it('proves default finite branch margins independently before exact cross-language path assertions',async ()=>{
+    for(const chapter of [46,47] as const){const report=JSON.parse(await python(['-c',marginHarness,ROOT,String(chapter)]));exact(report.status,'independent-finite-margin');expect(report.margins.length).toBe(chapter===46?1:2);for(const margin of report.margins)expect(Number(margin)).toBeGreaterThan(0);
+      const [ts,py]=await actuals(chapter,defaults[chapter]);if(chapter===46)exact(ts.outputs.sampledID,py.outputs.sampledID);else for(const id of ['GeneratedIDs','ResultIDs','CallLengths'])exact(values(ts,id),values(py,id));
     }
-  },300_000);
-  it('uses exact cross-language IDs only for literal ranking/support and reachable boundary anchors',()=>{
+  },120_000);
+  it('uses exact cross-language IDs only for literal ranking/support and reachable boundary anchors',async ()=>{
     for(const id of ['one-candidate-still-draws','public-tie-differs-from-greedy45','exact-half-open-boundary','maximum-seed-uint32']){
-      const sample=fixture46.cases.find(s=>s.id===id)!,state={...DEFAULT_IV46,...sample.patch},[ts,py]=actuals(46,state);exact(ts.outputs.sampledID,py.outputs.sampledID);
+      const sample=fixture46.cases.find(s=>s.id===id)!,state={...DEFAULT_IV46,...sample.patch},[ts,py]=await actuals(46,state);exact(ts.outputs.sampledID,py.outputs.sampledID);
       // Raw scores fix the rank; k1 leaves the exact positive maximum alone.
       // Boundary fixture uses equal stored x+x=2x and exact dyadic halves.
     }
     const sample=fixture47.cases.find(s=>s.id==='non-greedy-three-probabilities')!,state={...DEFAULT_IV47,...sample.patch};
-    for(const r of actuals(47,state)){exact(values(r,'Call0Logits'),[0,1,0]);exact(values(r,'Call0NextIDs'),[98]);exact(r.outputs.selectedID,97);expect(r.outputs.selectedModelProbability).toBeLessThan(r.outputs.selectedTemperatureBaseProbability);expect(r.outputs.selectedTemperatureBaseProbability).toBeLessThan(r.outputs.selectedSamplingProbability);}
+    for(const r of await actuals(47,state)){exact(values(r,'Call0Logits'),[0,1,0]);exact(values(r,'Call0NextIDs'),[98]);exact(r.outputs.selectedID,97);expect(r.outputs.selectedModelProbability).toBeLessThan(r.outputs.selectedTemperatureBaseProbability);expect(r.outputs.selectedTemperatureBaseProbability).toBeLessThan(r.outputs.selectedSamplingProbability);}
     // Here u0, literal rank b,a and enclosed positive a support force the path;
     // no continuous floats from different languages are compared for equality.
-  },300_000);
-  it('validates every JSON raw field and missing/extra/full-replacement precedence',()=>{
-    for(const chapter of [46,47] as const){const base=defaults[chapter];for(const key of Object.keys(base)){for(const bad of [null,true,'1',[],{}])actuals(chapter,{...base,[key]:bad});const missing:any={...base};delete missing[key];actuals(chapter,missing);}for(const bad of [{},null,[],{...base,extra:0}])actuals(chapter,bad);}
-    for(const state of [{...DEFAULT_IV46,V:2,z0:null},{...DEFAULT_IV46,z4:41,temperature:null}])actuals(46,state);
-    for(const patch of [{text:null,merges:null},{text:'\ud800',b4:null},{text:'',strategy:0,seed:null},{text:'aaaaaa\ud800',maxNew:0}])actuals(47,{...DEFAULT_IV47,...patch});
-  },300_000);
-  it('profiles exact canonical and independent declaring-file/function graphs from hostile cwd/sys.path',()=>{
-    hostile(canonicalHarness,'p11b canonical eight-file/seven-explicit loader/guard/storage source checks complete');
-    hostile(independentHarness,'p11b independent eight-file/nine-function/seven-explicit source checks complete');
-  },300_000);
-  it('supports default/full JSON/stdin and explicit independent noargs/check/math forms',()=>{
+  },120_000);
+  it('validates every JSON raw field and missing/extra/full-replacement precedence',async ()=>{
+    for(const chapter of [46,47] as const){const base=defaults[chapter];for(const key of Object.keys(base)){for(const bad of [null,true,'1',[],{}])await actuals(chapter,{...base,[key]:bad});const missing:any={...base};delete missing[key];await actuals(chapter,missing);}for(const bad of [{},null,[],{...base,extra:0}])await actuals(chapter,bad);}
+    for(const state of [{...DEFAULT_IV46,V:2,z0:null},{...DEFAULT_IV46,z4:41,temperature:null}])await actuals(46,state);
+    for(const patch of [{text:null,merges:null},{text:'\ud800',b4:null},{text:'',strategy:0,seed:null},{text:'aaaaaa\ud800',maxNew:0}])await actuals(47,{...DEFAULT_IV47,...patch});
+  },120_000);
+  it('profiles exact canonical and independent declaring-file/function graphs from hostile cwd/sys.path',async ()=>{
+    await hostile(canonicalHarness,'p11b canonical eight-file/seven-explicit loader/guard/storage source checks complete');
+    await hostile(independentHarness,'p11b independent eight-file/nine-function/seven-explicit source checks complete');
+  },600_000);
+  it('supports default/full JSON/stdin and explicit independent noargs/check/math forms',async ()=>{
     for(const chapter of [46,47] as const){const base=defaults[chapter],file=resolve(ROOT,`code/python/p11/iv${chapter}.py`),oracle=resolve(ROOT,`oracle/p11/iv${chapter}_decimal.py`);
-      const r=JSON.parse(python([file],undefined,tmpdir()));verify(chapter,base,r);
-      const argument=JSON.parse(python([file,JSON.stringify(base)],undefined,tmpdir()));exact(argument,canonical(chapter,base));
-      for(const text of ['{}','null','[]','{','{"seed":'])unavailable(JSON.parse(python([file,'-'],text,tmpdir())),'INVALID_INPUT');
-      for(const args of [[],['--self-check']])expect(python([oracle,...args])).toBe(`IV${chapter} independent assertions complete`);
-      exact(JSON.parse(python([oracle,'--math',JSON.stringify(base)])),JSON.parse(python([oracle,'--math','-'],JSON.stringify(base))));
+      const r=JSON.parse(await python([file],undefined,tmpdir()));await verify(chapter,base,r);
+      const argument=JSON.parse(await python([file,transport(base)],undefined,tmpdir()));exact(argument,await canonical(chapter,base));
+      for(const text of ['{}','null','[]','{','{"seed":'])unavailable(JSON.parse(await python([file,'-'],text,tmpdir())),'INVALID_INPUT');
+      for(const args of [[],['--self-check']])expect(await python([oracle,...args])).toBe(`IV${chapter} independent assertions complete`);
+      exact(JSON.parse(await python([oracle,'--math',transport(base)])),JSON.parse(await python([oracle,'--math','-'],transport(base))));
       const invalid={...base,...(chapter===46?{topK:0}:{maxNew:0})},fault={status:'unavailable',code:'INVALID_INPUT',reason:'actual complete expected fault'};
-      exact(JSON.parse(python([oracle,'--verify',JSON.stringify({state:invalid,record:fault})])),verify(chapter,invalid,fault));
+      exact(JSON.parse(await python([oracle,'--verify',transport({state:invalid,record:fault})])),await verify(chapter,invalid,fault));
     }
-  },300_000);
-  it('rejects malformed/duplicate/envelope/wrong-branch inputs with nonzero structured verification-failed',()=>{
-    for(const chapter of [46,47] as const){const file=resolve(ROOT,`oracle/p11/iv${chapter}_decimal.py`),base=defaults[chapter],r=canonical(chapter,base),payload=JSON.stringify({state:base,record:r});
-      for(const text of ['{','{}','null','[]',payload.replace('"state":','"state":{},"state":'),JSON.stringify({state:base,record:r,extra:0}),JSON.stringify({record:r}),payload.replace('"status":"defined"','"status":"defined","status":"defined"'),'{"state":NaN,"record":null}']){
-        const run=launch([file,'--verify','-'],text);expect(run.error).toBeUndefined();expect(run.status).not.toBe(0);exact(JSON.parse(run.stdout).status,'verification-failed');
+  },600_000);
+  it('rejects malformed/duplicate/envelope/wrong-branch inputs with nonzero structured verification-failed',async ()=>{
+    for(const chapter of [46,47] as const){const file=resolve(ROOT,`oracle/p11/iv${chapter}_decimal.py`),base=defaults[chapter],r=await canonical(chapter,base),payload=transport({state:base,record:r});
+      for(const text of ['{','{}','null','[]',payload.replace('"state":','"state":{},"state":'),transport({state:base,record:r,extra:0}),transport({record:r}),payload.replace('"status":"defined"','"status":"defined","status":"defined"'),'{"state":NaN,"record":null}']){
+        const run=await launch([file,'--verify','-'],text);expect(run.error).toBeUndefined();expect(typeof run.status).toBe('number');expect(run.status).not.toBe(0);exact(JSON.parse(run.stdout).status,'verification-failed');
       }
-      rejectWitness(chapter,base,{status:'unavailable',code:'UNAVAILABLE',reason:'valid state is not unavailable'});
-      for(const broken of [{status:'unavailable',code:'NONFINITE',reason:'wrong code'},{status:'unavailable',code:'INVALID_INPUT',reason:''},{status:'unavailable',code:'INVALID_INPUT',reason:'partial',outputs:{}},{code:'INVALID_INPUT',status:'unavailable',reason:'reordered'}])rejectWitness(chapter,{...base,...(chapter===46?{topK:0}:{maxNew:0})},broken);
+      await rejectWitness(chapter,base,{status:'unavailable',code:'UNAVAILABLE',reason:'valid state is not unavailable'});
+      for(const broken of [{status:'unavailable',code:'NONFINITE',reason:'wrong code'},{status:'unavailable',code:'INVALID_INPUT',reason:''},{status:'unavailable',code:'INVALID_INPUT',reason:'partial',outputs:{}},{code:'INVALID_INPUT',status:'unavailable',reason:'reordered'}])await rejectWitness(chapter,{...base,...(chapter===46?{topK:0}:{maxNew:0})},broken);
     }
-  },300_000);
-  it('rejects all-projected/mixed/deleted/empty-prose records and exact branch/copy/order/provenance mutations',()=>{
-    for(const chapter of [46,47] as const)for(const r of actuals(chapter,defaults[chapter])){
+  },120_000);
+  it('rejects all-projected/mixed/deleted/empty-prose records and exact branch/copy/order/provenance mutations',async ()=>{
+    for(const chapter of [46,47] as const)for(const r of await actuals(chapter,defaults[chapter])){
       const changes:Array<(r:any)=>void>=[x=>{x.steps=x.steps.map(({id,inputs,outputs}:any)=>({id,inputs,outputs}));},x=>{const {id,inputs,outputs}=x.steps.at(-1);x.steps[x.steps.length-1]={id,inputs,outputs};},x=>{delete x.steps[0].label;},x=>{x.steps[0].equation=' ';},x=>{x.steps[0].explanation='';},x=>{x.steps[0].outputs[Object.keys(x.steps[0].outputs)[0]]=true;},x=>{x.tensors[0].provenance+=' stale';},x=>{x.tensors[0].precision=99;},x=>{[x.tensors[0],x.tensors[1]]=[x.tensors[1],x.tensors[0]];},x=>{const s=x.steps[0];x.steps[0]={id:s.id,equation:s.equation,label:s.label,explanation:s.explanation,inputs:s.inputs,outputs:s.outputs};},x=>{const keys=Object.keys(x.outputs);x.outputs=Object.fromEntries(keys.reverse().map(k=>[k,x.outputs[k]]));}];
       const prefix=chapter===46?'sample':'call1_sample';changes.push(x=>{x.steps.find((s:any)=>s.id===prefix+'_select').outputs.fallback=1;},x=>{x.steps.find((s:any)=>s.id===prefix+'_rng').outputs.drawCount=0;},x=>{x.steps.find((s:any)=>s.id===prefix+'_rank').outputs.compact0=2;});
       // LAST actual nonwinning P cell, not an old-prefix cell. An adjacent
       // in-envelope value still violates exact tensor/step/temperature1 copies.
       changes.push(x=>{const id=chapter===46?'BaseP':'Call1P',t=x.tensors.find((t:any)=>t.id===id),i=t.values.length-1;t.values[i]*=1+Number.EPSILON;});
       if(chapter===47)changes.push(x=>{x.tensors.find((t:any)=>t.id==='SelectedModelProbabilities').values[1]*=1+Number.EPSILON;},x=>{x.outputs.pendingPosition++;},x=>{x.texts.decoded+='b';});
-      for(const change of changes){const bad=clone(r);change(bad);rejectWitness(chapter,defaults[chapter],bad);}
-      expect(python(['-c',mutationHarness,ROOT,String(chapter)],JSON.stringify({state:defaults[chapter],record:r}))).toBe('actual full-record independent mutation assertions complete');
+      for(const change of changes){const bad=clone(r);change(bad);await rejectWitness(chapter,defaults[chapter],bad);}
+      expect(await python(['-c',mutationHarness,ROOT,String(chapter)],transport({state:defaults[chapter],record:r}))).toBe('actual full-record independent mutation assertions complete');
     }
-  },300_000);
-  it('independently verifies different valid token paths without a universal cross-library path assertion',()=>{
-    for(const seed of [0,634785765,2782269413,4294967295])actuals(46,{...DEFAULT_IV46,z0:0,z1:0,z2:0,seed});
+  },120_000);
+  it('independently verifies different valid token paths without a universal cross-library path assertion',async ()=>{
+    for(const seed of [0,634785765,2782269413,4294967295])await actuals(46,{...DEFAULT_IV46,z0:0,z1:0,z2:0,seed});
     const zero=Object.fromEntries(Array.from({length:5},(_,r)=>[0,1].map(d=>[`e${r}${d}`,0])).flat());
-    for(const seed of [0,2782269413])actuals(47,{...DEFAULT_IV47,...zero,seed,maxNew:1});
-    const greedy={...DEFAULT_IV47,strategy:0};for(const r of actuals(47,greedy)){const bad=clone(r);bad.tensors.push({id:'Call0SampleUniform',shape:[1],axes:['Draw'],dtype:'float64',values:[0],provenance:'phantom greedy draw',precision:8});rejectWitness(47,greedy,bad);}
-  },300_000);
-  it('keeps explicit assertion failures outside the JSON fault catch',()=>{
+    for(const seed of [0,2782269413])await actuals(47,{...DEFAULT_IV47,...zero,seed,maxNew:1});
+    const greedy={...DEFAULT_IV47,strategy:0};for(const r of await actuals(47,greedy)){const bad=clone(r);bad.tensors.push({id:'Call0SampleUniform',shape:[1],axes:['Draw'],dtype:'float64',values:[0],provenance:'phantom greedy draw',precision:8});await rejectWitness(47,greedy,bad);}
+  },120_000);
+  it('keeps explicit assertion failures outside the JSON fault catch',async ()=>{
     const script=String.raw`
 import importlib.util, sys
 from pathlib import Path
@@ -366,16 +406,103 @@ m._authority.cli(46 if 'iv46' in path.name else 47,broken)
 `;
     // Keep the injected kind outside argv rewriting so both assertion modes
     // exercise the same failure boundary without a normal-query fallback.
-    for(const chapter of [46,47])for(const kind of ['Fault','ValueError','AssertionError'])for(const mode of ['noargs','explicit']){const r=launch(['-c',script,resolve(ROOT,`oracle/p11/iv${chapter}_decimal.py`),kind,mode]);expect(r.error).toBeUndefined();expect(r.status).not.toBe(0);expect(r.stdout.trim()).toBe('');expect(r.stderr).toContain('assertion sentinel');}
-  },300_000);
+    for(const chapter of [46,47])for(const kind of ['Fault','ValueError','AssertionError'])for(const mode of ['noargs','explicit']){const r=await launch(['-c',script,resolve(ROOT,`oracle/p11/iv${chapter}_decimal.py`),kind,mode]);expect(r.error).toBeUndefined();expect(typeof r.status).toBe('number');expect(r.status).not.toBe(0);expect(r.stdout.trim()).toBe('');expect(r.stderr).toContain('assertion sentinel');}
+  },120_000);
 });
 
-it('rejects selected ModelP/BaseP/FinalP conflation in BOTH actual non-greedy records — SOURCE ONLY',()=>{
+it('rejects selected ModelP/BaseP/FinalP conflation in BOTH actual non-greedy records — SOURCE ONLY',async ()=>{
   const sample=fixture47.cases.find(s=>s.id==='non-greedy-three-probabilities')!,state={...DEFAULT_IV47,...sample.patch};
-  for(const r of actuals(47,state))for(const change of [
+  for(const r of await actuals(47,state))for(const change of [
     (x:any)=>{x.outputs.selectedModelProbability=values(r,'Call0NextProbability')[0];},
     (x:any)=>{x.outputs.selectedTemperatureBaseProbability=r.outputs.selectedModelProbability;},
     (x:any)=>{x.outputs.selectedSamplingProbability=r.outputs.selectedTemperatureBaseProbability;},
     (x:any)=>{x.outputs.call0SelectedModelProbability=r.outputs.selectedSamplingProbability;},
-  ]){const bad=clone(r);change(bad);rejectWitness(47,state,bad);}
-},300_000);
+  ]){const bad=clone(r);change(bad);await rejectWitness(47,state,bad);}
+},120_000);
+
+it('retains actual sampler/generation negative-zero WORD copies — SOURCE ONLY, UNRUN',async ()=>{
+  const state={...DEFAULT_IV46,z0:-0,z1:-1,z2:-2,z4:-0,topK:1};
+  for(const r of await actuals(46,state)){
+    for(const id of ['RawZ','InputLogits','ScaledLogits','BaseZ'])expect(Object.is(values(r,id)[0],-0),id).toBe(true);
+    expect(Object.is(values(r,'RawZ')[4],-0)).toBe(true);expect(Object.is(r.outputs.max,-0)).toBe(true);
+    expect(transport(clone(r))).toBe(transport(r));
+    const bad=clone(r);bad.tensors.find((t:any)=>t.id==='ScaledLogits').values[0]=0;
+    expect(transport(bad)).not.toBe(transport(r));expect(()=>samplerCopies(bad)).toThrow();
+    const removed=clone(r);removed.tensors.find((t:any)=>t.id==='FinalP').values[1]=-0;expect(()=>samplerCopies(removed)).toThrow();
+  }
+  for(const strategy of [0,1])for(const r of await actuals(47,{...DEFAULT_IV47,e00:-0,e01:1,u04:-0,b0:-0,b4:-0,strategy,maxNew:1})){
+    expect(Object.is(values(r,'Call0E')[0],-0)).toBe(true);expect(Object.is(values(r,'Call0X')[0],-0)).toBe(true);
+    expect(Object.is(values(r,'Call0U')[4],-0)).toBe(true);expect(Object.is(values(r,'Call0Bias')[4],-0)).toBe(true);
+    expect(transport(clone(r))).toBe(transport(r));
+    const bad=clone(r);expect(Object.is(bad.steps.find((s:any)=>s.id==='call0_readout_0_0').inputs.bias,-0)).toBe(true);bad.steps.find((s:any)=>s.id==='call0_readout_0_0').inputs.bias=0;
+    expect(transport(bad)).not.toBe(transport(r));expect(()=>distributionCopies(bad,'Call0','call0',1,false)).toThrow();
+  }
+},120_000);
+it('pins complete P11b faults only for shared published reason literals — SOURCE ONLY, UNRUN',async ()=>{
+  for(const [patch,reason] of [[{text:null},'text must be an actual string, without coercion.'],[{maxNew:1.5},'maxNew must be an integer from 1 to 2.'],[{merges:0.5},'merges must be an integer from 0 to 2.']] as const)
+    for(const r of await actuals(47,{...DEFAULT_IV47,...patch}))exact(r,{status:'unavailable',code:'INVALID_INPUT',reason});
+  // Nonfinite direct API inputs stay outside the finite JSON transport.
+  for(const bad of [NaN,Infinity,-Infinity]){unavailable(deriveIV46({...DEFAULT_IV46,z4:bad}),'NONFINITE');unavailable(deriveIV47({...DEFAULT_IV47,seed:bad}),'NONFINITE');}
+},5_000);
+
+for(const chapter of [46,47] as const)it(`IV${chapter} empty/decoded duplicate numeric CLI boundaries — SOURCE ONLY, UNRUN`,async ()=>{
+  const base=defaults[chapter],key=chapter===46?'z0':'e00',file=resolve(ROOT,`code/python/p11/iv${chapter}.py`),oracle=resolve(ROOT,`oracle/p11/iv${chapter}_decimal.py`);
+  const wire=transport(base),field=new RegExp(`"${key}":[^,}]+`),escaped=`\\u${key.charCodeAt(0).toString(16).padStart(4,'0')}${key.slice(1)}`;
+  const raws=['',wire.slice(0,-1)+`,"${escaped}":0}`,wire.replace(field,`"${key}":{"${key}":0,"${escaped}":1}`)];
+  for(const raw of raws)for(const stdin of [false,true]){
+    const record=JSON.parse(await python([file,stdin?'-':raw],stdin?raw:undefined));
+    expect(Object.keys(record)).toEqual(['status','code','reason']);expect(record.status).toBe('unavailable');expect(record.code).toBe('INVALID_INPUT');expect(typeof record.reason).toBe('string');expect(record.reason.trim().length).toBeGreaterThan(0);
+    const payload=raw,run=await launch([oracle,'--math',stdin?'-':payload],stdin?payload:undefined);
+    expect(run.error).toBeUndefined();expect(typeof run.status).toBe('number');expect(run.status).not.toBe(0);
+    const report=JSON.parse(run.stdout);
+    expect(Object.keys(report)).toEqual(['status','chapter','code','reason']);expect(report.status).toBe('verification-failed');expect(report.chapter).toBe(`IV-${chapter}`);expect(report.code).toBe('INVALID_INPUT');expect(typeof report.reason).toBe('string');expect(report.reason.trim().length).toBeGreaterThan(0);
+  }
+},120_000);
+
+for(const chapter of [46,47] as const)it(`IV${chapter} raw integer-token -0 canonical WORDs — SOURCE ONLY, UNRUN`,async ()=>{
+  const base=defaults[chapter],key=chapter===46?'z0':'e00',file=resolve(ROOT,`code/python/p11/iv${chapter}.py`),oracle=resolve(ROOT,`oracle/p11/iv${chapter}_decimal.py`);
+  const raw=transport(base).replace(new RegExp(`"${key}":[^,}]+`),`"${key}":-0`),state=JSON.parse(raw);
+  expect(Object.is(state[key],-0)).toBe(true);
+  const ts=chapter===46?deriveIV46(state):deriveIV47(state);
+  for(const stdin of [false,true]){
+    const py=JSON.parse(await python([file,stdin?'-':raw],stdin?raw:undefined));
+    for(const record of [ts,py]){
+      await verify(chapter,state,record);
+      expect(record.status).toBe('defined');if(record.status!=='defined')throw new Error('Expected a complete actual record.');
+      structure(record);
+      expect(Object.is(record.steps[0].inputs[key],-0),key).toBe(true);
+    }
+  }
+},120_000);
+
+for(const chapter of [46,47] as const)it(`IV${chapter} actual independent pre-conversion raw -0 capture — SOURCE ONLY, UNRUN`,async ()=>{
+  const base=defaults[chapter],key=chapter===46?'z0':'e00',file=resolve(ROOT,`code/python/p11/iv${chapter}.py`),oracle=resolve(ROOT,`oracle/p11/iv${chapter}_decimal.py`);
+  const raw=transport(base).replace(new RegExp(`"${key}":[^,}]+`),`"${key}":-0`),state=JSON.parse(raw);
+  expect(Object.is(state[key],-0)).toBe(true);
+  const capture=String.raw`
+import math, runpy, sys
+from pathlib import Path
+path, key, *args = sys.argv[1:]
+seen = []
+def capture(frame, event, arg):
+    if event == "call" and frame.f_code.co_name == "mathematical_query" and Path(frame.f_code.co_filename).resolve() == Path(path).with_name("sampling_authority.py").resolve():
+        value = frame.f_locals["state"][key]
+        assert type(value) is float and math.copysign(1.0, value) < 0, "raw -0 lost before independent expectation"
+        seen.append(True)
+sys.argv = [path, *args]
+sys.setprofile(capture)
+try:
+    runpy.run_path(path, run_name="__main__")
+except SystemExit as exit:
+    if exit.code not in (None, 0):
+        raise
+finally:
+    sys.setprofile(None)
+assert seen, "actual query expectation was not captured"
+`;
+  const payload=raw;
+  for(const stdin of [false,true]){
+    const report=JSON.parse(await python(['-c',capture,oracle,key,'--math',stdin?'-':payload],stdin?payload:undefined));
+    expect(Object.keys(report)).toContain('rawState');
+  }
+},5_000);

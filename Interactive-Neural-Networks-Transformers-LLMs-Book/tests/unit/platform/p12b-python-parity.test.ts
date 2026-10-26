@@ -6,50 +6,64 @@ import { resolve } from 'node:path';
 import fixture from '../../../fixtures/p12/iv50.json';
 import { DEFAULT_IV50, deriveIV50 } from '../../../src/parts/p12/model/iv50';
 import type { DefinedTextResult, TextResult } from '../../../src/parts/p09/model/text';
-import { appendCopies, clone, exact, fullCopies, launch, python, ROOT, values } from '../p12/a_support';
+import { appendCopies, clone, exact, fullCopies, ROOT, values } from '../p12/a_support';
+import { transport } from '../p13/float_support';
+import { launchAsync as p13LaunchAsync } from '../p13/a_support';
+
+// Keep the original cwd and output cap; let the worker service RPCs while Python runs.
+async function launch(args:string[],input?:string,cwd=ROOT) {
+  const run=await p13LaunchAsync(args,input,cwd,undefined,64*1024*1024);
+  expect(run.stdinError).toBeUndefined();return run;
+}
+async function python(args:string[],input?:string,cwd=ROOT):Promise<string> {
+  const run=await launch(args,input,cwd);expect(run.error).toBeUndefined();expect(run.status,run.stderr).toBe(0);return run.stdout.trim();
+}
+
 const defaults:Record<string,number>={...DEFAULT_IV50};
 const canonicalPath=resolve(ROOT,'code/python/p12/iv50.py'),authorityPath=resolve(ROOT,'oracle/p12/iv50_exact.py');
-function canonical(state:unknown):TextResult{return JSON.parse(python([canonicalPath,'-'],JSON.stringify(state)));}
-function verify(state:unknown,record:unknown):void{
-  const report=JSON.parse(python([authorityPath,'--verify','-'],JSON.stringify({state,record})));
+async function canonical(state:unknown):Promise<TextResult>{return JSON.parse(await python([canonicalPath,'-'],transport(state)));}
+async function verify(state:unknown,record:unknown):Promise<void>{
+  const report=JSON.parse(await python([authorityPath,'--verify','-'],transport({state,record})));
   const unavailable=(record as TextResult).status==='unavailable';
   expect(report.status).toBe(unavailable?'verified-expected-fault':'verified');
   expect(report.scope).toBe(unavailable?'complete-unavailable-record':'complete-ordered-numeric-record');
 }
-function reject(state:unknown,record:unknown):void{
-  const run=launch([authorityPath,'--verify','-'],JSON.stringify({state,record}));expect(run.error).toBeUndefined();expect(run.status).not.toBe(0);expect(JSON.parse(run.stdout).status).toBe('verification-failed');
+async function reject(state:unknown,record:unknown):Promise<void>{
+  const run=await launch([authorityPath,'--verify','-'],transport({state,record}));expect(run.error).toBeUndefined();expect(typeof run.status).toBe('number');expect(run.status).not.toBe(0);expect(JSON.parse(run.stdout).status).toBe('verification-failed');
 }
-function actuals(state:Record<string,number>):DefinedTextResult[]{
-  const records=[deriveIV50(state),canonical(state)];
-  for(const record of records)verify(state,record); // COMPLETE independent witness FIRST for EACH implementation.
+async function actuals(state:Record<string,number>):Promise<DefinedTextResult[]>{
+  const records=[deriveIV50(state),await canonical(state)];
+  for(const record of records)await verify(state,record); // COMPLETE independent witness FIRST for EACH implementation.
   return records.map(record=>{
     expect(record.status).toBe('defined');if(record.status!=='defined')throw Error(record.reason);
     fullCopies(record,'prefill',2,3);
+    expect(Object.is(record.steps[0].inputs.delta,state.delta)).toBe(true);expect(Object.is(record.outputs.delta,state.delta)).toBe(true);
+    expect(Object.is(record.steps.find(s=>s.id==='probe_edit')!.inputs.delta,state.delta)).toBe(true);
     // Full independent verification above keeps ALL wrapper steps; this local
     // same-implementation copy view excludes only the two non-neural wrappers.
-    if(record.outputs.reuseAccepted){appendCopies({...record,steps:record.steps.filter(s=>s.id!=='probe_edit'&&s.id!=='probe_outcome')},2,3,'probe');exact(values(record,'prefill_CacheKeys'),values(record,'probe_BeforeKeys'));exact(values(record,'prefill_CacheValues'),values(record,'probe_BeforeValues'));}
+    if(record.outputs.reuseAccepted){appendCopies({...record,steps:record.steps.filter(s=>s.id!=='probe_edit'&&s.id!=='probe_outcome')},2,3,'probe');exact(values(record,'prefill_CacheKeys'),values(record,'probe_BeforeKeys'));exact(values(record,'prefill_CacheValues'),values(record,'probe_BeforeValues'));expect(values(record,'prefill_CacheKeys')).toEqual(values(record,'probe_BeforeKeys'));expect(values(record,'prefill_CacheValues')).toEqual(values(record,'probe_BeforeValues'));}
     return record;
   });
 }
 describe('IV50 independent complete actual records and transport — SOURCE ONLY, UNRUN',()=>{
-  for(const sample of fixture.plannerCases)it(`complete TS/Python planner ${sample.id}`,()=>{
-    const state={...defaults,...sample.patch} as Record<string,number>;for(const record of actuals(state))expect(fixture.plannerOrder.map(key=>record.outputs[key])).toEqual(sample.counts);
+  for(const sample of fixture.plannerCases)it(`complete TS/Python planner ${sample.id}`,async ()=>{
+    const state={...defaults,...sample.patch} as Record<string,number>;for(const record of await actuals(state))expect(fixture.plannerOrder.map(key=>record.outputs[key])).toEqual(sample.counts);
   });
-  for(const sample of fixture.editCases)it(`complete actual prefill and guarded edit ${sample.id}`,()=>{
-    const state={...defaults,editKind:sample.editKind};for(const record of actuals(state)){
+  for(const sample of fixture.editCases)it(`complete actual prefill and guarded edit ${sample.id}`,async ()=>{
+    const state={...defaults,editKind:sample.editKind};for(const record of await actuals(state)){
       expect(record.outputs).toMatchObject({reuseAccepted:sample.reuseAccepted,modelChanged:sample.modelChanged});expect(record.texts.failureCode).toBe(sample.code);expect(record.texts.failureReason).toBe(sample.reason);
     }
   });
-  for(const editKind of fixture.roundedEditKinds)for(const sample of fixture.roundedEditCases)it(`actual RN identity kind${editKind} ${sample.id}`,()=>{
-    const state={...defaults,editKind,delta:sample.delta};for(const record of actuals(state))expect(record.outputs).toMatchObject({targetValue:sample.target,reuseAccepted:sample.reuseAccepted});
+  for(const editKind of fixture.roundedEditKinds)for(const sample of fixture.roundedEditCases)it(`actual RN identity kind${editKind} ${sample.id}`,async ()=>{
+    const state={...defaults,editKind,delta:sample.delta};for(const record of await actuals(state))expect(record.outputs).toMatchObject({targetValue:sample.target,reuseAccepted:sample.reuseAccepted});
   });
-  for(const sample of fixture.badPatches)it(`exact independently bound unavailable ${sample.id}`,()=>{
-    const state:unknown={...defaults,...sample.patch};for(const record of [deriveIV50(state as Record<string,number>),canonical(state)]){
-      expect(record.status).toBe('unavailable');if(record.status==='unavailable')expect(record.code).toBe(sample.code);verify(state,record);
+  for(const sample of fixture.badPatches)it(`exact independently bound unavailable ${sample.id}`,async ()=>{
+    const state:unknown={...defaults,...sample.patch};for(const record of [deriveIV50(state as Record<string,number>),await canonical(state)]){
+      expect(record.status).toBe('unavailable');if(record.status==='unavailable')expect(record.code).toBe(sample.code);await verify(state,record);
     }
   });
-  it('rejects changed logical counts, full evidence, metadata, raw aliases and attempted cache identity',()=>{
-    for(const state of [defaults,{...defaults,editKind:3}])for(const record of actuals(state)){
+  it('rejects changed logical counts, full evidence, metadata, raw aliases and attempted cache identity',async ()=>{
+    for(const state of [defaults,{...defaults,editKind:3}])for(const record of await actuals(state)){
       const edits:Array<(r:DefinedTextResult)=>void>=[
         r=>{r.outputs.payloadBytes++;},r=>{r.outputs.nextPayloadBits++;},r=>{r.outputs.fullScoreCells++;},r=>{r.outputs.actualHarnessRows++;},
         r=>{r.tensors.find(t=>t.id==='PlannerPayload')!.values[7]=(r.tensors.find(t=>t.id==='PlannerPayload')!.values[7] as number)+1;},
@@ -63,28 +77,28 @@ describe('IV50 independent complete actual records and transport — SOURCE ONLY
         r=>{r.texts.storagePolicy='Actual neural values are quantized';},r=>{r.texts.failureReason='invented failure';},
         r=>{[r.tensors[0],r.tensors[1]]=[r.tensors[1],r.tensors[0]];},r=>{[r.steps[1],r.steps[2]]=[r.steps[2],r.steps[1]];},
       ];
-      for(const edit of edits){const bad=clone(record);edit(bad);expect(JSON.stringify(bad)).not.toBe(JSON.stringify(record));reject(state,bad);}
-      reject(state,{...record,extra:0});reject(state,{outputs:record.outputs,status:record.status,steps:record.steps,tensors:record.tensors,texts:record.texts});
+      for(const edit of edits){const bad=clone(record);edit(bad);expect(transport(bad)).not.toBe(transport(record));await reject(state,bad);}
+      await reject(state,{...record,extra:0});await reject(state,{outputs:record.outputs,status:record.status,steps:record.steps,tensors:record.tensors,texts:record.texts});
       if(!record.outputs.reuseAccepted){
-        for(const key of ['retainedExact','appendNextProbability']){const bad=clone(record);bad.outputs[key]=0;reject(state,bad);}
-        const bad=clone(record);bad.tensors.push({...clone(record.tensors[0]),id:'probe_RotatedQHeads'});reject(state,bad);
+        for(const key of ['retainedExact','appendNextProbability']){const bad=clone(record);bad.outputs[key]=0;await reject(state,bad);}
+        const bad=clone(record);bad.tensors.push({...clone(record.tensors[0]),id:'probe_RotatedQHeads'});await reject(state,bad);
       }
     }
-  });
-  it('runs the exact file-relative complete-state CLI and rejects malformed JSON and witness packets',()=>{
+  },120_000);
+  it('runs the exact file-relative complete-state CLI and rejects malformed JSON and witness packets',async ()=>{
     const folder=mkdtempSync(resolve(tmpdir(),'book-iv50-cli-'));
     try{
       writeFileSync(resolve(folder,'cache_reference.py'),'raise AssertionError("cwd shadow imported")\n');
-      const a=JSON.parse(python([canonicalPath],undefined,folder)),b=JSON.parse(python([canonicalPath,JSON.stringify(defaults)],undefined,folder)),c=canonical(defaults);exact(a,b);exact(b,c);verify(defaults,a);
+      const a=JSON.parse(await python([canonicalPath],undefined,folder)),b=JSON.parse(await python([canonicalPath,transport(defaults)],undefined,folder)),c=await canonical(defaults);exact(a,b);exact(b,c);await verify(defaults,a);
       for(const raw of ['{}','{"B":1,"B":2}','NaN','Infinity','-Infinity']){
-        const record=JSON.parse(python([canonicalPath,'-'],raw,folder));expect(record.status).toBe('unavailable');expect(record.code).toBe('INVALID_INPUT');
+        const record=JSON.parse(await python([canonicalPath,'-'],raw,folder));expect(record.status).toBe('unavailable');expect(record.code).toBe('INVALID_INPUT');
       }
-      for(const request of ['{}','true',JSON.stringify({state:defaults,record:a,extra:0}),'{"state":{},"state":{},"record":{}}']){
-        const run=launch([authorityPath,'--verify','-'],request,folder);expect(run.status).not.toBe(0);expect(JSON.parse(run.stdout).status).toBe('verification-failed');
+      for(const request of ['{}','true',transport({state:defaults,record:a,extra:0}),'{"state":{},"state":{},"record":{}}']){
+        const run=await launch([authorityPath,'--verify','-'],request,folder);expect(run.error).toBeUndefined();expect(typeof run.status).toBe('number');expect(run.status).not.toBe(0);expect(JSON.parse(run.stdout).status).toBe('verification-failed');
       }
-      const state={...defaults,B:0},record=deriveIV50(state),report=JSON.parse(python([authorityPath,'--verify',JSON.stringify({state,record})],undefined,folder));expect(report.status).toBe('verified-expected-fault');
+      const state={...defaults,B:0},record=deriveIV50(state),report=JSON.parse(await python([authorityPath,'--verify',transport({state,record})],undefined,folder));expect(report.status).toBe('verified-expected-fault');
     }finally{rmSync(folder,{recursive:true,force:true});}
-  });
+  },120_000);
 });
 
 const checkGraphSource=String.raw`
@@ -137,4 +151,79 @@ for module in (c,d):
     finally:module.source_self_check=old;sys.argv=old_argv
 print('IV50 complete closure and declaring-function source checks complete')
 `;
-it('IV50 exact check graph and closed queries — SOURCE ONLY, UNRUN',()=>{python(['-c',checkGraphSource,ROOT]);});
+it('IV50 exact check graph and closed queries — SOURCE ONLY, UNRUN',async ()=>{await python(['-c',checkGraphSource,ROOT]);},600_000);
+
+it('retains IV50 floating delta and actual neural WORD copies without reclassifying planner counts — SOURCE ONLY, UNRUN',async ()=>{
+  for(const editKind of [0,1,2,3,4,5])for(const record of await actuals({...defaults,editKind,delta:-0})){
+    expect(Object.is(record.steps[0].inputs.delta,-0)).toBe(true);expect(Object.is(record.outputs.delta,-0)).toBe(true);
+    expect(Object.is(record.steps.find(s=>s.id==='probe_edit')!.inputs.delta,-0)).toBe(true);expect(transport(clone(record))).toBe(transport(record));
+    const bad=clone(record);const row=values(record,'prefill_InputRows')[0];
+    expect(Object.is(values(record,'prefill_X')[1],0)).toBe(true);expect(Object.is(values(record,'prefill_E')[2*row+1],0)).toBe(true);
+    bad.tensors.find(t=>t.id==='prefill_X')!.values[1]=-0;expect(transport(bad)).not.toBe(transport(record));expect(()=>fullCopies(bad,'prefill',2,3)).toThrow();
+    const read=record.steps.find(s=>s.id==='prefill_readout_0_0')!;expect(Object.is(read.outputs.product1,-0)).toBe(true);
+    const alias=clone(record);alias.outputs.prefill_readout_0_0_product1=0;expect(transport(alias)).not.toBe(transport(record));expect(()=>fullCopies(alias,'prefill',2,3)).toThrow();
+  }
+  for(const delta of [NaN,Infinity,-Infinity])expect(deriveIV50({...defaults,delta})).toEqual({status:'unavailable',code:'NONFINITE',reason:'delta must be finite.'});
+},120_000);
+
+for(const chapter of [50] as const)it(`IV${chapter} empty/decoded duplicate numeric CLI boundaries — SOURCE ONLY, UNRUN`,async ()=>{
+  const base=defaults,key='delta',file=canonicalPath,oracle=authorityPath;
+  const wire=transport(base),field=new RegExp(`"${key}":[^,}]+`),escaped=`\\u${key.charCodeAt(0).toString(16).padStart(4,'0')}${key.slice(1)}`;
+  const raws=['',wire.slice(0,-1)+`,"${escaped}":0}`,wire.replace(field,`"${key}":{"${key}":0,"${escaped}":1}`)];
+  for(const raw of raws)for(const stdin of [false,true]){
+    const record=JSON.parse(await python([file,stdin?'-':raw],stdin?raw:undefined));
+    expect(Object.keys(record)).toEqual(['status','code','reason']);expect(record.status).toBe('unavailable');expect(record.code).toBe('INVALID_INPUT');expect(typeof record.reason).toBe('string');expect(record.reason.trim().length).toBeGreaterThan(0);
+    const payload=raw===''?'':`{"state":${raw},"record":{}}`,run=await launch([oracle,'--verify',stdin?'-':payload],stdin?payload:undefined);
+    expect(run.error).toBeUndefined();expect(typeof run.status).toBe('number');expect(run.status).not.toBe(0);
+    const report=JSON.parse(run.stdout);
+    expect(Object.keys(report)).toEqual(['status','chapter','code','reason']);expect(report.status).toBe('verification-failed');expect(report.chapter).toBe(`IV-${chapter}`);expect(report.code).toBe('INVALID_INPUT');expect(typeof report.reason).toBe('string');expect(report.reason.trim().length).toBeGreaterThan(0);
+  }
+},120_000);
+
+for(const chapter of [50] as const)it(`IV${chapter} raw integer-token -0 canonical WORDs — SOURCE ONLY, UNRUN`,async ()=>{
+  const base=defaults,key='delta',file=canonicalPath,oracle=authorityPath;
+  const raw=transport(base).replace(new RegExp(`"${key}":[^,}]+`),`"${key}":-0`),state=JSON.parse(raw);
+  expect(Object.is(state[key],-0)).toBe(true);
+  const ts=deriveIV50(state);
+  for(const stdin of [false,true]){
+    const py=JSON.parse(await python([file,stdin?'-':raw],stdin?raw:undefined));
+    for(const record of [ts,py]){
+      await verify(state,record);
+      expect(record.status).toBe('defined');if(record.status!=='defined')throw new Error('Expected a complete actual record.');
+
+      expect(Object.is(record.steps[0].inputs[key],-0),key).toBe(true);
+    }
+  }
+},120_000);
+
+for(const chapter of [50] as const)it(`IV${chapter} actual independent pre-conversion raw -0 capture — SOURCE ONLY, UNRUN`,async ()=>{
+  const base=defaults,key='delta',file=canonicalPath,oracle=authorityPath;
+  const raw=transport(base).replace(new RegExp(`"${key}":[^,}]+`),`"${key}":-0`),state=JSON.parse(raw);
+  expect(Object.is(state[key],-0)).toBe(true);
+  const capture=String.raw`
+import math, runpy, sys
+from pathlib import Path
+path, key, *args = sys.argv[1:]
+seen = []
+def capture(frame, event, arg):
+    if event == "call" and frame.f_code.co_name == "raw_state" and Path(frame.f_code.co_filename).resolve() == Path(path).with_name("iv50_exact.py").resolve():
+        value = frame.f_locals["state"][key]
+        assert type(value) is float and math.copysign(1.0, value) < 0, "raw -0 lost before independent expectation"
+        seen.append(True)
+sys.argv = [path, *args]
+sys.setprofile(capture)
+try:
+    runpy.run_path(path, run_name="__main__")
+except SystemExit as exit:
+    if exit.code not in (None, 0):
+        raise
+finally:
+    sys.setprofile(None)
+assert seen, "actual query expectation was not captured"
+`;
+  const record=deriveIV50(state);await verify(state,record);
+  const payload=`{"state":${raw},"record":${transport(record)}}`;
+  // Complete records exceed Linux's per-argument limit; keep the real query on stdin.
+  const report=JSON.parse(await python(['-c',capture,oracle,key,'--verify','-'],payload));
+  expect(report.status).toBe('verified');expect(report.scope).toBe('complete-ordered-numeric-record');
+},5_000);

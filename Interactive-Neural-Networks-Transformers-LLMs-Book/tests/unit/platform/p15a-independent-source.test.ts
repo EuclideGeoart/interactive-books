@@ -141,12 +141,17 @@ for path,names in check_names.items():
 project_files=set();check_events=[];generic_seen=set();executed_codes=set();phase='ordinary';dispatch=[];edges=[]
 allowed_generic={'<module>','Fault','SemanticFault','SignedGraph','Fault.__init__','SemanticFault.__init__','require','finite','binary64','word','fraction',
                  'power_two','nearest_even','rn','negative','primitive','bit_exact','check_primitives'}
+# shortcut: filename caching requires fixed cwd/resolver/path mappings in these closed windows; remove if writers are added.
+observer_cwd=Path.cwd();resolved_filenames={}
 def profile(frame,event,arg):
     if event!='call':return
     code=frame.f_code
-    filename=Path(code.co_filename)
-    if filename.is_absolute() and filename.is_relative_to(root):
-        filename=filename.resolve()
+    raw_filename=code.co_filename
+    if raw_filename not in resolved_filenames:
+        path=Path(raw_filename)
+        resolved_filenames[raw_filename]=path.resolve() if path.is_absolute() and path.is_relative_to(root) else None
+    filename=resolved_filenames[raw_filename]
+    if filename is not None:
         project_files.add(filename);executed_codes.add(code)
         ensure(filename in (cp,ap,gp),'Unexpected project closure: '+str(filename))
         if filename==gp:
@@ -156,6 +161,12 @@ def profile(frame,event,arg):
     label=watched.get(id(code)) if 'watched' in globals() else None
     if phase=='explicit' and label is not None:
         dispatch.append(label);edges.append((label,frame.f_back.f_code))
+def check_profile_paths():
+    ensure(Path.cwd()==observer_cwd,'Observer cwd changed.')
+    for raw_filename,expected in resolved_filenames.items():
+        path=Path(raw_filename)
+        actual=path.resolve() if path.is_absolute() and path.is_relative_to(root) else None
+        ensure(actual==expected,'Observer filename mapping changed: '+raw_filename)
 def load(name,path):
     if name in sys.modules:
         module=sys.modules[name]
@@ -308,6 +319,7 @@ for module in tuple(sys.modules.values()):
     if isinstance(filename,(str,Path)) and Path(filename).resolve().is_relative_to(root):assert Path(filename).resolve() in project_files
 assert not any(name=='numpy' or name.startswith(('numpy.','code.python.','src.')) for name in sys.modules)
 sys.setprofile(previous_profile)
+check_profile_paths()
 print(json.dumps(dict(projectFiles=sorted(str(p.relative_to(root)) for p in project_files),dispatch=dispatch,ordinaryChecks=0)))
 `;
 
@@ -395,6 +407,7 @@ for marker in (a.Fault('REAL_FIRST','known class in explicit check'),*markers):
     assert len(entered)==3 and all(x is y for x,y in zip(entered,(main_code,aggregate_code,first_code)))
 assert d.main.__code__ is main_code and a.self_check.__code__ is aggregate_code and a.check_primitives.__code__ is first_code
 sys.setprofile(previous_profile)
+check_profile_paths()
 print('strict CLI and unchanged real-first exception identities preserved')
 `;
 
@@ -428,6 +441,7 @@ for name,path,module,loader in ((an,ap,a,d._authority_module),(gn,gp,g,a._generi
 assert d._authority_module() is a and a._generic_module() is g and d.Fault is a.Fault is g.Fault
 assert not check_events
 sys.setprofile(previous_profile)
+check_profile_paths()
 print('exact loader cache identities, rollback and incumbent replacement preserved')
 `;
 
@@ -485,6 +499,7 @@ except AssertionError as error:assert str(error)=='Supplied public record mutati
 else:raise AssertionError('No-op mutation falsely reported rejected')
 assert json.dumps(record,allow_nan=False)==before
 sys.setprofile(previous_profile)
+check_profile_paths()
 print('supplied actual whole and mutation hooks completed baseline FIRST')
 `;
 
@@ -529,6 +544,7 @@ for path,replacement in ((('texts','nativeIds',0),'wrong'),(('texts','nativeKind
     failure(dict(state=state,record=changed))
 assert not check_events
 sys.setprofile(previous_profile)
+check_profile_paths()
 print('actual native identity, argument, output, reference branches and copies remain bound')
 `;
 
@@ -569,6 +585,7 @@ for name,action in entries:
     else:raise AssertionError('Missing nonremovable refusal: '+name)
     ensure(a.verify.__code__ not in reached and copy.deepcopy.__code__ not in reached,'Optimized check performed admission/clone before refusal')
 sys.setprofile(previous_profile)
+check_profile_paths()
 print(json.dumps(dict(ordinaryChecks=0,guards=[name for name,_ in entries],gradingActive=True)))
 `;
 
@@ -620,21 +637,20 @@ describe('IV59 independent actual-source harness — SOURCE ONLY, ALL UNRUN', ()
     expect(await python(['-c', nativeBoundaries, ROOT], transport(captured)))
       .toBe('actual native identity, argument, output, reference branches and copies remain bound');
   }, 120_000);
-  it('supplies TS and separately captured canonical actual roots to arity2/arity3 hooks baseline FIRST', async () => {
-    for (const capture of [captured, canonical]) {
-      const before = transport(capture);
-      await hostile(async folder => expect(await python(['-c', suppliedHooks, ROOT], before, folder))
-        .toBe('supplied actual whole and mutation hooks completed baseline FIRST'));
-      expect(transport(capture)).toBe(before);
-    }
-  }, 120_000);
-  it('supplies actual state/default, full block/evaluation and large/order/proto trace captures to both explicit hooks', async () => {
-    for (const capture of [...helpers.slice(0, 8), ...helpers.slice(17)]) {
-      const before = transport(capture);
-      expect(await python(['-c', suppliedHooks, ROOT], before)).toBe('supplied actual whole and mutation hooks completed baseline FIRST');
-      expect(transport(capture)).toBe(before);
-    }
-  }, 120_000);
+  // Finite owner measurement after the combined producer body exceeded 120s.
+  for (const producer of ['TS', 'Python']) it(`supplies ${producer} actual root to arity2/arity3 hooks baseline FIRST`, async () => {
+    const capture = producer === 'TS' ? captured : canonical;
+    const before = transport(capture);
+    await hostile(async folder => expect(await python(['-c', suppliedHooks, ROOT], before, folder))
+      .toBe('supplied actual whole and mutation hooks completed baseline FIRST'));
+    expect(transport(capture)).toBe(before);
+  }, 600_000);
+  // Keep all thirteen selected packets; bound and measure each complete hook body separately.
+  for (const index of [0, 1, 2, 3, 4, 5, 6, 7, 17, 18, 19, 20, 21]) it(`supplies actual helper ${index} to both explicit hooks`, async () => {
+    const capture = helpers[index], before = transport(capture);
+    expect(await python(['-c', suppliedHooks, ROOT], before)).toBe('supplied actual whole and mutation hooks completed baseline FIRST');
+    expect(transport(capture)).toBe(before);
+  }, 600_000);
 });
 
 function knownFault(action: () => unknown, code: string, reason: string): void {
