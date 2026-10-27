@@ -23,7 +23,7 @@ test('IV-06 editable shared graph, local edges, seek/reset and five corrective e
   await expect(spoken(lab)).toContainText('Local derivative: s_right');
   await lab.getByRole('button', { name: 'Previous step', exact: true }).click();
   await expect(spoken(lab)).toContainText('Local derivative: s_left');
-  await lab.getByLabel('Inspect operand edge', { exact: true }).selectOption('q_w');
+  await lab.getByRole('combobox', { name: 'Inspect operand edge', exact: true }).selectOption('q_w');
   await expect(lab.locator('[data-edge-detail="q_w"]')).toContainText('local factor = 2');
 
   // An edit during a local step restarts the trace and clears old grading.

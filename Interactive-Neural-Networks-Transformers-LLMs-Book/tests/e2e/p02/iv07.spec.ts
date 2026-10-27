@@ -48,7 +48,7 @@ test('IV-07 tied-edge sums, complete reverse trace and cancellation — authored
     await expect(spoken(lab)).toContainText(`accumulator ${after}`);
     await expect(output(lab, `after_${edge}`)).toHaveText(after);
   }
-  await lab.getByLabel('Inspect operand edge', { exact: true }).selectOption('s_right');
+  await lab.getByRole('combobox', { name: 'Inspect operand edge', exact: true }).selectOption('s_right');
   await expect(lab.locator('[data-edge-detail="s_right"]')).toContainText('Completed reverse contribution = 0.125');
   await expect(lab.locator('[data-edge-detail="s_right"]')).toContainText('accumulator -0.125 → 0');
   await lab.getByRole('region', { name: 'Five graded exercises', exact: true }).getByRole('group').nth(1).getByRole('radio', { name: '0', exact: true }).check();
