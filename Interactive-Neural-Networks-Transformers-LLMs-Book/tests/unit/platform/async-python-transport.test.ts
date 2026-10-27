@@ -1,7 +1,8 @@
 import { afterAll,beforeAll,describe,expect,it,onTestFinished,vi } from 'vitest';
-import { existsSync,mkdtempSync,rmSync,rmdirSync } from 'node:fs';
+import { existsSync,mkdtempSync,rmSync,rmdirSync,realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { launchAsync as neutralLaunchAsync } from '../../support/python-process';
 import { ROOT,launchAsync,pythonAsync } from '../p13/a_support';
 it('retains actual stdin bytes, stdout/stderr and successful status asynchronously',async()=>{
   const input='{"word":-0,"tiny":5e-324,"text":"\\ud83e\\udd8a"}\n';
@@ -65,3 +66,13 @@ it.skipIf(process.platform==='win32')('bounds cleanup of its own child that igno
     expect(result.status).toBeNull();expect(result.signal).toBe('SIGKILL');
   }finally{await cleanup?.();rmSync(folder,{recursive:true,force:true});}
 });
+
+it('runner-neutral transport retains exactly one -E, explicit cwd, stdin and awaited ownership',async()=>{
+  const cleanups:(()=>Promise<void>)[]=[];
+  const input='{"word":-0.0,"text":"own bytes"}';
+  try{
+    const result=await neutralLaunchAsync(['-B','-c','import json,os,sys;print(json.dumps([sys.flags.ignore_environment,sys.orig_argv.count("-E"),os.getcwd(),sys.stdin.read()]))'],input,ROOT,10_000,16*1024*1024,cleanup=>{onTestFinished(cleanup);cleanups.push(cleanup);});
+    expect(result.error).toBeUndefined();expect(result.signal).toBeNull();expect(result.stdinError).toBeUndefined();expect(result.status).toBe(0);expect(result.stderr).toBe('');
+    expect(JSON.parse(result.stdout)).toEqual([1,1,realpathSync(ROOT),input]);expect(cleanups).toHaveLength(1);
+  }finally{for(const cleanup of cleanups)await cleanup();}
+},15_000);

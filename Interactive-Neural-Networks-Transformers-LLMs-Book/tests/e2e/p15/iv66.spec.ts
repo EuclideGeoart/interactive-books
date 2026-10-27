@@ -1,6 +1,9 @@
 // SOURCE ONLY — every check UNRUN under the FluxGeo hold. Owner clearance required.
-import { test, expect, type Locator } from '@playwright/test';
-import { spawnSync } from 'node:child_process';
+import { test as base, expect, type Locator } from '@playwright/test';
+import { sourceSignatureProcess } from '../../support/source-signature-process';
+import { createHash } from 'node:crypto';
+import { launchAsync } from '../../support/python-process';
+import { admitDefinedCapture } from '../../support/iv66-admission-receipts';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,15 +32,83 @@ async function open(details: Locator) {
 async function edit(lab: Locator, patch: TextState) {
   for (const [key, value] of Object.entries(patch)) await field(lab, key).fill(typeof value === 'number' ? show(value) : value);
 }
-function verify(packet: unknown) {
-  // Ordinary original packet, its OWN saved native leaves; never --self-check or a generated baseline.
-  const query = spawnSync(process.env.BOOK_PYTHON || 'python3', ['-E', resolve(ROOT, 'oracle/p15/iv66_exact.py'), '--verify', '-'], {
-    cwd: ROOT, input: transport(packet), encoding: 'utf8', maxBuffer: 16 * 1024 * 1024,
-  });
-  expect(query.error).toBeUndefined();
-  return { query, report: JSON.parse(query.stdout) };
+type RegisterCleanup = Parameters<typeof launchAsync>[5];
+type Packet = { state: TextState; record: DefinedTextResult };
+type Verify = (packet: unknown) => Promise<Awaited<ReturnType<typeof verifyWire>>>;
+const oracleArgs = [resolve(ROOT, 'oracle/p15/iv66_exact.py'), '--verify', '-'];
+const oracleTimeout = 180_000, oracleBuffer = 16 * 1024 * 1024;
+async function sourceSignature(registerCleanup: RegisterCleanup): Promise<string> {
+  const { stdout, stderr } = await sourceSignatureProcess(ROOT, registerCleanup);
+  expect(stderr).toBe(''); expect(stdout).toMatch(/^[0-9a-f]{64}$/); return stdout;
 }
-async function capture(lab: Locator): Promise<{ state: TextState; record: DefinedTextResult }> {
+async function verifyWire(wire: string, registerCleanup: RegisterCleanup) {
+  // Ordinary original packet, its OWN saved native leaves; never --self-check or a generated baseline.
+  const query = await launchAsync(oracleArgs, wire, ROOT, oracleTimeout, oracleBuffer, registerCleanup);
+  expect(query.error, query.stderr || query.stdout).toBeUndefined();
+  expect(query.signal, query.stderr || query.stdout).toBeNull();
+  expect(query.stdinError, query.stderr || query.stdout).toBeUndefined();
+  expect([0, 1], query.stderr || query.stdout).toContain(query.status);
+  const report = JSON.parse(query.stdout);
+  if (query.status === 1) {
+    expect(Object.keys(report)).toEqual(['status', 'chapter', 'code', 'reason']);
+    expect(report.status).toBe('verification-failed'); expect(report.chapter).toBe('IV-66');
+    expect(typeof report.code).toBe('string'); expect(typeof report.reason).toBe('string');
+  }
+  return { query, report };
+}
+const test = base.extend<{ admission: { capture: (lab: Locator) => Promise<Packet>; verify: Verify } }>({
+  admission: [async ({}, use, testInfo) => {
+    const receipts = new Map<string, string>(), cleanups: (() => Promise<void>)[] = [];
+    const registerCleanup: RegisterCleanup = cleanup => { cleanups.push(cleanup); };
+    const binding = () => ({ python: process.env.BOOK_PYTHON || 'python3', args: ['-E', ...oracleArgs], cwd: ROOT,
+      timeout: oracleTimeout, maxBuffer: oracleBuffer,
+      environment: createHash('sha256').update(JSON.stringify(process.env)).digest('hex') });
+    const frozenBinding = transport(binding());
+    let before: string | undefined;
+    const failures: unknown[] = [];
+    try {
+      expect(testInfo.config.workers).toBe(1); expect(testInfo.config.fullyParallel).toBe(false);
+      before = await sourceSignature(registerCleanup);
+      // shortcut: endpoint signatures miss transient/external writers; receipts require the owner's exclusive freeze.
+      const assertBinding = () => { expect(transport(binding()), 'Python/environment/options changed during admission').toBe(frozenBinding); };
+      const verify: Verify = packet => { assertBinding(); return verifyWire(transport(packet), registerCleanup); };
+      await use({
+        capture: lab => { assertBinding(); return capture(lab, receipts, async wire => {
+          assertBinding(); const { query } = await verifyWire(wire, registerCleanup);
+          expect(query.status, query.stderr || query.stdout).toBe(0); return query.stdout;
+        }); },
+        // Fault and damaged-packet callers ALWAYS run the actual full oracle.
+        verify,
+      });
+    } catch (error) { failures.push(error); } finally {
+      const cleanupResults = await Promise.allSettled(cleanups.map(cleanup => cleanup()));
+      receipts.clear();
+      try {
+        if (before !== undefined) {
+          const after = await sourceSignature(registerCleanup);
+          await testInfo.attach('iv66-admission-freeze', { contentType: 'application/json', body: JSON.stringify({
+            before, after, binding: JSON.parse(frozenBinding),
+            invocation: { project: testInfo.project.name, edition: testInfo.project.use.baseURL, retry: testInfo.retry, repeat: testInfo.repeatEachIndex },
+            roles: { capture: 'fresh actual DOM only; successful defined packets only; test-local exact wire/report strings',
+              oracle: 'ordinary independent iv66_exact --verify; own witnesses; no test source/dependency/callback writers',
+              ownerPremises: 'REQUIRED, not attested by endpoint hashes: exclusive frozen campaign: oracle entry/A/five supports, interpreter/stdlib/site, paths/cwd and installed production build; CPU locks held; no concurrent source/fault-repair authors',
+              scope: 'equivalent numerical/projection evidence only; invocation/audit/resource-failure counts change; endpoint equality cannot exclude transient writers' },
+          }, null, 2) });
+          expect(after, 'Source drift invalidates all receipts and this campaign').toBe(before);
+          expect(transport(binding()), 'Python/environment/options drift invalidates this campaign').toBe(frozenBinding);
+        }
+      } catch (error) { failures.push(error); } finally {
+        // Includes the after-signature child; teardown also runs after callback timeout.
+        const finalResults = await Promise.allSettled(cleanups.map(cleanup => cleanup()));
+        for (const result of [...cleanupResults, ...finalResults]) if (result.status === 'rejected') failures.push(result.reason);
+        const errors = [...new Set(failures)];
+        if (errors.length === 1) throw errors[0];
+        if (errors.length > 1) throw new AggregateError(errors, 'IV66 source-signature/fixture cleanup failures.', { cause: errors[0] });
+      }
+    }
+  }, { scope: 'test', timeout: 150_000 }],
+});
+async function capture(lab: Locator, receipts: Map<string, string>, submit: (wire: string) => Promise<string>): Promise<Packet> {
   await expect(lab.locator('[data-iv66-root]')).toHaveCount(1);
   for (const selector of ['.trace-start', '.tensor-inspector', '[data-iv66-storage]', '[data-iv66-operations]']) await open(lab.locator(selector));
   const actual = await lab.evaluate(element => {
@@ -108,13 +179,15 @@ async function capture(lab: Locator): Promise<{ state: TextState; record: Define
     return { state, savedState, record: { status: 'defined', outputs, steps, tensors, texts } };
   }) as { state: TextState; savedState: TextState; record: DefinedTextResult };
   // Whole original admission FIRST: no expected state, numeric gold, native reconstruction or grader assertion above.
-  const { query, report } = verify({ state: actual.state, record: actual.record });
-  expect(query.status, query.stderr || query.stdout).toBe(0);
-  expect(Object.keys(report)).toEqual(['status', 'chapter', 'scope', 'frames', 'tensors', 'outputs', 'texts']);
-  expect(report).toEqual({ status: 'verified', chapter: 'IV-66', scope: 'complete-ordered-public-record', frames: actual.record.steps.length, tensors: actual.record.tensors.length, outputs: Object.keys(actual.record.outputs).length, texts: Object.keys(actual.record.texts).length });
-  expect(Object.keys(actual.state)).toEqual(rawKeys); expect(transport(actual.savedState)).toBe(transport(actual.state));
-  expect(actual.record.texts.rawFields).toEqual(rawKeys); expect(actual.record.texts.input).toBe(actual.state.text);
-  expect(transport(values(actual.record, 'Raw'))).toBe(transport(rawKeys.slice(1).map(key => key === 'merges' && actual.state[key] === 0 ? 0 : actual.state[key])));
+  const wire = transport({ state: actual.state, record: actual.record });
+  await admitDefinedCapture(receipts, wire, submit, reportWire => {
+    const report = JSON.parse(reportWire);
+    expect(Object.keys(report)).toEqual(['status', 'chapter', 'scope', 'frames', 'tensors', 'outputs', 'texts']);
+    expect(report).toEqual({ status: 'verified', chapter: 'IV-66', scope: 'complete-ordered-public-record', frames: actual.record.steps.length, tensors: actual.record.tensors.length, outputs: Object.keys(actual.record.outputs).length, texts: Object.keys(actual.record.texts).length });
+    expect(Object.keys(actual.state)).toEqual(rawKeys); expect(transport(actual.savedState)).toBe(transport(actual.state));
+    expect(actual.record.texts.rawFields).toEqual(rawKeys); expect(actual.record.texts.input).toBe(actual.state.text);
+    expect(transport(values(actual.record, 'Raw'))).toBe(transport(rawKeys.slice(1).map(key => key === 'merges' && actual.state[key] === 0 ? 0 : actual.state[key])));
+  });
   return { state: actual.state, record: actual.record };
 }
 function wholeEvidence(r: DefinedTextResult) {
@@ -202,7 +275,9 @@ async function pythonPanels(prose: Locator) {
   }
 }
 
-test('IV66 default complete original DOM admission then full projections and damaged-record rejection — UNRUN', async ({ page }) => {
+test('IV66 default complete original DOM admission then full projections and damaged-record rejection — UNRUN', async ({ page, admission }, testInfo) => {
+  testInfo.setTimeout(8 * oracleTimeout + 300_000); // Fresh N<=8: default + seven damage probes; final exact recapture is a hit; allowance is DOM/freeze work.
+  const { capture, verify } = admission;
   const lab = await openLab(page, 'IV-66', slug), actual = await capture(lab), r = actual.record;
   expect(transport(actual.state)).toBe(transport(defaults));
   expect([r.steps.length, r.tensors.length, r.tensors.reduce((n, t) => n + t.values.length, 0), Object.keys(r.outputs).length, Object.keys(r.texts).length, r.outputs.nativeElementaryCalls]).toEqual([317, 257, 1157, 1309, 80, 36]);
@@ -218,14 +293,16 @@ test('IV66 default complete original DOM admission then full projections and dam
     (copy: DefinedTextResult) => { copy.outputs.lastTokenId = 97; },
     (copy: DefinedTextResult) => { const args = tensor(copy, 'capstone_NativeArguments0'); args.values[0] = -1; },
   ]) {
-    const copy = structuredClone(r); damage(copy); const rejected = verify({ state: actual.state, record: copy });
+    const copy = structuredClone(r); damage(copy); const rejected = await verify({ state: actual.state, record: copy });
     expect(rejected.query.status, rejected.query.stderr || rejected.query.stdout).toBe(1);
     expect(Object.keys(rejected.report)).toEqual(['status', 'chapter', 'code', 'reason']); expect(rejected.report.status).toBe('verification-failed'); expect(rejected.report.chapter).toBe('IV-66');
   }
   expect(transport((await capture(lab)).record)).toBe(transport(r));
 });
 
-test('IV66 every raw19 native control continuous domains and complete reset — UNRUN', async ({ page }) => {
+test('IV66 every raw19 native control continuous domains and complete reset — UNRUN', async ({ page, admission }, testInfo) => {
+  testInfo.setTimeout(20 * oracleTimeout + 300_000); // Fresh N<=20: default + nineteen single-control edits; all resets are exact hits; allowance is DOM/freeze work.
+  const { capture } = admission;
   const lab = await openLab(page, 'IV-66', slug); await capture(lab);
   expect(await lab.locator('textarea[name],.lab-controls input[type="number"]').evaluateAll(nodes => nodes.map(node => node.getAttribute('name')))).toEqual(rawKeys);
   await expect(field(lab, 'text')).not.toHaveAttribute('maxlength', /.+/);
@@ -244,7 +321,9 @@ test('IV66 every raw19 native control continuous domains and complete reset — 
   }
 });
 
-test('IV66 real BPE all three budgets retain rules before-after passes and true roundtrips — UNRUN', async ({ page }) => {
+test('IV66 real BPE all three budgets retain rules before-after passes and true roundtrips — UNRUN', async ({ page, admission }, testInfo) => {
+  testInfo.setTimeout(3 * oracleTimeout + 300_000); // Fresh N<=3: three BPE budgets; allowance is DOM/freeze work.
+  const { capture } = admission;
   const lab = await openLab(page, 'IV-66', slug);
   for (const merges of [0, 1, 2]) {
     await edit(lab, { merges, outputs: 1 }); const r = (await capture(lab)).record;
@@ -264,7 +343,9 @@ test('IV66 real BPE all three budgets retain rules before-after passes and true 
   }
 });
 
-test('IV66 separate zero-output worksheet still computes two full blocks all positions and hidden coordinate3 — UNRUN', async ({ page }) => {
+test('IV66 separate zero-output worksheet still computes two full blocks all positions and hidden coordinate3 — UNRUN', async ({ page, admission }, testInfo) => {
+  testInfo.setTimeout(1 * oracleTimeout + 300_000); // Fresh N<=1: one zero-output worksheet; allowance is DOM/freeze work.
+  const { capture } = admission;
   const lab = await openLab(page, 'IV-66', slug); await edit(lab, zeroOutputs); const r = (await capture(lab)).record;
   expect(values(r, 'forward0_Logits')).toEqual([1, 1, 2, 0, 0]); expect(values(r, 'forward1_Logits')).toEqual([1, 1, 2, 0, 0, 1, 1.5, 2.5, .5, 0]);
   expect(values(r, 'forward1_Features')).toEqual([1, 1, 1, 1.5]); expect(values(r, 'LogicalIds')).toEqual([256, 256, 256]); expect(r.texts.decoded).toBe('ababab');
@@ -278,7 +359,9 @@ test('IV66 separate zero-output worksheet still computes two full blocks all pos
   expect(r.outputs.nativeElementaryCalls).toBe(36); await projected(lab, r);
 });
 
-test('IV66 nonzero default actual block1 handoff and causal earlier row under changed later token — UNRUN', async ({ page }) => {
+test('IV66 nonzero default actual block1 handoff and causal earlier row under changed later token — UNRUN', async ({ page, admission }, testInfo) => {
+  testInfo.setTimeout(3 * oracleTimeout + 300_000); // Fresh N<=3: default + aa + ab causal captures; allowance is DOM/freeze work.
+  const { capture } = admission;
   const lab = await openLab(page, 'IV-66', slug), r = (await capture(lab)).record;
   for (const d of [0, 1]) {
     expect(transport(values(r, `forward${d}_block1_Output`))).toBe(transport(values(r, `forward${d}_block2_Features`)));
@@ -296,7 +379,9 @@ test('IV66 nonzero default actual block1 handoff and causal earlier row under ch
   expect(transport(values(aa, 'forward0_block2_Output').slice(2))).not.toBe(transport(values(ab, 'forward0_block2_Output').slice(2))); await projected(lab, ab);
 });
 
-test('IV66 EOS beats coincident budget and unused budget with no EOS bytes or forward — UNRUN', async ({ page }) => {
+test('IV66 EOS beats coincident budget and unused budget with no EOS bytes or forward — UNRUN', async ({ page, admission }, testInfo) => {
+  testInfo.setTimeout(2 * oracleTimeout + 300_000); // Fresh N<=2: two EOS budgets; allowance is DOM/freeze work.
+  const { capture } = admission;
   const lab = await openLab(page, 'IV-66', slug);
   for (const outputs of [1, 2]) {
     await edit(lab, { ...zeroOutputs, outputs, biasAB: -2, biasEOS: 2 }); const r = (await capture(lab)).record;
@@ -307,7 +392,9 @@ test('IV66 EOS beats coincident budget and unused budget with no EOS bytes or fo
   }
 });
 
-test('IV66 inactive largest257 loses active97 tie then actual second rule activates257 — UNRUN', async ({ page }) => {
+test('IV66 inactive largest257 loses active97 tie then actual second rule activates257 — UNRUN', async ({ page, admission }, testInfo) => {
+  testInfo.setTimeout(2 * oracleTimeout + 300_000); // Fresh N<=2: masked then active 257; allowance is DOM/freeze work.
+  const { capture } = admission;
   const lab = await openLab(page, 'IV-66', slug); await edit(lab, { ...zeroOutputs, outputs: 1, biasAB: -2, biasABAB: 2 });
   const masked = (await capture(lab)).record;
   expect(values(masked, 'forward0_Logits')).toEqual([1, 1, 0, 2, 0]); expect(values(masked, 'SelectedIds')).toEqual([97]); expect(masked.texts.decoded).toBe('aba');
@@ -318,7 +405,9 @@ test('IV66 inactive largest257 loses active97 tie then actual second rule activa
   expect((active.texts.nativeIds as string[])).toContain('capstone_forward0_head_exp_0_3'); await projected(lab, active); await graded(lab, active);
 });
 
-test('IV66 G1 versus G2 actual append without retokenization and no post-tail neural state — UNRUN', async ({ page }) => {
+test('IV66 G1 versus G2 actual append without retokenization and no post-tail neural state — UNRUN', async ({ page, admission }, testInfo) => {
+  testInfo.setTimeout(2 * oracleTimeout + 300_000); // Fresh N<=2: one- then two-decision budget; allowance is DOM/freeze work.
+  const { capture } = admission;
   const lab = await openLab(page, 'IV-66', slug); await edit(lab, { ...zeroOutputs, outputs: 1 }); const one = (await capture(lab)).record;
   expect(values(one, 'LogicalIds')).toEqual([256, 256]); expect(one.texts.decoded).toBe('abab'); expect(one.outputs.observedTokens).toBe(1);
   await edit(lab, { outputs: 2 }); const two = (await capture(lab)).record;
@@ -332,7 +421,9 @@ test('IV66 G1 versus G2 actual append without retokenization and no post-tail ne
   }
 });
 
-test('IV66 all five graders three current whole Q4 branches independent of early cursor and clearing — UNRUN', async ({ page }) => {
+test('IV66 all five graders three current whole Q4 branches independent of early cursor and clearing — UNRUN', async ({ page, admission }, testInfo) => {
+  testInfo.setTimeout(4 * oracleTimeout + 300_000); // Fresh N<=4: three stop branches + default reset; cursor recaptures are hits; allowance is DOM/freeze work.
+  const { capture } = admission;
   const lab = await openLab(page, 'IV-66', slug);
   const patches: TextState[] = [{ ...zeroOutputs, outputs: 2, biasAB: 0, biasEOS: 0 }, { outputs: 1 }, { biasAB: -2, biasEOS: 2 }];
   for (const patch of patches) {
@@ -349,7 +440,9 @@ test('IV66 all five graders three current whole Q4 branches independent of early
   await lab.getByRole('button', { name: 'Reset example', exact: true }).click(); const reset = await capture(lab); expect(transport(reset.state)).toBe(transport(defaults)); await cleared(lab);
 });
 
-test('IV66 every saved frame selected equation operands speech aliases and immutable whole record — UNRUN', async ({ page }) => {
+test('IV66 every saved frame selected equation operands speech aliases and immutable whole record — UNRUN', async ({ page, admission }, testInfo) => {
+  testInfo.setTimeout(1 * oracleTimeout + 900_000); // Fresh N<=1: before/after ONLY; every saved frame still checked, not 317 admissions; allowance is DOM/freeze work.
+  const { capture } = admission;
   const lab = await openLab(page, 'IV-66', slug), initial = await capture(lab), r = initial.record;
   const legend = await questions(lab).nth(3).locator('legend').textContent();
   for (let index = 0; index < r.steps.length; index++) {
@@ -359,7 +452,9 @@ test('IV66 every saved frame selected equation operands speech aliases and immut
   const final = await capture(lab); expect(transport(final)).toBe(transport(initial));
 });
 
-test('IV66 invalid numeric drafts including inactive bias withhold stale evidence then repair/reset — UNRUN', async ({ page }) => {
+test('IV66 invalid numeric drafts including inactive bias withhold stale evidence then repair/reset — UNRUN', async ({ page, admission }, testInfo) => {
+  testInfo.setTimeout(1 * oracleTimeout + 300_000); // Fresh N<=1: default; all repaired/reset captures are exact hits; allowance is DOM/freeze work.
+  const { capture } = admission;
   const lab = await openLab(page, 'IV-66', slug); await capture(lab);
   const drafts = [['merges', '1.5'], ['outputs', '0'], ['outputs', '3'], ['merges', '-1'], ['merges', '3'], ['positionScale', '-.1'], ['positionScale', '1.1'], ['q1', '-1.1'], ['f2', '1.1'], ['biasABAB', '2.1'], ['biasEOS', '-2.1'], ['q2', '']];
   for (const [key, draft] of drafts) {
@@ -372,7 +467,9 @@ test('IV66 invalid numeric drafts including inactive bias withhold stale evidenc
   await lab.getByRole('button', { name: 'Reset example', exact: true }).click(); expect(transport((await capture(lab)).state)).toBe(transport(defaults)); await cleared(lab);
 });
 
-test('IV66 semantic text boundaries preserve original draft and admit actual whole unavailable record — UNRUN', async ({ page }) => {
+test('IV66 semantic text boundaries preserve original draft and admit actual whole unavailable record — UNRUN', async ({ page, admission }, testInfo) => {
+  testInfo.setTimeout(9 * oracleTimeout + 300_000); // Fresh N<=9: default + eight fresh semantic-fault probes; all repairs are hits; allowance is DOM/freeze work.
+  const { capture, verify } = admission;
   const lab = await openLab(page, 'IV-66', slug); await capture(lab);
   for (const [text, code, reason] of [
     ['', 'UNAVAILABLE', 'A nonempty prompt is required for the first observed row.'],
@@ -392,7 +489,7 @@ test('IV66 semantic text boundaries preserve original draft and admit actual who
       const split = alert.indexOf(': '); if (split < 0) throw Error('Malformed actual fault');
       return { state, record: { status: 'unavailable', code: alert.slice(0, split), reason: alert.slice(split + 2) } };
     });
-    const admitted = verify(actual); expect(admitted.query.status, admitted.query.stderr || admitted.query.stdout).toBe(0);
+    const admitted = await verify(actual); expect(admitted.query.status, admitted.query.stderr || admitted.query.stdout).toBe(0);
     expect(Object.keys(admitted.report)).toEqual(['status', 'chapter', 'scope', 'code']);
     expect(admitted.report).toEqual({ status: 'verified-expected-fault', chapter: 'IV-66', scope: 'complete-unavailable-record', code });
     expect(actual.record).toEqual({ status: 'unavailable', code, reason }); await expect(field(lab, 'text')).toHaveValue(text); await absent(lab);
@@ -400,19 +497,23 @@ test('IV66 semantic text boundaries preserve original draft and admit actual who
   }
 });
 
-test('IV66 original negative-zero WORDs booleans and VALUE count normalization survive transport — UNRUN', async ({ page }) => {
+test('IV66 original negative-zero WORDs booleans and VALUE count normalization survive transport — UNRUN', async ({ page, admission }, testInfo) => {
+  testInfo.setTimeout(3 * oracleTimeout + 300_000); // Fresh N<=3: signed-zero capture + fresh sign rejection + VALUE-zero capture; allowance is DOM/freeze work.
+  const { capture, verify } = admission;
   const lab = await openLab(page, 'IV-66', slug); await edit(lab, { positionScale: '-0', q1: '-0', biasABAB: '-0' }); const actual = await capture(lab), r = actual.record;
   for (const key of ['positionScale', 'q1', 'biasABAB']) {
     expect(Object.is(actual.state[key], -0)).toBe(true); expect(Object.is(values(r, 'Raw')[rawKeys.indexOf(key) - 1], -0)).toBe(true);
     await expect(lab.locator(`[data-iv66-raw-field="${key}"]`)).toHaveText('-0');
   }
   expect(values(r, 'ActiveMask')).toEqual([true, true, true, false, true]);
-  const copy = structuredClone(r); tensor(copy, 'capstone_Raw').values[2] = 0; const rejected = verify({ state: actual.state, record: copy }); expect(rejected.query.status).toBe(1);
+  const copy = structuredClone(r); tensor(copy, 'capstone_Raw').values[2] = 0; const rejected = await verify({ state: actual.state, record: copy }); expect(rejected.query.status).toBe(1);
   await field(lab, 'merges').fill('-0'); const count = await capture(lab);
   expect(Object.is(count.state.merges, -0)).toBe(true); expect(Object.is(values(count.record, 'Raw')[0], 0)).toBe(true); await projected(lab, count.record);
 });
 
-test('IV66 actual67 native occurrences retain complete64+3 chunks input output IDs kinds and full fallback — UNRUN', async ({ page }) => {
+test('IV66 actual67 native occurrences retain complete64+3 chunks input output IDs kinds and full fallback — UNRUN', async ({ page, admission }, testInfo) => {
+  testInfo.setTimeout(2 * oracleTimeout + 300_000); // Fresh N<=2: 67-native capture + fresh chunk-input rejection; recapture is a hit; allowance is DOM/freeze work.
+  const { capture, verify } = admission;
   const lab = await openLab(page, 'IV-66', slug); await edit(lab, { ...zeroOutputs, text: 'aa', merges: 2, outputs: 2 }); const r = (await capture(lab)).record;
   expect([r.outputs.sqrtCalls, r.outputs.expCalls, r.outputs.nativeElementaryCalls]).toEqual([24, 43, 67]);
   expect(r.texts.nativeTensorIds).toEqual(['capstone_NativeArguments0', 'capstone_NativeKinds0', 'capstone_NativeArguments1', 'capstone_NativeKinds1']);
@@ -423,10 +524,23 @@ test('IV66 actual67 native occurrences retain complete64+3 chunks input output I
   const rows = lab.locator('[data-iv66-natives] [data-iv66-native]');
   for (const index of [63, 64, 65, 66]) await expect(rows.nth(index)).toHaveAttribute('data-iv66-native', (r.texts.nativeIds as string[])[index]);
   expect(await rows.nth(64).textContent()).toContain('capstone_NativeArguments1 / capstone_NativeKinds1; local 0');
-  const copy = structuredClone(r); tensor(copy, 'capstone_NativeArguments1').values[0] = -1; expect(verify({ state: (await capture(lab)).state, record: copy }).query.status).toBe(1);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const rowHeader = rows.nth(64).locator('th[scope="row"]'); await expect(rowHeader).toHaveText('64');
+  const tops = await rowHeader.evaluate(node => {
+    const text = node.firstChild;
+    if (!text || text.nodeType !== Node.TEXT_NODE || text.textContent !== '64') throw Error('Missing native occurrence 64 text');
+    return [0, 1].map(index => {
+      const range = document.createRange(); range.setStart(text, index); range.setEnd(text, index + 1);
+      const box = range.getBoundingClientRect(); if (box.height <= 0) throw Error('Native occurrence digit has no rendered box'); return box.top;
+    });
+  });
+  expect(tops.every(Number.isFinite)).toBe(true); expect(tops[0]).toBe(tops[1]);
+  const copy = structuredClone(r); tensor(copy, 'capstone_NativeArguments1').values[0] = -1; expect((await verify({ state: (await capture(lab)).state, record: copy })).query.status).toBe(1);
 });
 
-test('IV66 keyboard touch44px ALL tables three viewports both explicit themes and reduced motion — UNRUN', async ({ page, isMobile }) => {
+test('IV66 keyboard touch44px ALL tables three viewports both explicit themes and reduced motion — UNRUN', async ({ page, isMobile, admission }, testInfo) => {
+  testInfo.setTimeout(2 * oracleTimeout + 300_000); // Fresh N<=2: default + merges2; reset/touch and all viewport/theme recaptures are hits; allowance is DOM/freeze work.
+  const { capture } = admission;
   const lab = await openLab(page, 'IV-66', slug); await capture(lab);
   await field(lab, 'merges').focus(); await field(lab, 'merges').press('ArrowUp'); const keyboard = await capture(lab); expect(keyboard.state.merges).toBe(2); await expect(field(lab, 'merges')).toBeFocused();
   await lab.getByRole('button', { name: 'Reset example', exact: true }).focus(); await lab.getByRole('button', { name: 'Reset example', exact: true }).press('Enter'); await capture(lab);
@@ -490,7 +604,9 @@ test('IV66 keyboard touch44px ALL tables three viewports both explicit themes an
   }
 });
 
-test('IV66 production root OR subpath prerequisites ONE island SIX FULL Python bodies and installed offline — UNRUN', async ({ page, context, baseURL }) => {
+test('IV66 production root OR subpath prerequisites ONE island SIX FULL Python bodies and installed offline — UNRUN', async ({ page, context, baseURL, admission }, testInfo) => {
+  testInfo.setTimeout(4 * oracleTimeout + 300_000); // Fresh N<=4: default + three offline stop branches; own reload/reset DOM is reparsed; allowance is DOM/freeze work.
+  const { capture } = admission;
   if (!baseURL) throw Error('Owner must supply the production installed-edition URL for / or /neural-networks/.');
   const base = new URL(baseURL); expect(['/', '/neural-networks/']).toContain(base.pathname);
   const external: string[] = []; page.on('request', request => { const url = new URL(request.url()); if (['http:', 'https:'].includes(url.protocol) && url.origin !== base.origin) external.push(url.href); });
