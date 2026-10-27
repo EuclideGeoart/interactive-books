@@ -70,9 +70,26 @@ def _frozen(value):
     raise ImportError('IV66 unsupported source constant container.')
 
 
-def _declarations(module, path, source):
+def _declarations(module, path, source, *, table=None):
     """Future runtime identity guard; authored as text under the execution hold."""
-    compiled = compile(source, str(path), 'exec', dont_inherit=True)
+    anchor = 'IV66 native compile anchor'
+    compiler = compile
+    filename = str(path)
+    if _frozen(_declarations.__kwdefaults__) != _frozen({'table': None}):
+        raise ImportError('IV66 function/code/defaults/globals differ: _declarations')
+    reusable = (table is not None and compiler is anchor and type(anchor) is type([].append)
+                and (type(source) is bytes or type(source) is str) and type(filename) is str)
+    key = (source, filename, 'exec', 0, True, -1)
+    compiled = None
+    if reusable:
+        for target, arguments, result in table:
+            if target is compiler and arguments == key:
+                compiled = result
+                break
+    if compiled is None:
+        compiled = compiler(source, filename, 'exec', dont_inherit=True)
+        if reusable and type(compiled) is CodeType:
+            table += ((compiler, key, compiled),)
     # Same-named declarations can have different defaults in distinct source files.
     defaults = {
         ('utf8_authority.py', 'integers'): (2147483647, None),
@@ -93,6 +110,9 @@ def _declarations(module, path, source):
     keywords = {
         ('generalization_authority.py', 'public_tensor'): {'integer': False},
         ('iv66_exact.py', 'cli'): {'stdin': None},
+        ('capstone_authority.py', '_declarations'): {'table': None},
+        ('capstone_authority.py', '_identity'): {'table': None},
+        ('capstone_authority.py', '_support'): {'table': None},
     }
     declarations = []
     for code in compiled.co_consts:
@@ -122,6 +142,13 @@ def _declarations(module, path, source):
         for identifier, function, expected, owner in candidates:
             positional = defaults.get((path.name, identifier))
             keyword = keywords.get((path.name, identifier))
+            if path.name == 'capstone_authority.py' and identifier == '_declarations':
+                sentinel = ''.join(('IV66 native ', 'compile anchor'))
+                if sum(type(item) is str and item == sentinel for item in expected.co_consts) != 1:
+                    raise ImportError('IV66 compiler seal source differs.')
+                expected = expected.replace(co_consts=tuple(
+                    anchor if type(item) is str and item == sentinel else item
+                    for item in expected.co_consts))
             if (type(function) is not FunctionType or function.__module__ != module.__name__
                     or function.__globals__ is not vars(module) or function.__code__ != expected
                     or _frozen(function.__defaults__) != _frozen(positional)
@@ -135,7 +162,16 @@ def _declarations(module, path, source):
                 raise ImportError('IV66 unexpected declaring closure.')
             declarations.append((identifier, function, function.__code__, function.__defaults__,
                                  function.__kwdefaults__, function.__closure__, function.__globals__))
-    return tuple(declarations)
+    if type(anchor) is str and module is sys.modules[__name__]:
+        # A successful nonnative bootstrap permanently disables reuse.
+        seal = compiler if type(compiler) is type([].append) else None
+        function = _declarations
+        sentinel = ''.join(('IV66 native ', 'compile anchor'))
+        function.__code__ = function.__code__.replace(co_consts=tuple(
+            seal if type(item) is str and item == sentinel else item
+            for item in function.__code__.co_consts))
+    declarations = tuple(declarations)
+    return declarations if table is None else (declarations, table)
 
 
 def _stdlib_bindings(module, path):
@@ -175,7 +211,7 @@ def _certificate(module, path):
     return (module, path, source, declarations, constants, imports, bindings)
 
 
-def _identity(certificate):
+def _identity(certificate, *, table=None):
     module, path, source, declarations, constants, imports, bindings = certificate
     name = module.__name__
     direct = name == '__main__' and module.__spec__ is None and path.name == 'iv66_exact.py'
@@ -187,7 +223,12 @@ def _identity(certificate):
             or path.read_bytes() != source):
         raise ImportError('IV66 module/cache/spec/file/source identity changed.')
     _stdlib_bindings(module, path)
-    current = _declarations(module, path, source)
+    if _frozen(_identity.__kwdefaults__) != _frozen({'table': None}):
+        raise ImportError('IV66 function/code/defaults/globals differ: _identity')
+    if table is None:
+        current = _declarations(module, path, source)
+    else:
+        current, table = _declarations(module, path, source, table=table)
     if (any(key not in vars(module) for key, _ in constants) or len(current) != len(declarations)
             or any(a[0] != b[0] or any(x is not y for x, y in zip(a[1:], b[1:]))
                    for a, b in zip(current, declarations))
@@ -196,6 +237,8 @@ def _identity(certificate):
             or tuple(key for key in vars(module) if key not in ('_AUTHORITY_CERT', '_ENTRY_CERT', '_MODULES')) != tuple(key for key, _ in bindings)
             or any(vars(module).get(key) is not value for key, value in bindings)):
         raise ImportError('IV66 declaring function/class/constant/import identity changed.')
+    if table is not None:
+        return None, table
 
 
 def _aliases(modules):
@@ -240,17 +283,22 @@ def _membership(before, owned, certificates):
     _aliases(modules)
 
 
-def _support():
+def _support(*, table=None):
     global _MODULES
+    if _frozen(_support.__kwdefaults__) != _frozen({'table': None}):
+        raise ImportError('IV66 function/code/defaults/globals differ: _support')
     if _MODULES is not None:
         if (type(_MODULES) is not dict or list(_MODULES) != [name for name, _ in SUPPORT_SPECS]
                 or len(_CERTIFICATES) != len(SUPPORT_SPECS)
                 or any(certificate[0] is not _MODULES[name] for certificate, (name, _) in zip(_CERTIFICATES, SUPPORT_SPECS))):
             raise ImportError('IV66 cached support inventory changed.')
         for certificate in _CERTIFICATES:
-            _identity(certificate)
+            if table is None:
+                _identity(certificate)
+            else:
+                _, table = _identity(certificate, table=table)
         _aliases(_MODULES)
-        return _MODULES
+        return _MODULES if table is None else (_MODULES, table)
     root = Path(__file__).resolve().parents[1]
     before = {name: (name in sys.modules, sys.modules.get(name)) for name, _ in SUPPORT_SPECS}
     owned = []
@@ -289,7 +337,7 @@ def _support():
         _aliases(modules)
         _CERTIFICATES.extend(certificates[name] for name, _ in SUPPORT_SPECS)
         _MODULES = modules
-        return modules
+        return modules if table is None else (modules, table)
     except BaseException:
         for name, module in reversed(owned):
             if name in sys.modules and sys.modules[name] is module:
@@ -937,25 +985,39 @@ def _keys(value, names, path):
 
 def _compare(actual, expected, path):
     """Expected roles are assigned by source, never by incoming numeric spelling."""
-    if type(expected) is dict:
-        _keys(actual, expected, path)
-        for key, value in expected.items():
-            _compare(actual[key], value, path+'.'+key)
-    elif type(expected) in (list, tuple):
-        require(type(actual) is list and len(actual) == len(expected), path+': array shape differs.')
-        for index, value in enumerate(expected):
-            _compare(actual[index], value, path+f'[{index}]')
-    elif type(expected) is float:
-        require(type(actual) in (int, float) and -MAX_FINITE_INTEGER <= actual <= MAX_FINITE_INTEGER,
-                path+': finite WORD required.')
-        decoder = _support()['book_iv_oracle_p15_decoder_authority']
-        require(decoder.word(float(actual)) == decoder.word(expected), path+': binary64 WORD differs.')
-    elif type(expected) is int:
-        require(type(actual) in (int, float) and actual == expected, path+': VALUE differs.')
-    elif type(expected) is str:
-        require(type(actual) is str and actual.encode('utf-16-le', errors='surrogatepass') == expected.encode('utf-16-le', errors='surrogatepass'), path+': text differs.')
-    else:
-        require(type(actual) is type(expected) and actual == expected, path+': literal differs.')
+    table, stack = (), ()
+    while True:
+        if type(expected) is dict:
+            _keys(actual, expected, path)
+            stack += ((actual, path, expected.items().__iter__(), True),)
+        elif type(expected) in (list, tuple):
+            require(type(actual) is list and len(actual) == len(expected), path+': array shape differs.')
+            stack += ((actual, path, enumerate(expected), False),)
+        elif type(expected) is float:
+            require(type(actual) in (int, float) and -MAX_FINITE_INTEGER <= actual <= MAX_FINITE_INTEGER,
+                    path+': finite WORD required.')
+            modules, table = _support(table=table)
+            decoder = modules['book_iv_oracle_p15_decoder_authority']
+            require(decoder.word(float(actual)) == decoder.word(expected), path+': binary64 WORD differs.')
+        elif type(expected) is int:
+            require(type(actual) in (int, float) and actual == expected, path+': VALUE differs.')
+        elif type(expected) is str:
+            require(type(actual) is str and actual.encode('utf-16-le', errors='surrogatepass') == expected.encode('utf-16-le', errors='surrogatepass'), path+': text differs.')
+        else:
+            require(type(actual) is type(expected) and actual == expected, path+': literal differs.')
+        while stack:
+            parent, parent_path, children, object_fields = stack[-1]
+            try:
+                item = children.__next__()
+            except StopIteration:
+                stack = stack[:-1]
+                continue
+            key, expected = item
+            actual = parent[key]
+            path = parent_path+'.'+key if object_fields else parent_path+f'[{key}]'
+            break
+        else:
+            return
 
 
 def _native_ledger(record, prefix):
@@ -1355,3 +1417,7 @@ def check_fault_identity():
                 assert not _stage_known(error)
             if type(error) is FactoryFault:
                 assert not _factory_known(error)
+
+
+# No reusable compiler exists until the initial, unmemorized own-source check succeeds.
+_declarations(sys.modules[__name__], Path(__file__).resolve(), Path(__file__).resolve().read_bytes())

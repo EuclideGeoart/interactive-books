@@ -270,7 +270,29 @@ def load(name,path):
 def profile(frame,event,arg):
     if event=='call' and frame.f_code.co_name in ('source_self_check','self_check','boundary_self_check'):
         checks.append((str(Path(frame.f_code.co_filename).resolve()),frame.f_code.co_name))
-sys.setprofile(profile)
+monitoring=getattr(sys,'monitoring',None);monitor_id=None
+if monitoring is not None:
+    for candidate_id in (3,4,5,2,1,0):
+        try:monitoring.use_tool_id(candidate_id,'p12a-check-observer')
+        except ValueError:continue
+        monitor_id=candidate_id;break
+def monitor_start(code,offset):
+    if code.co_name not in ('source_self_check','self_check','boundary_self_check'):
+        return monitoring.DISABLE
+    checks.append((str(Path(code.co_filename).resolve()),code.co_name))
+def monitor_throw(code,offset,error):
+    # PY_THROW is not locally disableable, even for an uninteresting name.
+    if code.co_name in ('source_self_check','self_check','boundary_self_check'):
+        monitor_start(code,offset)
+if monitor_id is not None:
+    monitor_events=monitoring.events.PY_START|monitoring.events.PY_RESUME|monitoring.events.PY_THROW
+    monitoring.register_callback(monitor_id,monitoring.events.PY_START,monitor_start)
+    monitoring.register_callback(monitor_id,monitoring.events.PY_RESUME,monitor_start)
+    monitoring.register_callback(monitor_id,monitoring.events.PY_THROW,monitor_throw)
+def observe(active):
+    if monitor_id is None:sys.setprofile(profile if active else None)
+    else:monitoring.set_events(monitor_id,monitor_events if active else 0)
+observe(True)
 a=load('_p12_authority48','oracle/p12/iv48_decimal.py');b=load('_p12_authority49','oracle/p12/iv49_decimal.py');h=a._a
 assert not hasattr(h,'source_self_check')
 for module,path in [(h,'p12/cache_authority.py'),(h._rn,'p11/sampling_authority.py'),(h._old,'p11/inference_authority.py'),(h._tiny,'p10/tiny_authority.py')]:
@@ -350,7 +372,7 @@ for item in items:
         assert status==0 and json.loads(out.getvalue())['scope']=='complete-ordered-numeric-record'
     finally:sys.argv,sys.stdin=argv,stdin
 assert checks==[], 'No import/full verify/mutation query may invoke assertion leaves.'
-sys.setprofile(None)
+observe(False)
 print('p12 independent complete recursive packet mutation checks complete')
 `;
 const independentGraphHarness=independentPrelude+String.raw`
@@ -365,7 +387,7 @@ for m,chapter in [(a,48),(b,49)]:
 assert checks==[], 'No import/math/full verify/mutation query may invoke assertion leaves.'
 # EIGHT declaring FILES, NINE FUNCTIONS, SEVEN explicit calls; IV39 nests TWO.
 a.source_self_check();b.source_self_check();h._rn.source_self_check();h._old.source_self_check();h._tiny.self_check();p09.self_check();utf8()
-sys.setprofile(None)
+observe(False)
 expected=[('p12/iv48_decimal.py','source_self_check'),('p12/iv49_decimal.py','source_self_check'),('p11/sampling_authority.py','source_self_check'),('p11/inference_authority.py','source_self_check'),('p10/tiny_authority.py','self_check'),('p09/iv39_integer.py','self_check'),('p09/bpe_authority.py','self_check'),('p09/bpe_authority.py','boundary_self_check'),('p09/utf8_authority.py','self_check')]
 assert checks==[(str(root/'oracle'/p),name) for p,name in expected],checks
 # Exact RN-even anchors and CONDITIONAL elementary four-ulp limits are distinct.
@@ -386,9 +408,9 @@ for m,chapter in [(a,48),(b,49)]:
     for args in [[],['--self-check']]:
         checks.clear();argv=sys.argv
         try:
-            sys.argv=[m.__file__,*args];sys.setprofile(profile)
+            sys.argv=[m.__file__,*args];observe(True)
             with contextlib.redirect_stdout(io.StringIO()) as out:status=m._a.cli(chapter,m.source_self_check)
-        finally:sys.setprofile(None);sys.argv=argv
+        finally:observe(False);sys.argv=argv
         assert status==0 and out.getvalue().startswith(f'IV{chapter} independent')
         assert checks==[(str(root/f'oracle/p12/iv{chapter}_decimal.py'),'source_self_check')]
 def broken():raise AssertionError('independent leaf sentinel')
@@ -412,7 +434,7 @@ describe('independent recursive complete-record mutations — SOURCE ONLY, UNRUN
   for(const [index,name] of ['IV48 TypeScript','IV48 canonical Python','IV49 TypeScript','IV49 canonical Python','IV49 EOS TypeScript','IV49 EOS canonical Python'].entries()){
     it(name,async()=>{
       await pythonAsync(['-c',independentHarness,ROOT],transport([items[index]]));
-    },600_000);
+    },1_200_000); // Complete IV48 packet measured648s; retain the entire hook with bounded headroom.
   }
 });
 it('independent actual function graph — SOURCE ONLY, UNRUN',async()=>{
@@ -496,3 +518,51 @@ assert seen, "actual query expectation was not captured"
     expect(Object.keys(report)).toContain('rawState');
   }
 },300_000);
+
+it('rejects inconsistent aliases before math while coherent evidence retains full binding and SAME failures',async()=>{
+  const items=[];
+  for(const chapter of [48,49] as const)for(const record of actuals(chapter,defaults[chapter]))items.push({chapter,state:defaults[chapter],record});
+  await pythonAsync(['-c',String.raw`
+import copy,importlib.util,json,math,sys
+from pathlib import Path
+root=Path(sys.argv[1]);spec=importlib.util.spec_from_file_location('_p12_copy_prefilter',root/'oracle/p12/iv48_decimal.py')
+m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);h=m._a
+for item in json.load(sys.stdin):
+    chapter,state,record=item['chapter'],item['state'],item['record']
+    assert h.verify_record(chapter,state,record)['scope']=='complete-ordered-numeric-record'
+    before=copy.deepcopy(record);name='bind_growth' if chapter==48 else 'bind_decode';original=getattr(h,name)
+    marker=MemoryError('actual coherent packet reached full mathematical binding');calls=[]
+    def reached(*args):calls.append(True);raise marker
+    setattr(h,name,reached)
+    try:
+        step=record['steps'][0];field=next(iter(step['outputs']));alias=step['id']+'_'+field
+        bad=copy.deepcopy(record);bad['outputs'][alias]=math.nextafter(float(bad['outputs'][alias]),math.inf)
+        try:h.verify_record(chapter,state,bad)
+        except h.Fault as error:assert error.code=='INVALID_WITNESS'
+        else:raise AssertionError('Inconsistent alias was admitted.')
+        assert calls==[]
+        missing=copy.deepcopy(record);del missing['outputs'][alias]
+        try:h.verify_record(chapter,state,missing)
+        except h.Fault as error:assert error.code=='INVALID_WITNESS'
+        else:raise AssertionError('Missing alias was admitted.')
+        assert calls==[]
+        coherent=copy.deepcopy(bad);coherent['steps'][0]['outputs'][field]=coherent['outputs'][alias]
+        zeros=copy.deepcopy(record)
+        for saved in zeros['steps']:
+            for key,value in saved['outputs'].items():
+                if value==0:zeros['outputs'][saved['id']+'_'+key]=-0.0
+        collision=copy.deepcopy(record)
+        collision['steps'][0]['id']='a_b';collision['steps'][0]['outputs']={'c':1}
+        collision['steps'][1]['id']='a';collision['steps'][1]['outputs']={'b_c':2}
+        collision['outputs']['a_b_c']=2
+        for candidate in (record,coherent,zeros,collision):
+            count=len(calls)
+            try:h.verify_record(chapter,state,candidate)
+            except BaseException as error:assert error is marker
+            else:raise AssertionError('A necessary copy check replaced full mathematical binding.')
+            assert len(calls)==count+1
+        assert record==before
+    finally:setattr(h,name,original)
+print('actual baselines, necessary alias rejection, last-write collisions, zero roles and SAME math failures checked')
+`,ROOT],transport(items));
+},60_000);

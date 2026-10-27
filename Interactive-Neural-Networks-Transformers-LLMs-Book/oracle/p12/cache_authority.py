@@ -508,7 +508,8 @@ def public_steps(steps):
         for key in ('inputs', 'outputs'):
             require(type(step[key]) is dict, 'Step operands must be ordinary data records.')
             for value in step[key].values():
-                fraction(value)  # Reject numeric booleans and nonfinite operands.
+                require(type(value) in (int, float) and math.isfinite(value),
+                        'Expected an actual finite binary64 operand.')
         result.append({key: step[key] for key in ('id', 'inputs', 'outputs')})
     require(len({item['id'] for item in result}) == len(result), 'Duplicate public step ID.')
     return result
@@ -670,7 +671,8 @@ def public_record_shape(record):
     public_steps(record['steps'])
     require(type(record['outputs']) is dict and type(record['texts']) is dict, 'Root output/text records are required.')
     for value in record['outputs'].values():
-        fraction(value)
+        require(type(value) in (int, float) and math.isfinite(value),
+                'Expected an actual finite binary64 operand.')
     require(type(record['tensors']) is list, 'Tensor records must be an ordinary array.')
     tensor_ids = []
     for tensor in record['tensors']:
@@ -690,6 +692,9 @@ def public_record_shape(record):
         for value in tensor['values']:
             if tensor['dtype'] == 'bool':
                 require(type(value) is bool, 'Boolean tensor must contain actual booleans.')
+            elif tensor['dtype'] == 'float64':
+                require(type(value) in (int, float) and math.isfinite(value),
+                        'Expected an actual finite binary64 operand.')
             else:
                 point = fraction(value)
                 if tensor['dtype'] == 'int32':
@@ -1377,6 +1382,14 @@ def bind_decode(w, raw, tokens):
 def bind_public(chapter, raw, tokens, record):
     public_record_shape(record)
     require(len(record['steps']) <= 512, 'Public trace exceeds the hard cap.')
+    # Match finish's last-write aliases; this is only a necessary condition.
+    aliases = {}
+    for step in record['steps']:
+        require(all(isinstance(key, str) for key in step['outputs']), 'Step output names must be strings.')
+        aliases.update({step['id']+'_'+key: value for key, value in step['outputs'].items()})
+    for key, value in aliases.items():
+        require(key in record['outputs'], 'Missing actual step-output alias '+key)
+        exact(record['outputs'][key], value, 'record.outputs.'+key)
     witness = PublicWitness(record)
     calls = (bind_growth if chapter == 48 else bind_decode)(witness,raw,tokens)
     cap_steps,cap_tensors = (439,325) if chapter == 48 else (453,255)
