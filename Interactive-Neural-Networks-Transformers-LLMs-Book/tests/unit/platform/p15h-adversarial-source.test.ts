@@ -201,7 +201,7 @@ forbidden=set().union(*(check_codes(m) for m in all_modules))
 need(not any(code in forbidden for code in events),'Ordinary paths called explicit check code.')
 entry_order=['check_parser','check_faults_and_binding','check_ordinary_paths','check_cli','check_loader_identity','check_loader_staging','check_loader_rollback']
 helper_order=['check_hand_anchors','check_guards_and_codec','check_storage_and_capture','check_public_binding','check_projection_capture','check_source_identity','check_loader_preflight','check_once_capture']
-first_order=['check_raw_guards','check_integer_anchors','check_hand_anchors','check_native_contract','check_adopted_codec','check_public_contract','check_factory_boundaries','check_fault_identity']
+first_order=['check_raw_guards','check_integer_anchors','check_hand_anchors','check_native_contract','check_adopted_codec','check_public_contract','check_factory_boundaries','check_invocation_provenance','check_fault_identity']
 pinned=[(f,f.__code__) for m in (c,r,d,a) for f in vars(m).values() if type(f) is FunctionType and f.__module__==m.__name__]
 edges=[
  (c.source_self_check.__code__,len(entry_order)+1,False,[]),

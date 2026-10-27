@@ -13,12 +13,12 @@ _AUTHORITY_CERT = None
 _ENTRY_CERT = None
 
 
-def _load_authority():
+def _load_authority(*, observe=False):
     global _AUTHORITY_CERT
     if _AUTHORITY_CERT is not None:
         module = _AUTHORITY_CERT[0]
-        module._identity(_AUTHORITY_CERT)
-        return module
+        result = module._identity(_AUTHORITY_CERT, observe=True) if observe else module._identity(_AUTHORITY_CERT)
+        return (module, result[1]) if observe else module
     path = Path(__file__).resolve().with_name('capstone_authority.py')
     name = 'book_iv_oracle_p15_iv66_capstone_authority'
     if name in sys.modules:
@@ -44,9 +44,9 @@ def _load_authority():
         if path.read_bytes() != source:
             raise ImportError('IV66 owned authority source changed during loading.')
         certificate = module._certificate(module, path)
-        module._identity(certificate)
+        result = module._identity(certificate, observe=True) if observe else module._identity(certificate)
         _AUTHORITY_CERT = certificate
-        return module
+        return (module, result[1]) if observe else module
     except BaseException:
         if name in sys.modules and sys.modules[name] is module:
             del sys.modules[name]
@@ -74,10 +74,32 @@ class RequestFault(Fault):
         super().__init__('INVALID_REQUEST', reason)
 
 
-def _entry_identity():
-    _load_authority()
+def _entry_identity(*, observe=False):
+    entry = None
+    if observe:
+        _, authority = _load_authority(observe=True)
+    else:
+        _load_authority()
     if _ENTRY_CERT is not None:
-        _a._identity(_ENTRY_CERT)
+        if observe:
+            _, entry = _a._identity(_ENTRY_CERT, observe=True)
+        else:
+            _a._identity(_ENTRY_CERT)
+    if observe:
+        if (_ENTRY_CERT is None or not _a._issued_observation(authority)
+                or not _a._issued_observation(entry) or entry[1] is not True
+                or not any(identifier == '_entry_identity' and codes[0] is _entry_identity.__code__
+                           and namespace is globals() for identifier, codes, namespace in entry[3][0])):
+            raise ImportError('IV66 missing or foreign owned entry observation.')
+        _a._pin_observation(authority, _a, Path(_a._identity.__code__.co_filename))
+        owner = sys._getframe()
+        if (not _a._observation_path(authority, owner, entry)
+                or not _a._observation_path(entry, owner, entry)):
+            raise ImportError('IV66 disconnected owned entry observation.')
+        faults = tuple(next(cls for identifier, cls, _ in authority[3][1] if identifier == name)
+                       for name in ('Fault', 'StageFault', 'FactoryFault'))
+        owned = _a._owned_provenance()
+        return (owned[0], faults, owned[2], owned[3]), (authority, entry)
 
 
 def _pairs(items):
@@ -195,21 +217,24 @@ def _request(value):
 
 
 def verify_record(state, record):
-    _entry_identity()
+    _owned, _origins = (), ()
+    _owned, _origins = _entry_identity(observe=True)
     return _a.verify(state, record)  # Full independent binding precedes every report.
 
 
 def check_whole_binding(state, record):
     if not __debug__:
         raise RuntimeError('IV66 explicit checks require assertions; remove -O.')
-    _entry_identity()
+    _owned, _origins = (), ()
+    _owned, _origins = _entry_identity(observe=True)
     return _a.check_whole_binding(state, record)
 
 
 def check_public_mutation(state, record, mutate):
     if not __debug__:
         raise RuntimeError('IV66 explicit checks require assertions; remove -O.')
-    _entry_identity()
+    _owned, _origins = (), ()
+    _owned, _origins = _entry_identity(observe=True)
     return _a.check_public_mutation(state, record, mutate)
 
 
@@ -221,13 +246,13 @@ def source_inventory():
 
 
 def _known_rejection(error):
+    if type(error) is not RequestFault:
+        return _a._invocation_rejection(error) == 'witness'
     tail = error.__traceback__
+    if tail is None:
+        return False
     while tail.tb_next is not None:
         tail = tail.tb_next
-    if type(error) is Fault:
-        return _a.witness_rejection(error)
-    if _a._MODULES is not None and type(error) is _a._MODULES['book_iv_oracle_p15_decoder_authority'].Fault:
-        return _a.witness_rejection(error)
     if type(error) is not RequestFault or error.code != 'INVALID_REQUEST':
         return False
     invocation = error.__traceback__
@@ -255,7 +280,8 @@ def cli(args=None, *, stdin=None):
         source_self_check()  # Outside all query-fault catches; no partial success.
         print('IV66 explicit source checks complete; actual-record hooks require supplied captures.')
         return 0
-    _entry_identity()
+    _owned, _origins = (), ()
+    _owned, _origins = _entry_identity(observe=True)
     if type(args) is not list or len(args) != 2 or args[0] != '--verify' or any(type(arg) is not str for arg in args):
         print('Use --verify JSON|- or --self-check.', file=sys.stderr)
         return 2
@@ -274,7 +300,8 @@ def cli(args=None, *, stdin=None):
             raise
         if not _known_rejection(error):
             raise
-        print(json.dumps(dict(status='verification-failed', chapter='IV-66', code=error.code, reason=str(error)),
+        code, _, reason = _a._fault_fields(error)
+        print(json.dumps(dict(status='verification-failed', chapter='IV-66', code=code, reason=reason),
                          ensure_ascii=True, allow_nan=False, separators=(',', ':')))
         return 1
     print(json.dumps(report, ensure_ascii=True, allow_nan=False, separators=(',', ':')))
@@ -373,6 +400,7 @@ def check_first_sources():
     _a.check_adopted_codec(fixture)
     _a.check_public_contract(fixture)
     _a.check_factory_boundaries()
+    _a.check_invocation_provenance()
     _a.check_fault_identity()
     check_json_contract()
     check_json_replays()

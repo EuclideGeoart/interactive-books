@@ -1,6 +1,6 @@
 # Book IV stabilization campaign — 2026-10-25
 
-Status: IN PROGRESS — NOT ACCEPTED. No push, merge, PR, deployment, licensing change or publication authorized.
+Status: PAUSED AT HUMAN REQUEST — NOT ACCEPTED. No push, merge, PR, deployment, licensing change or publication authorized.
 
 ## Authorization and environment
 
@@ -413,3 +413,18 @@ The entire authored P12a file passed77/77 cases at HEAD615155fd03ce08af9c32f93ed
 Independently accepted browser infrastructure was applied exactly from its eight-file patch. All18 transport/receipt/bounded-Node-child cases passed at02:32:06–02:32:08UTC; strict integration passed559files/0errors/0warnings/33hints. Both used unchanged signature66369574247d50bcb09587e3ed2624748aae3e0988f6ce0fc8ebddafdd0e7b0f. The actual authored native67 capstone browser scenario passed independently at root and subpath in mobile-dark/touch/DPR2. It admitted the complete original DOM, verified67native leaves/two chunks, exercised complete fallback/projections and damaged-input rejection, and checked actual row64 character geometry. Root test took45.5s; subpath2.5m. These observed times are not performance guarantees. Each fixture retained source-bound admission evidence and unchanged closing signatures. Full3828-case browser campaigns remain required.
 
 The proposed H exception-provenance patch was rejected at independent source review for five concrete issues: unproved owned-parent native/data reentry, mutable readonly exception-field dispatch, legacy stage/factory formatting before strict provenance, unauthenticated compiler-product provenance, and an omitted explicit-check graph update. It remains unapplied while corrections and new regressions are authored. Original actual CLI replay reds remain unresolved. Green P12/browser diagnostics do not certify that repair or complete-book acceptance.
+
+
+## 2026-10-27 shutdown checkpoint
+
+The human requested shutdown and a new-session handoff. Book IV jobs/server are stopped, the heavy lock is free, and all subagents are closed. See `CONTINUATION_HANDOFF_2026-10-27.md` for exact reboot commands and remaining work. No complete-book acceptance or publication action occurred.
+
+The independently reviewed IV66 invocation-provenance repair is applied (A SHA8beb2009…, E1da38f02…). Original two real replay reds plus hostile exceptions passed4/4; all18 compiler-reuse cases passed within a combined diagnostic that failed a new test observer; after correcting three trace callbacks to return their local tracer, all14 provenance/genuine-positive cases passed in1425.05s at unchanged source signature dbd5ad383b9e711630fe79f82511ea2dfec12eaf80b5b99cb187df65741ba40a. All original SAME/nonempty evidence assertions remain. Full H suites and strict integration remain pending.
+
+Six late parity files now use the existing serial asynchronous transport, with AST/inverse-text proof retaining149 driver sites/47 test declarations/11 raw Python blocks. Actual measurements justified only scoped deadlines. IV55's first exhaustive actual-producer phase completed in about16minutes; its20minute two-producer diagnostic timed out during the second phase, so the whole case is not passed. Its source now allows1hour and reports completed-producer timing. No mathematical tolerance or expectation changed.
+
+A bounded500-successful-guard H profile took10.595s, peakRSS49156KiB; _call_sites accounted for7.635s cumulative of10.577 profiled seconds. This is not full admission. Independent Extra High review permits a future fresh-root immutable CodeType-identity layout table under explicit fresh-guard/provenance/binding/numerical constraints. No layout optimization has been implemented. Durable profiler/review copies and hashes are under ignored evidence/harness and source-reviews-2026-10-27.
+
+Sixteen more actual production screenshots were directly inspected, at least one area in every mount/viewport/theme context, with hashes and limitations in lead-additional-review-0318.json. Full authored browser acceptance remains pending. Protected Book I–III tracked trees/working files and canonical main were unchanged at shutdown; ignored/donor bytes have not received a complete physical audit.
+
+The last tested implementation/tests/config signature excluding documentation is8e6236ed1b25c729069d081c768eeeaade1e30ffb4f56609df67d050a69a251b (924files). Shutdown documentation follows those scoped runs; the new checkpoint commit must not be presented as a completed five-gate campaign.

@@ -5,22 +5,22 @@ import { mkdtempSync,rmSync,writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { DEFAULT_IV53,deriveIV53 } from '../../../src/parts/p13/model/iv53';
 import type { DefinedTextResult,TextResult,TextState } from '../../../src/parts/p09/model/text';
-import { ROOT,defined,launch,python } from '../p13/a_support';
+import { ROOT,defined,launchAsync as launch,pythonAsync as python } from '../p13/a_support';
 import { clone,transport } from '../p13/float_support';
 const defaults:TextState={...DEFAULT_IV53},canonicalPath=resolve(ROOT,'code/python/p13/iv53.py'),authorityPath=resolve(ROOT,'oracle/p13/iv53_exact.py');
 
-function verify(state:unknown,record:TextResult){
-  const report=JSON.parse(python([authorityPath,'--verify','-'],transport({state,record})));
+async function verify(state:unknown,record:TextResult){
+  const report=JSON.parse(await python([authorityPath,'--verify','-'],transport({state,record})));
   expect(report.status).toBe(record.status==='defined'?'verified':'verified-expected-fault');
   expect(report.scope).toBe(record.status==='defined'?'complete-ordered-public-record':'complete-unavailable-record');
   return report;
 }
-function reject(state:unknown,record:unknown){
-  const result=launch([authorityPath,'--verify','-'],transport({state,record}));expect(result.error).toBeUndefined();expect(result.status).not.toBe(0);expect(JSON.parse(result.stdout).status).toBe('verification-failed');
+async function reject(state:unknown,record:unknown){
+  const result=await launch([authorityPath,'--verify','-'],transport({state,record}));expect(result.error).toBeUndefined();expect(result.status).not.toBe(0);expect(JSON.parse(result.stdout).status).toBe('verification-failed');
 }
-function actuals(state:TextState):DefinedTextResult[]{
-  const records=[deriveIV53(state),JSON.parse(python([canonicalPath,'-'],transport(state))) as TextResult];
-  for(const record of records)verify(state,record);
+async function actuals(state:TextState):Promise<DefinedTextResult[]>{
+  const records=[deriveIV53(state),JSON.parse(await python([canonicalPath,'-'],transport(state))) as TextResult];
+  for(const record of records)await verify(state,record);
   const [a,b]=records.map(defined);
   expect(Object.keys(a)).toEqual(Object.keys(b));expect(Object.keys(a.outputs)).toEqual(Object.keys(b.outputs));expect(Object.keys(a.texts)).toEqual(Object.keys(b.texts));
   expect(a.steps.map(s=>[s.id,s.label,s.equation,s.explanation,Object.keys(s.inputs),Object.keys(s.outputs)])).toEqual(b.steps.map(s=>[s.id,s.label,s.equation,s.explanation,Object.keys(s.inputs),Object.keys(s.outputs)]));
@@ -36,16 +36,18 @@ describe('IV53 actual complete producers and independent witnesses — SOURCE ON
     expect(transport(clone([0,-0]))).toBe('[0,-0.0]');
     expect(()=>transport(NaN)).toThrow(TypeError);expect(()=>transport(undefined)).toThrow(TypeError);
   });
-  for(const seed of [0,3,2147483648,4294967295])for(const split of [1,2])for(const mode of [0,1,2,3])it(`whole state seed${seed}/split${split}/mode${mode}`,()=>{actuals({...defaults,seed,split,mode});});
-  for(const patch of ([{eta:0},{eta:-0},{eta:1},{optimizer:0},{optimizer:0,eta:0,mode:1},{optimizer:0,mode:3,split:2}] as TextState[]))it(`whole optimizer/config case ${transport(patch)}`,()=>{actuals({...defaults,...patch});});
-  it('binds exact complete faults and raw field precedence in both producers',()=>{
+  // Owner observed 28743ms for seed0/split1/mode0; identical 1 canonical + 2 verify fanout gets 120s.
+  for(const seed of [0,3,2147483648,4294967295])for(const split of [1,2])for(const mode of [0,1,2,3])it(`whole state seed${seed}/split${split}/mode${mode}`,async ()=>{await actuals({...defaults,seed,split,mode});},120_000);
+  // Owner observed 28743ms for seed0/split1/mode0; identical 1 canonical + 2 verify fanout gets 120s.
+  for(const patch of ([{eta:0},{eta:-0},{eta:1},{optimizer:0},{optimizer:0,eta:0,mode:1},{optimizer:0,mode:3,split:2}] as TextState[]))it(`whole optimizer/config case ${transport(patch)}`,async ()=>{await actuals({...defaults,...patch});},120_000);
+  it('binds exact complete faults and raw field precedence in both producers',async ()=>{
     for(const state of [null,[],{},true,{...defaults,extra:0},{...defaults,seed:-1},{...defaults,seed:4294967296},{...defaults,split:3},{...defaults,mode:4},{...defaults,eta:2},{...defaults,optimizer:'Adam'}]){
-      const a=deriveIV53(state as TextState),b=JSON.parse(python([canonicalPath,'-'],transport(state)));
-      expect(a.status).toBe('unavailable');verify(state,a);verify(state,b);expect(a).toEqual(b);
+      const a=deriveIV53(state as TextState),b=JSON.parse(await python([canonicalPath,'-'],transport(state)));
+      expect(a.status).toBe('unavailable');await verify(state,a);await verify(state,b);expect(a).toEqual(b);
     }
   });
-  it('rejects changed summaries, old and new metadata, missing evidence and public order',()=>{
-    for(const record of actuals(defaults)){
+  it('rejects changed summaries, old and new metadata, missing evidence and public order',async ()=>{
+    for(const record of await actuals(defaults)){
       const edits:Array<(r:DefinedTextResult)=>void>=[
         r=>{const k=Object.keys(r.outputs)[0];r.outputs[k]+=1;},r=>{r.steps[0].label+=' changed';},r=>{r.steps[0].equation+=' changed';},r=>{r.steps[0].explanation+=' changed';},
         r=>{const s=r.steps.find(s=>s.id.startsWith('forwardA_'))!;s.explanation+=' changed';},
@@ -53,26 +55,26 @@ describe('IV53 actual complete producers and independent witnesses — SOURCE ON
         r=>{r.steps.pop();},r=>{r.tensors.pop();},r=>{r.steps.reverse();},r=>{r.tensors.reverse();},
         r=>{r.outputs=Object.fromEntries(Object.entries(r.outputs).reverse());},r=>{r.texts=Object.fromEntries(Object.entries(r.texts).reverse());},
       ];
-      for(const edit of edits){const bad=clone(record);expect(transport(bad)).toBe(transport(record));edit(bad);expect(transport(bad)).not.toBe(transport(record));reject(defaults,bad);}
+      for(const edit of edits){const bad=clone(record);expect(transport(bad)).toBe(transport(record));edit(bad);expect(transport(bad)).not.toBe(transport(record));await reject(defaults,bad);}
       const negativeInitializer=clone(record),initializer=negativeInitializer.steps.find(s=>s.id.endsWith('_loss'))!;
       expect(Object.is(initializer.inputs.previousSum,0)).toBe(true);initializer.inputs.previousSum=-0;
-      expect(transport(negativeInitializer)).not.toBe(transport(record));reject(defaults,negativeInitializer);
-      reject(defaults,{...record,extra:0});reject(defaults,{outputs:record.outputs,status:record.status,steps:record.steps,tensors:record.tensors,texts:record.texts});
+      expect(transport(negativeInitializer)).not.toBe(transport(record));await reject(defaults,negativeInitializer);
+      await reject(defaults,{...record,extra:0});await reject(defaults,{outputs:record.outputs,status:record.status,steps:record.steps,tensors:record.tensors,texts:record.texts});
     }
   });
 });
 
 
-it('IV53 actual relative closure and strict full-replacement CLI — SOURCE ONLY, UNRUN',()=>{
+it('IV53 actual relative closure and strict full-replacement CLI — SOURCE ONLY, UNRUN',async ()=>{
   const folder=mkdtempSync(resolve(tmpdir(),'book-iv53-cli-'));
   try{
     for(const name of ['checkpoint_reference.py','training_reference.py','packing_reference.py','tiny_reference.py','component_reference.py','ffn_reference.py','head_reference.py','choice_reference.py','iv39.py','bpe_reference.py','token_reference.py'])writeFileSync(resolve(folder,name),'raise AssertionError("cwd shadow imported")\n');
-    const a=JSON.parse(python([canonicalPath],undefined,folder)),b=JSON.parse(python([canonicalPath,transport(defaults)],undefined,folder)),c=JSON.parse(python([canonicalPath,'-'],transport(defaults),folder));
-    expect(transport(a)).toBe(transport(b));expect(transport(b)).toBe(transport(c));verify(defaults,a);
-    const partial=JSON.parse(python([canonicalPath,'{}'],undefined,folder));expect(partial.status).toBe('unavailable');expect(partial.code).toBe('INVALID_INPUT');
-    for(const raw of ['NaN','Infinity','-Infinity','{','{"seed":0,"seed":3}','{"extra":{"a":1,"a":2}}','9'.repeat(5000)]){const r=JSON.parse(python([canonicalPath,'-'],raw,folder));expect(r.status).toBe('unavailable');expect(r.code).toBe('INVALID_INPUT');}
-    const huge=transport(defaults).replace('"seed":0','"seed":'+'9'.repeat(400));expect(JSON.parse(python([canonicalPath,'-'],huge,folder))).toEqual({status:'unavailable',code:'INVALID_INPUT',reason:'seed must be a uint32 integer.'});
-    for(const raw of ['{}','true','{"state":{},"state":{},"record":{}}','{"state":NaN,"record":{}}','{"state":1e999,"record":{}}','9'.repeat(5000),transport({state:defaults,record:a,extra:0})]){const r=launch([authorityPath,'--verify','-'],raw,folder);expect(r.error).toBeUndefined();expect(r.status).not.toBe(0);expect(JSON.parse(r.stdout).status).toBe('verification-failed');}
+    const a=JSON.parse(await python([canonicalPath],undefined,folder)),b=JSON.parse(await python([canonicalPath,transport(defaults)],undefined,folder)),c=JSON.parse(await python([canonicalPath,'-'],transport(defaults),folder));
+    expect(transport(a)).toBe(transport(b));expect(transport(b)).toBe(transport(c));await verify(defaults,a);
+    const partial=JSON.parse(await python([canonicalPath,'{}'],undefined,folder));expect(partial.status).toBe('unavailable');expect(partial.code).toBe('INVALID_INPUT');
+    for(const raw of ['NaN','Infinity','-Infinity','{','{"seed":0,"seed":3}','{"extra":{"a":1,"a":2}}','9'.repeat(5000)]){const r=JSON.parse(await python([canonicalPath,'-'],raw,folder));expect(r.status).toBe('unavailable');expect(r.code).toBe('INVALID_INPUT');}
+    const huge=transport(defaults).replace('"seed":0','"seed":'+'9'.repeat(400));expect(JSON.parse(await python([canonicalPath,'-'],huge,folder))).toEqual({status:'unavailable',code:'INVALID_INPUT',reason:'seed must be a uint32 integer.'});
+    for(const raw of ['{}','true','{"state":{},"state":{},"record":{}}','{"state":NaN,"record":{}}','{"state":1e999,"record":{}}','9'.repeat(5000),transport({state:defaults,record:a,extra:0})]){const r=await launch([authorityPath,'--verify','-'],raw,folder);expect(r.error).toBeUndefined();expect(r.status).not.toBe(0);expect(JSON.parse(r.stdout).status).toBe('verification-failed');}
   }finally{rmSync(folder,{recursive:true,force:true});}
 });
 
@@ -108,7 +110,7 @@ for module in (c,d):
     finally:module.source_self_check=previous;sys.argv=argv
 print('IV53 unknown semantic and explicit check failures escape expected-query catches')
 `;
-it('IV53 unknown failures and explicit assertion boundaries — SOURCE ONLY, UNRUN',()=>{python(['-c',failureBoundaries,ROOT]);});
+it('IV53 unknown failures and explicit assertion boundaries — SOURCE ONLY, UNRUN',async ()=>{await python(['-c',failureBoundaries,ROOT]);});
 
 const closuresAndChecks=String.raw`
 import contextlib,importlib.util,io,json,sys
@@ -165,7 +167,7 @@ assert calls==[(str(root/'oracle'/p),f) for p,f in expected],calls
 sys.setprofile(None)
 print('IV53 actual12/10file closures, zero implicit checks and explicit declaring-function inventories complete')
 `;
-it('IV53 actual closures and declared-check graph — SOURCE ONLY, UNRUN',()=>{python(['-c',closuresAndChecks,ROOT]);});
+it('IV53 actual closures and declared-check graph — SOURCE ONLY, UNRUN',async ()=>{await python(['-c',closuresAndChecks,ROOT]);});
 
 const parameterizedMutations=String.raw`
 import importlib.util,sys
@@ -178,6 +180,6 @@ assert d.verify_record(request['state'],request['record'])['scope']=='complete-o
 d.check_record_mutations(request['state'],request['record'])
 print('IV53 supplied actual full record and exhaustive source mutation hook complete')
 `;
-it('IV53 explicit full-record mutation hook for each actual producer — SOURCE ONLY, UNRUN',()=>{
-  const records=actuals(defaults);for(const record of records)python(['-c',parameterizedMutations,ROOT],transport({state:defaults,record}));
+it('IV53 explicit full-record mutation hook for each actual producer — SOURCE ONLY, UNRUN',async ()=>{
+  const records=await actuals(defaults);for(const record of records)await python(['-c',parameterizedMutations,ROOT],transport({state:defaults,record}));
 });

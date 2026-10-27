@@ -70,12 +70,12 @@ def _frozen(value):
     raise ImportError('IV66 unsupported source constant container.')
 
 
-def _declarations(module, path, source, *, table=None):
+def _declarations(module, path, source, *, table=None, observe=False):
     """Future runtime identity guard; authored as text under the execution hold."""
     anchor = 'IV66 native compile anchor'
     compiler = compile
     filename = str(path)
-    if _frozen(_declarations.__kwdefaults__) != _frozen({'table': None}):
+    if _frozen(_declarations.__kwdefaults__) != _frozen({'table': None, 'observe': False}):
         raise ImportError('IV66 function/code/defaults/globals differ: _declarations')
     reusable = (table is not None and compiler is anchor and type(anchor) is type([].append)
                 and (type(source) is bytes or type(source) is str) and type(filename) is str)
@@ -90,6 +90,14 @@ def _declarations(module, path, source, *, table=None):
         compiled = compiler(source, filename, 'exec', dont_inherit=True)
         if reusable and type(compiled) is CodeType:
             table += ((compiler, key, compiled),)
+    if observe:
+        if type(anchor) is not type([].append):
+            raise ImportError('IV66 provenance requires the sealed native compiler.')
+        # Keep the fallback call/SAME first; ALL live checks follow the last compiler callback.
+        trusted = compiled if compiler is anchor else anchor(source, filename, 'exec', dont_inherit=True)
+        if type(compiled) is not CodeType or type(trusted) is not CodeType or trusted != compiled:
+            raise ImportError('IV66 unproved fallback compiler product.')
+        compiled = trusted
     # Same-named declarations can have different defaults in distinct source files.
     defaults = {
         ('utf8_authority.py', 'integers'): (2147483647, None),
@@ -110,11 +118,14 @@ def _declarations(module, path, source, *, table=None):
     keywords = {
         ('generalization_authority.py', 'public_tensor'): {'integer': False},
         ('iv66_exact.py', 'cli'): {'stdin': None},
-        ('capstone_authority.py', '_declarations'): {'table': None},
-        ('capstone_authority.py', '_identity'): {'table': None},
-        ('capstone_authority.py', '_support'): {'table': None},
+        ('capstone_authority.py', '_declarations'): {'table': None, 'observe': False},
+        ('capstone_authority.py', '_identity'): {'table': None, 'observe': False},
+        ('capstone_authority.py', '_membership'): {'observe': False},
+        ('capstone_authority.py', '_support'): {'table': None, 'observe': False},
+        ('iv66_exact.py', '_load_authority'): {'observe': False},
+        ('iv66_exact.py', '_entry_identity'): {'observe': False},
     }
-    declarations = []
+    declarations, checked_codes = [], ()
     for code in compiled.co_consts:
         if type(code) is not CodeType or code.co_name.startswith('<'):
             continue
@@ -150,7 +161,7 @@ def _declarations(module, path, source, *, table=None):
                     anchor if type(item) is str and item == sentinel else item
                     for item in expected.co_consts))
             if (type(function) is not FunctionType or function.__module__ != module.__name__
-                    or function.__globals__ is not vars(module) or function.__code__ != expected
+                    or function.__globals__ is not vars(module) or (checked_code := function.__code__) != expected
                     or _frozen(function.__defaults__) != _frozen(positional)
                     or _frozen(function.__kwdefaults__) != _frozen(keyword)):
                 raise ImportError('IV66 function/code/defaults/globals differ: '+identifier)
@@ -162,6 +173,9 @@ def _declarations(module, path, source, *, table=None):
                 raise ImportError('IV66 unexpected declaring closure.')
             declarations.append((identifier, function, function.__code__, function.__defaults__,
                                  function.__kwdefaults__, function.__closure__, function.__globals__))
+            if observe:
+                # Later __code__ reads are audited; only the compared object is proof.
+                checked_codes += ((identifier, checked_code, expected, function.__globals__),)
     if type(anchor) is str and module is sys.modules[__name__]:
         # A successful nonnative bootstrap permanently disables reuse.
         seal = compiler if type(compiler) is type([].append) else None
@@ -171,7 +185,8 @@ def _declarations(module, path, source, *, table=None):
             seal if type(item) is str and item == sentinel else item
             for item in function.__code__.co_consts))
     declarations = tuple(declarations)
-    return declarations if table is None else (declarations, table)
+    result = declarations if table is None else (declarations, table)
+    return (result, checked_codes) if observe else result
 
 
 def _stdlib_bindings(module, path):
@@ -211,7 +226,8 @@ def _certificate(module, path):
     return (module, path, source, declarations, constants, imports, bindings)
 
 
-def _identity(certificate, *, table=None):
+def _identity(certificate, *, table=None, observe=False):
+    issuer = sys._getframe() if observe else None
     module, path, source, declarations, constants, imports, bindings = certificate
     name = module.__name__
     direct = name == '__main__' and module.__spec__ is None and path.name == 'iv66_exact.py'
@@ -223,9 +239,15 @@ def _identity(certificate, *, table=None):
             or path.read_bytes() != source):
         raise ImportError('IV66 module/cache/spec/file/source identity changed.')
     _stdlib_bindings(module, path)
-    if _frozen(_identity.__kwdefaults__) != _frozen({'table': None}):
+    if _frozen(_identity.__kwdefaults__) != _frozen({'table': None, 'observe': False}):
         raise ImportError('IV66 function/code/defaults/globals differ: _identity')
-    if table is None:
+    if observe:
+        result, checked = _declarations(module, path, source, table=table, observe=True)
+        if table is None:
+            current = result
+        else:
+            current, table = result
+    elif table is None:
         current = _declarations(module, path, source)
     else:
         current, table = _declarations(module, path, source, table=table)
@@ -237,8 +259,16 @@ def _identity(certificate, *, table=None):
             or tuple(key for key in vars(module) if key not in ('_AUTHORITY_CERT', '_ENTRY_CERT', '_MODULES')) != tuple(key for key, _ in bindings)
             or any(vars(module).get(key) is not value for key, value in bindings)):
         raise ImportError('IV66 declaring function/class/constant/import identity changed.')
-    if table is not None:
-        return None, table
+    result = None if table is None else (None, table)
+    if observe:
+        # The issuer frame, not a certificate or a tuple's shape, authenticates this output.
+        observation = (issuer,
+                       type(path) is type(Path()) and type(__file__) is str
+                       and path == Path(__file__).with_name('iv66_exact.py'),
+                       path.name,
+                       _observed_declarations(current, checked))
+        return result, observation
+    return result
 
 
 def _aliases(modules):
@@ -264,7 +294,8 @@ def _aliases(modules):
         raise ImportError('IV66 distinct09/54 fault identities were conflated.')
 
 
-def _membership(before, owned, certificates):
+def _membership(before, owned, certificates, *, observe=False):
+    observations = ()
     expected = dict(owned)
     modules = {}
     for name, relative in SUPPORT_SPECS:
@@ -278,27 +309,46 @@ def _membership(before, owned, certificates):
                 raise ImportError('IV66 None/foreign readonly incumbent.')
             if name not in certificates or certificates[name][0] is not value:
                 raise ImportError('IV66 missing pinned prestage source certificate.')
-            _identity(certificates[name])
+            if observe:
+                _, observation = _identity(certificates[name], observe=True)
+                _pin_observation(observation, value, Path(_membership.__code__.co_filename).parent.parent/relative)
+                observations += (observation,)
+            else:
+                _identity(certificates[name])
             modules[name] = value
     _aliases(modules)
+    if observe:
+        return observations
 
 
-def _support(*, table=None):
+def _support(*, table=None, observe=False):
     global _MODULES
-    if _frozen(_support.__kwdefaults__) != _frozen({'table': None}):
+    observations = ()
+    if _frozen(_support.__kwdefaults__) != _frozen({'table': None, 'observe': False}):
         raise ImportError('IV66 function/code/defaults/globals differ: _support')
     if _MODULES is not None:
         if (type(_MODULES) is not dict or list(_MODULES) != [name for name, _ in SUPPORT_SPECS]
                 or len(_CERTIFICATES) != len(SUPPORT_SPECS)
                 or any(certificate[0] is not _MODULES[name] for certificate, (name, _) in zip(_CERTIFICATES, SUPPORT_SPECS))):
             raise ImportError('IV66 cached support inventory changed.')
-        for certificate in _CERTIFICATES:
-            if table is None:
+        targets = tuple((_MODULES[name], Path(_support.__code__.co_filename).parent.parent/relative)
+                        for name, relative in SUPPORT_SPECS) if observe else ()
+        for index, certificate in enumerate(_CERTIFICATES):
+            if observe:
+                result, observation = _identity(certificate, table=table, observe=True)
+                if index >= len(targets):
+                    raise ImportError('IV66 observed support membership changed.')
+                _pin_observation(observation, *targets[index])
+                observations += (observation,)
+                if table is not None:
+                    _, table = result
+            elif table is None:
                 _identity(certificate)
             else:
                 _, table = _identity(certificate, table=table)
         _aliases(_MODULES)
-        return _MODULES if table is None else (_MODULES, table)
+        result = _MODULES if table is None else (_MODULES, table)
+        return (result, observations) if observe else result
     root = Path(__file__).resolve().parents[1]
     before = {name: (name in sys.modules, sys.modules.get(name)) for name, _ in SUPPORT_SPECS}
     owned = []
@@ -306,20 +356,20 @@ def _support(*, table=None):
     certificates = {name: _certificate(before[name][1], (root/relative).resolve())
                     for name, relative in SUPPORT_SPECS if before[name][0]}
     try:
-        _membership(before, owned, certificates)
+        observations = _membership(before, owned, certificates, observe=observe)
         for name, relative in SUPPORT_SPECS:
             if before[name][0]:
                 continue
             path = (root/relative).resolve()
             source = path.read_bytes()
-            _membership(before, owned, certificates)
+            observations = _membership(before, owned, certificates, observe=observe)
             spec = importlib.util.spec_from_file_location(name, path)
-            _membership(before, owned, certificates)
+            observations = _membership(before, owned, certificates, observe=observe)
             if (spec is None or spec.loader is None or spec.name != name
                     or type(spec.origin) is not str or Path(spec.origin).resolve() != path):
                 raise ImportError('IV66 support spec identity differs.')
             module = importlib.util.module_from_spec(spec)
-            _membership(before, owned, certificates)
+            observations = _membership(before, owned, certificates, observe=observe)
             if (type(module) is not ModuleType or module.__name__ != name or module.__spec__ is not spec
                     or module.__loader__ is not spec.loader or type(vars(module).get('__file__')) is not str
                     or Path(module.__file__).resolve() != path):
@@ -332,12 +382,13 @@ def _support(*, table=None):
             if path.read_bytes() != source:
                 raise ImportError('IV66 support source changed during loading.')
             certificates[name] = _certificate(module, path)
-            _membership(before, owned, certificates)
+            observations = _membership(before, owned, certificates, observe=observe)
         modules = {name: sys.modules[name] for name, _ in SUPPORT_SPECS}
         _aliases(modules)
         _CERTIFICATES.extend(certificates[name] for name, _ in SUPPORT_SPECS)
         _MODULES = modules
-        return modules if table is None else (modules, table)
+        result = modules if table is None else (modules, table)
+        return (result, observations) if observe else result
     except BaseException:
         for name, module in reversed(owned):
             if name in sys.modules and sys.modules[name] is module:
@@ -390,8 +441,9 @@ def _scope(prefix):
 
 
 def _prepare(value):
+    _owned, _origins = _owned_provenance(), ()
     state = raw_state(value)
-    modules = _support()
+    modules, _origins = _support(observe=True)
     integer = modules['book_iv_oracle_p09_iv39_integer']
     codec = modules['utf8_authority']
     bpe = modules['bpe_authority']
@@ -400,12 +452,7 @@ def _prepare(value):
         text = state['text'].encode('utf-16-le', errors='surrogatepass').decode('utf-16-le', errors='surrogatepass')
         tokenizer = integer.expectation(dict(corpus='abab', text=text, merges=state['merges'], eos=0))
     except codec.Fault as error:
-        tail = error.__traceback__
-        while tail.tb_next is not None:
-            tail = tail.tb_next
-        if (type(error) is not codec.Fault or error.code != 'INVALID_INPUT'
-                or str(error) != 'Unpaired surrogate is invalid.'
-                or tail.tb_frame.f_code is not bpe.truth24.__code__):
+        if _invocation_rejection(error) != 'codec':
             raise
         units = state['text'].encode('utf-16-le', errors='surrogatepass')
         offset = 0
@@ -529,6 +576,7 @@ def mechanisms(state, natives):
 
 def verify(state, record):
     # Only the full signed binding may produce a public verdict.
+    _owned, _origins = _owned_provenance(), ()
     return _verify_adopted(state, record)
 
 
@@ -628,7 +676,9 @@ def check_hand_anchors(fixture):
 def check_native_contract():
     if not __debug__:
         raise RuntimeError('IV66 explicit checks require assertions; remove -O.')
-    decoder = _support()['book_iv_oracle_p15_decoder_authority']
+    _owned, _origins = _owned_provenance(), ()
+    modules, _origins = _support(observe=True)
+    decoder = modules['book_iv_oracle_p15_decoder_authority']
     decoder.check_primitives()
     decoder.check_native_references()
     leaf = dict(id='independent.native', kind='exp', input=-0.0, output=1.0)
@@ -638,6 +688,8 @@ def check_native_contract():
             decoder.admit_native(leaf | patch, 'independent.native', 'exp', -0.0)
         except decoder.Fault as error:
             assert type(error) is decoder.Fault and error.code in ('NATIVE_BINDING', 'NATIVE_OUTPUT', 'INVALID_WITNESS')
+            if _invocation_rejection(error) != 'witness':
+                raise
         else:
             raise AssertionError('Native ID/kind/input/exact-exp-zero mutation admitted.')
 
@@ -986,6 +1038,7 @@ def _keys(value, names, path):
 def _compare(actual, expected, path):
     """Expected roles are assigned by source, never by incoming numeric spelling."""
     table, stack = (), ()
+    _owned, _origins = _owned_provenance(), ()
     while True:
         if type(expected) is dict:
             _keys(actual, expected, path)
@@ -996,7 +1049,7 @@ def _compare(actual, expected, path):
         elif type(expected) is float:
             require(type(actual) in (int, float) and -MAX_FINITE_INTEGER <= actual <= MAX_FINITE_INTEGER,
                     path+': finite WORD required.')
-            modules, table = _support(table=table)
+            (modules, table), _origins = _support(table=table, observe=True)
             decoder = modules['book_iv_oracle_p15_decoder_authority']
             require(decoder.word(float(actual)) == decoder.word(expected), path+': binary64 WORD differs.')
         elif type(expected) is int:
@@ -1038,13 +1091,30 @@ def _native_ledger(record, prefix):
     return result
 
 
+def _fault_fields(error):
+    # Exact-class admission precedes this helper; readonly class dispatch stays mutable.
+    storage = BaseException.__dict__['__dict__'].__get__(error)
+    args = BaseException.args.__get__(error)
+    if (type(storage) is not dict or any(type(key) is not str for key in storage)
+            or type(args) is not tuple or len(args) != 1 or type(args[0]) is not str):
+        return None
+    code, stage = dict.get(storage, 'code'), dict.get(storage, 'stage')
+    if type(code) is not str or stage is not None and type(stage) is not str:
+        return None
+    return code, stage, args[0]
+
+
 def _stage_known(error):
-    if type(error) is not StageFault or type(error.code) is not str or type(error.stage) is not str:
+    fields = _fault_fields(error) if type(error) is StageFault else None
+    if fields is None or type(fields[1]) is not str:
         return False
-    tail = error.__traceback__
+    tail = BaseException.__traceback__.__get__(error)
+    if tail is None:
+        return False
     while tail.tb_next is not None:
         tail = tail.tb_next
-    origin, stage, code, reason = tail.tb_frame.f_code, error.stage, error.code, str(error)
+    code, stage, reason = fields
+    origin = tail.tb_frame.f_code
     if origin is _number.__code__:
         return stage == 'finite' and code == 'NONFINITE' and reason in ['state.'+key+' must be an actual finite number.' for key in FIELDS[1:]]
     if origin is raw_state.__code__:
@@ -1095,18 +1165,24 @@ def _collector_call(trace, call):
 def _factory_known(error):
     if type(error) is not FactoryFault:
         return False
-    tail = error.__traceback__
+    fields = _fault_fields(error)
+    if fields is None:
+        return False
+    tail = BaseException.__traceback__.__get__(error)
+    if tail is None:
+        return False
     while tail.tb_next is not None:
         tail = tail.tb_next
     if tail.tb_frame.f_code is not _collector_call.__code__:
         return False
-    code, reason = error.code, str(error)
+    code, _, reason = fields
     return ((code == 'INVALID_INPUT' and reason == 'Trace IDs must be nonempty and unique.')
             or (code == 'UNSUPPORTED_SIZE' and reason == 'At most 512 operations are supported.')
             or (code == 'NONFINITE' and reason.endswith(' must be an actual finite number.')))
 
 
 def _public_expected(state, record):
+    _owned, _origins = _owned_provenance(), ()
     helpers = {'DEFAULT_IV66': {'helper'}, 'capstoneState': {'helper', 'value'},
                'evaluateCapstone': {'helper', 'value', 'prefix'}, 'capstoneTrace': {'helper', 'calls'}}
     helper = state.get('helper') if type(state) is dict else None
@@ -1114,7 +1190,8 @@ def _public_expected(state, record):
         helper = None
     if helper == 'DEFAULT_IV66':
         return raw_state(DEFAULT_STATE), helper, None
-    decoder = _support()['book_iv_oracle_p15_decoder_authority']
+    modules, _origins = _support(observe=True)
+    decoder = modules['book_iv_oracle_p15_decoder_authority']
     if helper == 'capstoneTrace':
         calls = state['calls']
         require(type(calls) is list, 'Trace calls must be a list.', 'INVALID_REQUEST')
@@ -1126,9 +1203,10 @@ def _public_expected(state, record):
             for call in calls:
                 _collector_call(trace, call)
         except FactoryFault as error:
-            if not _factory_known(error):
+            if _invocation_rejection(error) != 'factory':
                 raise
-            return dict(error=dict(code=error.code, reason=str(error)), trace=trace.snapshot()), helper, error.code
+            code, _, reason = _fault_fields(error)
+            return dict(error=dict(code=code, reason=reason), trace=trace.snapshot()), helper, code
         return trace.snapshot(), helper, None
     value = state['value'] if helper is not None else state
     prefix = state['prefix'] if helper == 'evaluateCapstone' else 'capstone'
@@ -1137,14 +1215,15 @@ def _public_expected(state, record):
     try:
         prepared = raw_state(value) if helper == 'capstoneState' else prepare(value, prefix)
     except StageFault as error:
-        if not _stage_known(error):
+        if _invocation_rejection(error) != 'stage':
             raise
+        code, _, reason = _fault_fields(error)
         if helper is None:
-            return dict(status='unavailable', code=error.code, reason=str(error)), None, error.code
-        captured = dict(error=dict(code=error.code, reason=str(error)))
+            return dict(status='unavailable', code=code, reason=reason), None, code
+        captured = dict(error=dict(code=code, reason=reason))
         if helper == 'evaluateCapstone':
             captured['trace'] = dict(outputs={}, steps=[])
-        return captured, helper, error.code
+        return captured, helper, code
     if helper == 'capstoneState':
         return prepared, helper, None
     if helper == 'evaluateCapstone':
@@ -1181,8 +1260,310 @@ def _verify_adopted(state, record):
                 frames=len(record['steps']), tensors=len(record['tensors']), outputs=len(record['outputs']), texts=len(record['texts']))
 
 
+def _nested_codes(code):
+    return (code,) + tuple(child for value in code.co_consts if type(value) is CodeType
+                          for child in _nested_codes(value))
+
+
+def _instructions(code):
+    data = code.co_code
+    return tuple((offset, data[offset], data[offset+1])
+                 for offset in range(0, len(data), 2) if data[offset] != 0)
+
+
+def _call_sites(code):
+    # Derive opcode identities from genuine OWNED code, never a mutable dis/opcode service.
+    call = _instructions((lambda: require()).__code__)[-2][1]
+    spread = _instructions((lambda values: require(*values)).__code__)[-2][1]
+    global_load = _instructions((lambda: require).__code__)[-2][1]
+    local_load = _instructions((lambda value: value).__code__)[-2][1]
+    free_load = _instructions((lambda value: lambda: value)(None).__code__)[-2][1]
+    attribute = _instructions((lambda value: value._edge).__code__)[-2][1]
+    method_instruction = _instructions((lambda value: value._edge()).__code__)[2]
+    method, method_shift = method_instruction[1], method_instruction[2]
+    positions, instructions, sites = tuple(code.co_positions()), _instructions(code), ()
+    # No truncated name operands can become proof (the semantic inventory fits one byte).
+    if len(code.co_names) > 128:
+        return sites
+    heads = {}
+    children = tuple((child, tuple(child.co_positions())) for child in code.co_consts if type(child) is CodeType)
+    for offset, operation, argument in instructions:
+        position = positions[offset//2]
+        start, end, left, right = position
+        if None in position:
+            continue
+        key = start, left
+        global_head, head = heads.get(key, (False, ()))
+        if operation == global_load:
+            heads[key] = True, (code.co_names[argument >> 1],)
+        elif operation in (local_load, free_load):
+            heads[key] = False, ()
+        elif operation in (attribute, method):
+            shift = method_shift if operation == method else 0
+            heads[key] = global_head, head + (code.co_names[argument >> shift],)
+        if operation not in (call, spread):
+            continue
+        nested = tuple(child for child, child_positions in children
+                       if any(None not in p and (start, left) <= (p[0], p[2])
+                              and (p[1], p[3]) <= (end, right) for p in child_positions))
+        following = offset+2
+        while following < len(code.co_code) and code.co_code[following] == 0:
+            following += 2
+        sites += tuple((where, global_head, head, nested) for where in range(offset, following, 2))
+        heads[key] = False, ()  # A computed callee needs a separate admission.
+    return sites
+
+
+def _captured_bindings(namespace):
+    bindings = ()
+    for name, value in namespace.items():
+        if type(name) is not str:
+            continue
+        if type(value) is FunctionType:
+            bindings += ((name, None, ((value.__code__, value.__globals__),)),)
+        elif type(value) is ModuleType:
+            bindings += ((name, vars(value), ()),)
+        elif type(value) is type:
+            methods = tuple((key, member.__code__, member.__globals__)
+                            for key, member in vars(value).items() if type(member) is FunctionType)
+            bindings += ((name, None, tuple((code, declaring) for key, code, declaring in methods
+                                           if key in ('__init__', '__new__'))),)
+            bindings += tuple((name+'.'+key, None, ((code, declaring),)) for key, code, declaring in methods)
+    return namespace, bindings
+
+
+def _observed_declarations(declarations, checked_codes):
+    definitions = tuple((identifier, _nested_codes(actual), namespace)
+                        for identifier, actual, _, namespace in checked_codes)
+    namespace = None if not definitions else definitions[0][2]
+    classes = tuple((item[0], item[1], namespace) for item in declarations if len(item) == 4)
+    dispatch = tuple((actual, namespace, _call_sites(expected))
+                     for _, actual_root, expected_root, namespace in checked_codes
+                     for actual, expected in zip(_nested_codes(actual_root), _nested_codes(expected_root)))
+    return definitions, classes, dispatch, _captured_bindings(namespace)
+
+
+def _invocation_roots():
+    return (verify, _prepare, _public_expected, _compare, check_public_mutation,
+            check_whole_binding, check_invalid_actual_baseline, check_factory_boundaries,
+            check_native_contract)
+
+
+def _owned_provenance():
+    # These dispatch references, unlike arbitrary module contents, are in the owned-code TCB.
+    functions = (_number, raw_state, _scope, _prepare, prepare, _forward, _run, mechanisms,
+                 verify, require, _codec_prose, _tokenizer_projection, _decode_projection,
+                 _own_texts, _public_projection, _keys, _compare, _native_ledger,
+                 _collector_call, _public_expected, _verify_adopted, _at, _replace, _trace_data,
+                 PublicGraph.__init__, PublicGraph.__getattr__, PublicGraph.bind_forward,
+                 PublicGraph.native, check_public_mutation, check_whole_binding,
+                 check_invalid_actual_baseline, check_factory_boundaries, check_native_contract)
+    return (tuple((code, function.__globals__) for function in functions
+                  for code in _nested_codes(function.__code__)), (Fault, StageFault, FactoryFault),
+            tuple((code, function.__globals__, _call_sites(code)) for function in functions
+                  for code in _nested_codes(function.__code__)), _captured_bindings(globals()))
+
+
+def _matches(frame, pairs):
+    return any(frame.f_code is code and frame.f_globals is namespace for code, namespace in pairs)
+
+
+def _dispatch_edge(parent, offset, child, sources, owned):
+    # Both OWNED and readonly parents need a proved CALL site and exact callee Code/globals.
+    metadata = owned[2] + tuple(item for source in sources for item in source[3][2])
+    bindings = (owned[3],) + tuple(source[3][3] for source in sources)
+    site = next((item for code, namespace, sites in reversed(metadata)
+                 if parent.f_code is code and parent.f_globals is namespace
+                 for item in sites if item[0] == offset), None)
+    if site is None:
+        return False
+    _, global_head, head, nested = site
+    if any(child.f_code is code for code in nested) and child.f_globals is parent.f_globals:
+        return True
+    if not head:
+        return False
+    candidates = ()
+    if global_head:
+        captured = next((items for namespace, items in reversed(bindings) if namespace is parent.f_globals), ())
+        dotted = '.'.join(head)
+        candidates = next((pairs for name, _, pairs in captured if name == dotted), ())
+        if not candidates and len(head) > 1:
+            module = next((namespace for name, namespace, _ in captured if name == head[0]), None)
+            imported = next((items for namespace, items in reversed(bindings) if namespace is module), ())
+            candidates = next((pairs for name, _, pairs in imported if name == '.'.join(head[1:])), ())
+    else:
+        # Local module/graph receivers resolve ONLY to actually admitted declarations.
+        candidates = tuple((codes[0], namespace) for source in sources
+                           for identifier, codes, namespace in source[3][0]
+                           if identifier == head[-1] or identifier.endswith('.'+head[-1])
+                           or identifier in (head[-1]+'.__init__', head[-1]+'.__new__'))
+        candidates += tuple((code, namespace) for code, namespace in owned[0]
+                            if code.co_name == head[-1])
+    return _matches(child, candidates)
+
+
+def _definition_pairs(observation):
+    return tuple((code, namespace) for _, codes, namespace in observation[3][0] for code in codes)
+
+
+def _issued_observation(observation):
+    if (type(observation) is not tuple or len(observation) != 4
+            or type(observation[0]) is not type((value for value in ()).gi_frame)):
+        return False
+    issuer = observation[0]
+    return (issuer.f_code is _identity.__code__ and issuer.f_globals is globals()
+            and issuer.f_locals.get('observation') is observation)
+
+
+def _pin_observation(observation, module, path):
+    if not _issued_observation(observation):
+        raise ImportError('IV66 foreign provenance issuer.')
+    local = observation[0].f_locals
+    if (local.get('module') is not module or type(local.get('path')) is not type(path)
+            or local['path'] != path
+            or any(namespace is not vars(module) for _, _, namespace in observation[3][0])):
+        raise ImportError('IV66 observed source target differs.')
+
+
+def _observation_path(observation, owner, entry):
+    if not _issued_observation(observation):
+        return False
+    frame = observation[0].f_back
+    guards = tuple((function.__code__, function.__globals__) for function in (_support, _membership))
+    entry_guards = () if entry is None else tuple(
+        (codes[0], namespace) for identifier, codes, namespace in entry[3][0]
+        if identifier in ('_entry_identity', '_load_authority'))
+    while frame is not None and frame is not owner:
+        if not _matches(frame, guards + entry_guards):
+            return False
+        frame = frame.f_back
+    return frame is owner
+
+
+def _entry_observation(frame):
+    # Treat the handle as untrusted until its actual owned issuer and transfer path agree.
+    observations = frame.f_locals.get('_origins')
+    if type(observations) is tuple:
+        for observation in observations:
+            if (_issued_observation(observation) and observation[1] is True
+                    and any(identifier in ('cli', 'verify_record', 'check_whole_binding', 'check_public_mutation')
+                            and frame.f_code is codes[0] and frame.f_globals is namespace
+                            for identifier, codes, namespace in observation[3][0])
+                    and _observation_path(observation, frame, observation)):
+                return observation
+    return None
+
+
+def _invocation_rejection(error):
+    """Return a rejection role only for this connected, source-admitted invocation."""
+    # Unknown exceptions may trap ordinary attribute access, including __traceback__.
+    tail, frames, offsets = BaseException.__traceback__.__get__(error), (), ()
+    while tail is not None:
+        frame = tail.tb_frame
+        if frames and frame.f_back is not frames[-1]:
+            return False
+        frames += (frame,)
+        offsets += (tail.tb_lasti,)
+        tail = tail.tb_next
+    if not frames:
+        return False
+    caller = sys._getframe().f_back
+    while caller is not None and caller is not frames[0]:
+        caller = caller.f_back
+    if caller is None:
+        return False
+    outer, outer_offsets = (), ()
+    caller = caller.f_back
+    while caller is not None:
+        outer = (caller,) + outer
+        outer_offsets = (caller.f_lasti,) + outer_offsets
+        caller = caller.f_back
+    chain = outer + frames
+    offsets = outer_offsets + offsets
+    roots = tuple((function.__code__, function.__globals__) for function in _invocation_roots())
+    guards = tuple((function.__code__, function.__globals__) for function in
+                   (_identity, _declarations, _certificate, _support, _membership,
+                    _aliases, _stdlib_bindings, _frozen))
+    # A callback cannot turn any in-progress admission into a semantic rejection.
+    if any(_matches(frame, guards) for frame in chain):
+        return False
+    boundary, entry = None, None
+    for index, frame in enumerate(chain):
+        candidate = _entry_observation(frame)
+        if _matches(frame, roots) or candidate is not None:
+            boundary, entry = index, candidate
+            break
+    if boundary is None:
+        return False
+    owned = chain[boundary].f_locals.get('_owned')
+    if (type(owned) is not tuple or len(owned) != 4 or type(owned[0]) is not tuple
+            or type(owned[1]) is not tuple or len(owned[1]) != 3):
+        return False
+    pairs, faults = owned[:2]
+    sources = ()
+    if entry is not None:
+        pairs += _definition_pairs(entry)
+    for index in range(boundary, len(chain)):
+        frame = chain[index]
+        if any(_matches(frame, tuple((codes[0], namespace) for identifier, codes, namespace in source[3][0]
+                                     if identifier in ('_entry_identity', '_load_authority')))
+               for source in sources + (() if entry is None else (entry,)) if source[1] is True):
+            return False
+        if not _matches(frame, pairs):
+            return False
+        if index > boundary and not _dispatch_edge(chain[index-1], offsets[index-1], frame, sources, owned):
+            return False
+        owner_entry = _entry_observation(frame)
+        if _matches(frame, roots) or owner_entry is not None:
+            observations = frame.f_locals.get('_origins')
+            if type(observations) is not tuple:
+                return False
+            for observation in observations:
+                if not _observation_path(observation, frame, owner_entry):
+                    return False
+                sources += (observation,)
+                pairs += _definition_pairs(observation)
+    if not (any(type(error) is fault for fault in faults) or any(
+            identifier == 'Fault' and type(error) is cls
+            for observation in sources if observation[2] in ('utf8_authority.py', 'generalization_authority.py')
+            for identifier, cls, _ in observation[3][1])):
+        return False
+    fields = _fault_fields(error)
+    if fields is None:
+        return False
+    code, _, reason = fields
+    origin = frames[-1]
+    if type(error) is faults[0]:
+        return ('witness' if code in ('INVALID_WITNESS', 'INVALID_REQUEST')
+                and origin.f_code is require.__code__ and origin.f_globals is globals() else False)
+    if type(error) is faults[1]:
+        return 'stage' if _stage_known(error) else False
+    if type(error) is faults[2]:
+        return 'factory' if _factory_known(error) else False
+    for observation in sources:
+        definitions, classes = observation[3][:2]
+        if not any(identifier == 'Fault' and type(error) is cls for identifier, cls, _ in classes):
+            continue
+        if observation[2] == 'utf8_authority.py':
+            return ('codec' if code == 'INVALID_INPUT' and reason == 'Unpaired surrogate is invalid.' and any(
+                other[2] == 'bpe_authority.py' and any(
+                    identifier == 'truth24' and origin.f_code is codes[0] and origin.f_globals is namespace
+                    for identifier, codes, namespace in other[3][0]) for other in sources) else False)
+        if observation[2] != 'generalization_authority.py':
+            continue
+        terminal = any(identifier == 'require' and origin.f_code is codes[0] and origin.f_globals is namespace
+                       for identifier, codes, namespace in definitions)
+        native = any(other[2] == 'decoder_authority.py' and any(
+            identifier in ('admit_native', 'Graph.__init__', 'Graph.finish')
+            and any(frame.f_code is codes[0] and frame.f_globals is namespace for frame in frames)
+            for identifier, codes, namespace in other[3][0]) for other in sources)
+        return ('witness' if terminal and native and code in
+                ('INVALID_WITNESS', 'NATIVE_BINDING', 'NATIVE_OUTPUT', 'INCONCLUSIVE_REFERENCE', 'REFERENCE_DOMAIN') else False)
+    return False
+
+
 def witness_rejection(error):
-    """Only source-originated witness failures; never a producer-fault classifier."""
+    """Legacy candidate-origin predicate only; never authority to convert or suppress."""
     modules = _MODULES
     decoder = None if modules is None else modules['book_iv_oracle_p15_decoder_authority']
     if type(error) is not Fault and (decoder is None or type(error) is not decoder.Fault):
@@ -1212,13 +1593,14 @@ def _replace(value, path, replacement):
 def check_public_mutation(state, record, mutate):
     if not __debug__:
         raise RuntimeError('IV66 explicit checks require assertions; remove -O.')
+    _owned, _origins = _owned_provenance(), ()
     verify(state, record)  # Supplied ACTUAL baseline before clone/traversal/callback1.
     changed = deepcopy(record)
     mutate(changed)
     try:
         verify(state, changed)
     except BaseException as error:
-        if not witness_rejection(error):
+        if _invocation_rejection(error) != 'witness':
             raise
         return
     raise AssertionError('IV66 changed actual record was admitted.')
@@ -1227,6 +1609,7 @@ def check_public_mutation(state, record, mutate):
 def check_whole_binding(state, record):
     if not __debug__:
         raise RuntimeError('IV66 explicit checks require assertions; remove -O.')
+    _owned, _origins = _owned_provenance(), ()
     report = verify(state, record)  # ENTIRE supplied actual record FIRST.
     expected, helper, fault = _public_expected(state, record)
     for key in expected:
@@ -1245,7 +1628,8 @@ def check_whole_binding(state, record):
                 try:
                     _compare(clone, expected, 'record')
                 except Fault as error:
-                    assert witness_rejection(error)
+                    if _invocation_rejection(error) != 'witness':
+                        raise
                 else:
                     raise AssertionError('Ordered object mutation admitted.')
             probes.extend((path+(key,), child) for key, child in value.items())
@@ -1256,7 +1640,8 @@ def check_whole_binding(state, record):
                 try:
                     _compare(clone, expected, 'record')
                 except Fault as error:
-                    assert witness_rejection(error)
+                    if _invocation_rejection(error) != 'witness':
+                        raise
                 else:
                     raise AssertionError('Array truncation admitted.')
             probes.extend((path+(index,), child) for index, child in enumerate(value))
@@ -1279,7 +1664,8 @@ def check_whole_binding(state, record):
         try:
             _compare(clone, expected, 'record')
         except Fault as error:
-            assert witness_rejection(error)
+            if _invocation_rejection(error) != 'witness':
+                raise
         else:
             raise AssertionError('A whole-record leaf mutation was admitted.')
         # One real whole-verifier probe for each numerical/metadata surface.
@@ -1320,13 +1706,17 @@ def check_whole_binding(state, record):
 def check_invalid_actual_baseline():
     if not __debug__:
         raise RuntimeError('IV66 explicit checks require assertions; remove -O.')
+    _owned, _origins = _owned_provenance(), ()
     touched = []
-    for action in (lambda: check_whole_binding({}, {}),
-                   lambda: check_public_mutation({}, {}, lambda clone: touched.append(clone))):
+    for mutation in (False, True):
         try:
-            action()
+            if mutation:
+                check_public_mutation({}, {}, lambda clone: touched.append(clone))
+            else:
+                check_whole_binding({}, {})
         except Fault as error:
-            assert witness_rejection(error)
+            if _invocation_rejection(error) != 'witness':
+                raise
         else:
             raise AssertionError('Invalid actual baseline was accepted.')
     assert touched == []
@@ -1369,7 +1759,9 @@ def _trace_data(value, ancestors):
 def check_factory_boundaries():
     if not __debug__:
         raise RuntimeError('IV66 explicit checks require assertions; remove -O.')
-    decoder = _support()['book_iv_oracle_p15_decoder_authority']
+    _owned, _origins = _owned_provenance(), ()
+    modules, _origins = _support(observe=True)
+    decoder = modules['book_iv_oracle_p15_decoder_authority']
     trace = decoder.PublicTrace()
     _collector_call(trace, dict(id='_', label=100000000000000000001, equation='e', explanation='x', inputs={'4294967295': 7, '2': -0.0, '1': 100000000000000000001}, outputs={'proto__': 1}))
     assert list(trace.steps[0]['inputs']) == ['1', '2', '4294967295']
@@ -1386,6 +1778,8 @@ def check_factory_boundaries():
         try:
             _collector_call(full, dict(id=identifier, label='l', equation='e', explanation='x', inputs={'x': value}, outputs={}))
         except FactoryFault as error:
+            if _invocation_rejection(error) != 'factory':
+                raise
             assert _factory_known(error) and error.code == code
         else:
             raise AssertionError('Stopped collector guard was bypassed.')
@@ -1395,9 +1789,73 @@ def check_factory_boundaries():
     try:
         _compare(-0.0, 0.0, 'WORD')
     except Fault as error:
-        assert witness_rejection(error)
+        if _invocation_rejection(error) != 'witness':
+            raise
     else:
         raise AssertionError('WORD zero sign was erased.')
+
+
+def check_invocation_provenance():
+    if not __debug__:
+        raise RuntimeError('IV66 explicit checks require assertions; remove -O.')
+    modules = _support()
+    generic = modules['book_iv_oracle_p13_generalization_authority']
+    saved_pack = generic.struct.pack
+    assert verify(dict(helper='capstoneState', value=DEFAULT_STATE | dict(q1=True)),
+                  dict(error=dict(code='NONFINITE', reason='state.q1 must be an actual finite number.'))
+                  )['status'] == 'verified-expected-helper-fault'
+    assert verify(dict(helper='evaluateCapstone', value=DEFAULT_STATE | dict(text='\ud800'), prefix='Actual'),
+                  dict(error=dict(code='INVALID_INPUT', reason='Unpaired high surrogate at UTF-16 offset 0.'),
+                       trace=dict(outputs={}, steps=[])))['status'] == 'verified-expected-helper-fault'
+    call = dict(id='proof', label='label', equation='equation', explanation='explanation', inputs={}, outputs={})
+    assert verify(dict(helper='capstoneTrace', calls=[call, call]),
+                  dict(error=dict(code='INVALID_INPUT', reason='Trace IDs must be nonempty and unique.'),
+                       trace=dict(outputs={}, steps=[call])))['status'] == 'verified-expected-helper-fault'
+    try:
+        require(False, 'prior candidate')
+    except Fault as error:
+        prior = error
+        assert witness_rejection(error) and not _invocation_rejection(error)
+    try:
+        _compare(-0.0, 0.0, 'WORD')
+    except Fault as error:
+        assert _invocation_rejection(error) == 'witness'
+    else:
+        raise AssertionError('WORD rejection disappeared.')
+    for replay in (True, False):
+        observed = []
+        def foreign_pack(*args, **kwargs):
+            if not __debug__:
+                raise RuntimeError('IV66 explicit checks require assertions; remove -O.')
+            generic.struct.pack = saved_pack
+            try:
+                if replay:
+                    raise prior
+                _compare(0.0, 1.0, 'foreign genuine-helper reentry')
+            except Fault as error:
+                observed.append(error)
+                raise
+        generic.struct.pack = foreign_pack
+        try:
+            _compare(0.0, 0.0, 'WORD')
+        except Fault as error:
+            assert len(observed) == 1 and observed[0] is error and not _invocation_rejection(error)
+            if replay:
+                assert error is prior
+        else:
+            raise AssertionError('Foreign dependency failure disappeared.')
+        finally:
+            generic.struct.pack = saved_pack
+    # A genuine helper can replace a native leaf without an intervening foreign frame.
+    generic.struct.pack = verify
+    try:
+        _compare(0.0, 0.0, 'WORD')
+    except Fault as error:
+        assert not _invocation_rejection(error)
+    else:
+        raise AssertionError('Native-to-helper reentry disappeared.')
+    finally:
+        generic.struct.pack = saved_pack
 
 
 def check_fault_identity():

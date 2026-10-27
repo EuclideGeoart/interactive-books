@@ -189,7 +189,7 @@ need(all(f.__code__ is code for f, code in pinned))
 for function, args in ((a._declarations, certificate[:3]), (a._identity, (certificate,)), (a._support, ())):
     previous = function.__kwdefaults__
     try:
-        function.__kwdefaults__ = {'table': forged}
+        function.__kwdefaults__ = {**previous, 'table': forged}
         try:
             function(*args)
         except ImportError:
@@ -568,11 +568,11 @@ state = {'helper': 'DEFAULT_IV66'}
 record = d.strict_json(json.dumps(dict(c.DEFAULT_IV66), allow_nan=False))
 need(d.verify_record(state, record)['status'] == 'verified-helper')
 for function in (a._declarations, a._identity, a._support):
-    need(function.__kwdefaults__ == {'table': None})
+    need(function.__kwdefaults__ == {'table': None, 'observe': False})
     need(function.__code__.co_argcount == {'_declarations': 3, '_identity': 1, '_support': 0}[function.__name__])
     previous = function.__kwdefaults__
     try:
-        function.__kwdefaults__ = {'table': ()}
+        function.__kwdefaults__ = {**previous, 'table': ()}
         try:
             d.verify_record(state, record)
         except ImportError as error:
@@ -581,6 +581,21 @@ for function in (a._declarations, a._identity, a._support):
             raise AssertionError('New private kwdefaults escaped the owned inventory.')
     finally:
         function.__kwdefaults__ = previous
+# The new observation default is a typed source binding on every private issuer.
+for function in (a._declarations, a._identity, a._membership, a._support, d._load_authority, d._entry_identity):
+    previous = function.__kwdefaults__
+    need(previous['observe'] is False and type(previous['observe']) is bool)
+    for bad in (True, 0, 1, (), None):
+        try:
+            function.__kwdefaults__ = {**previous, 'observe': bad}
+            try:
+                d.verify_record(state, record)
+            except ImportError as error:
+                need(str(error).endswith(': ' + function.__name__))
+            else:
+                raise AssertionError('Typed observation default escaped genuine public entry.')
+        finally:
+            function.__kwdefaults__ = previous
 original = a._compare
 def foreign(actual, expected, path):
     return None

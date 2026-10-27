@@ -3,12 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { resolve } from 'node:path';
 import { DEFAULT_IV57, deriveIV57 } from '../../../src/parts/p14/model/iv57';
 import type { DefinedTextResult, TextResult, TextState } from '../../../src/parts/p09/model/text';
-import { ROOT, defined, launch, python } from '../p13/a_support';
+import { ROOT, defined, launchAsync as launch, pythonAsync as python } from '../p13/a_support';
 import { clone, transport } from '../p13/float_support';
 const canonicalPath = resolve(ROOT, 'code/python/p14/iv57.py'), authorityPath = resolve(ROOT, 'oracle/p14/iv57_decimal.py');
 const defaults: TextState = { ...DEFAULT_IV57 };
-function verify(state: unknown, record: TextResult) {
-  const report = JSON.parse(python([authorityPath, '--verify', '-'], transport({ state, record })));
+async function verify(state: unknown, record: TextResult) {
+  const report = JSON.parse(await python([authorityPath, '--verify', '-'], transport({ state, record })));
   expect(report.status).toBe(record.status === 'defined' ? 'verified' : 'verified-expected-fault');
   expect(report.scope).toBe(record.status === 'defined' ? 'complete-ordered-public-record' : 'complete-unavailable-record');
   if (record.status === 'defined') {
@@ -17,14 +17,14 @@ function verify(state: unknown, record: TextResult) {
   }
   return report;
 }
-function reject(state: unknown, record: unknown) {
-  const report = launch([authorityPath, '--verify', '-'], transport({ state, record }));
+async function reject(state: unknown, record: unknown) {
+  const report = await launch([authorityPath, '--verify', '-'], transport({ state, record }));
   expect(report.error).toBeUndefined(); expect(report.status).toBe(1); expect(JSON.parse(report.stdout).status).toBe('verification-failed');
 }
-function actuals(state: TextState): DefinedTextResult[] {
+async function actuals(state: TextState): Promise<DefinedTextResult[]> {
   // COMPLETE TS and canonical records captured before either numeric authority verdict.
-  const actual = [deriveIV57(state), JSON.parse(python([canonicalPath, '-'], transport(state))) as TextResult];
-  for (const record of actual) verify(state, record);
+  const actual = [deriveIV57(state), JSON.parse(await python([canonicalPath, '-'], transport(state))) as TextResult];
+  for (const record of actual) await verify(state, record);
   const [a, b] = actual.map(defined);
   // Native elementary functions may return different admissible words; compare exact metadata, not unconditional numerical equality.
   expect(Object.keys(a)).toEqual(Object.keys(b)); expect(Object.keys(a.outputs)).toEqual(Object.keys(b.outputs));
@@ -37,15 +37,15 @@ describe('IV57 separately admitted actual TS and Python records — SOURCE ONLY,
   for (const patch of [{}, { preferred: 1 }, { preferred: -0, beta: -0 }, { beta: 0, policyA: -1 }, { beta: Number.MIN_VALUE },
     { policyA: -1, policyB: -8, referenceA: -8, referenceB: -1, beta: 2 },
     { policyA: -8, policyB: -1, referenceA: -1, referenceB: -8, beta: 2 },
-    { policyA: -2.1, policyB: -3.7, referenceA: -4.2, referenceB: -1.5, beta: .3, preferred: 1 }] as TextState[]) it(`whole-record case ${JSON.stringify(patch)}`, () => { actuals({ ...defaults, ...patch }); });
-  it('binds complete known faults from both producers, including beta-zero inactive values', () => {
+    { policyA: -2.1, policyB: -3.7, referenceA: -4.2, referenceB: -1.5, beta: .3, preferred: 1 }] as TextState[]) it(`whole-record case ${JSON.stringify(patch)}`, async () => { await actuals({ ...defaults, ...patch }); });
+  it('binds complete known faults from both producers, including beta-zero inactive values', async () => {
     for (const state of [null, [], {}, true, { ...defaults, extra: 0 }, { ...defaults, policyA: 0 }, { ...defaults, referenceB: -9 }, { ...defaults, preferred: .5 }, { ...defaults, beta: -1 }, { ...defaults, beta: 0, policyA: 'inactive is invalid' }]) {
-      const a = deriveIV57(state), b = JSON.parse(python([canonicalPath, '-'], transport(state)));
-      expect(a.status).toBe('unavailable'); verify(state, a); verify(state, b); expect(a).toEqual(b);
+      const a = deriveIV57(state), b = JSON.parse(await python([canonicalPath, '-'], transport(state)));
+      expect(a.status).toBe('unavailable'); await verify(state, a); await verify(state, b); expect(a).toEqual(b);
     }
   });
-  it('rejects isolated schema, ordered metadata, prose, aliases and actual numeric-copy corruption', () => {
-    for (const record of actuals(defaults)) {
+  it('rejects isolated schema, ordered metadata, prose, aliases and actual numeric-copy corruption', async () => {
+    for (const record of await actuals(defaults)) {
       const edits: Array<(r: DefinedTextResult) => void> = [
         r => { r.outputs.preferenceLoss += .01; }, r => { r.steps[0].label += ' changed'; }, r => { r.steps[0].equation += ' changed'; }, r => { r.steps[0].explanation += ' changed'; },
         r => { r.steps.pop(); }, r => { r.steps.reverse(); }, r => { r.tensors.pop(); }, r => { r.tensors.reverse(); }, r => { r.tensors[0].provenance += ' changed'; }, r => { r.tensors[0].precision++; },
@@ -53,9 +53,9 @@ describe('IV57 separately admitted actual TS and Python records — SOURCE ONLY,
         r => { const s = r.steps[0], key = Object.keys(s.outputs)[0]; s.outputs[key] += .01; },
         r => { const s = r.steps[0], key = Object.keys(s.outputs)[0]; delete r.outputs[`${s.id}_${key}`]; },
       ];
-      for (const edit of edits) { const bad = clone(record); expect(transport(bad)).toBe(transport(record)); edit(bad); expect(transport(bad)).not.toBe(transport(record)); reject(defaults, bad); }
-      reject(defaults, { ...record, extra: 0 });
-      reject(defaults, { outputs: record.outputs, status: record.status, steps: record.steps, tensors: record.tensors, texts: record.texts });
+      for (const edit of edits) { const bad = clone(record); expect(transport(bad)).toBe(transport(record)); edit(bad); expect(transport(bad)).not.toBe(transport(record)); await reject(defaults, bad); }
+      await reject(defaults, { ...record, extra: 0 });
+      await reject(defaults, { outputs: record.outputs, status: record.status, steps: record.steps, tensors: record.tensors, texts: record.texts });
     }
   });
 });
@@ -146,7 +146,7 @@ try:
             else:raise AssertionError('Explicit check failure was swallowed.')
 finally:c.source_self_check=saved_c;d.self_check=saved_d
 `;
-it('IV57 real CLI queries, strict transport, explicit checks and unknown exception identity — SOURCE ONLY, UNRUN', () => {
+it('IV57 real CLI queries, strict transport, explicit checks and unknown exception identity — SOURCE ONLY, UNRUN', async () => {
   const record = defined(deriveIV57(defaults));
-  python(['-c', strictCLI, ROOT], transport({ state: defaults, record }));
+  await python(['-c', strictCLI, ROOT], transport({ state: defaults, record }));
 });

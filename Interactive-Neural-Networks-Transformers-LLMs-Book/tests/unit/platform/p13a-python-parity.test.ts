@@ -6,49 +6,52 @@ import { resolve } from 'node:path';
 import fixture from '../../../fixtures/p13/iv51.json';
 import { DEFAULT_IV51,deriveIV51 } from '../../../src/parts/p13/model/iv51';
 import type { DefinedTextResult,TextResult,TextState } from '../../../src/parts/p09/model/text';
-import { ROOT,clone,defined,exact,launch,python } from '../p13/a_support';
+import { ROOT,clone,defined,exact,launchAsync as launch,pythonAsync as python } from '../p13/a_support';
 const defaults:TextState={...DEFAULT_IV51},canonicalPath=resolve(ROOT,'code/python/p13/iv51.py'),authorityPath=resolve(ROOT,'oracle/p13/iv51_exact.py');
-const canonical=(state:unknown):TextResult=>JSON.parse(python([canonicalPath,'-'],JSON.stringify(state)));
-function verify(state:unknown,record:TextResult):void{
-  const report=JSON.parse(python([authorityPath,'--verify','-'],JSON.stringify({state,record})));
+const canonical=async (state:unknown):Promise<TextResult>=>JSON.parse(await python([canonicalPath,'-'],JSON.stringify(state)));
+async function verify(state:unknown,record:TextResult):Promise<void>{
+  const report=JSON.parse(await python([authorityPath,'--verify','-'],JSON.stringify({state,record})));
   expect(report.status).toBe(record.status==='defined'?'verified':'verified-expected-fault');
   expect(report.scope).toBe(record.status==='defined'?'complete-ordered-public-record':'complete-unavailable-record');
 }
-function reject(state:unknown,record:unknown):void{
-  const r=launch([authorityPath,'--verify','-'],JSON.stringify({state,record}));expect(r.error).toBeUndefined();expect(r.status).not.toBe(0);expect(JSON.parse(r.stdout).status).toBe('verification-failed');
+async function reject(state:unknown,record:unknown):Promise<void>{
+  const r=await launch([authorityPath,'--verify','-'],JSON.stringify({state,record}));expect(r.error).toBeUndefined();expect(r.status).not.toBe(0);expect(JSON.parse(r.stdout).status).toBe('verification-failed');
 }
-function actuals(state:TextState):DefinedTextResult[]{
-  const records=[deriveIV51(state),canonical(state)];for(const record of records)verify(state,record); // Complete independent public witness for EACH producer first.
+async function actuals(state:TextState):Promise<DefinedTextResult[]>{
+  const records=[deriveIV51(state),await canonical(state)];for(const record of records)await verify(state,record); // Complete independent public witness for EACH producer first.
   exact(records[0],records[1]);return records.map(defined); // All arithmetic here is integer/bool; exact cross-language equality is appropriate.
 }
 describe('IV51 independent full records and strict transport — SOURCE ONLY, UNRUN',()=>{
-  for(const sample of fixture.packingCases)it(`handwritten independent packing fixture ${sample.id}`,()=>{
+  for(const sample of fixture.packingCases)it(`handwritten independent packing fixture ${sample.id}`,async ()=>{
     const state={...defaults,...sample.patch} as TextState;
-    for(const record of actuals(state)){
+    for(const record of await actuals(state)){
       const v=(id:string)=>record.tensors.find(t=>t.id===id)!.values;
       const projection:Record<string,unknown>={slotIDs:v('SlotIDs'),docIDs:v('SlotDocIDs'),docPositions:v('SlotDocPositions'),positionIDs:v('SlotPositionIDs'),targetRows:v('TargetRows'),effective:v('EffectiveMask').map(Number),allowedCells:record.outputs.allowedCells,validTargets:record.outputs.validTargets};
       for(const [key,value] of Object.entries(sample.expect))exact(projection[key],value);
     }
   });
-  for(const [index,sample] of fixture.publicFaults.entries())it(`handwritten exact public fault ${index}`,()=>{
+  for(const [index,sample] of fixture.publicFaults.entries())it(`handwritten exact public fault ${index}`,async ()=>{
     const state:unknown={...defaults,...sample.patch},expected={status:'unavailable',code:sample.code,reason:sample.reason};
-    for(const record of [deriveIV51(state as TextState),canonical(state)]){verify(state,record);exact(record,expected);}
+    for(const record of [deriveIV51(state as TextState),await canonical(state)]){await verify(state,record);exact(record,expected);}
   });
-  for(const merges of [0,1,2])for(const blockSize of [3,6])for(const isolate of [0,1])it(`complete ab/ba, merges${merges}, block${blockSize}, isolation${isolate}`,()=>{actuals({...defaults,merges,blockSize,isolate});});
-  for(const [docA,docB] of [['a','b'],['aa','bb'],['ba','ab'],['b','a']])for(const isolate of [0,1])it(`complete documents ${docA}/${docB}, isolation${isolate}`,()=>{
-    for(const blockSize of [3,6])actuals({...defaults,docA,docB,merges:2,blockSize,isolate});
+  for(const merges of [0,1,2])for(const blockSize of [3,6])for(const isolate of [0,1])it(`complete ab/ba, merges${merges}, block${blockSize}, isolation${isolate}`,async ()=>{await actuals({...defaults,merges,blockSize,isolate});});
+  for(const [docA,docB] of [['a','b'],['aa','bb'],['ba','ab'],['b','a']])for(const isolate of [0,1])it(`complete documents ${docA}/${docB}, isolation${isolate}`,async ()=>{
+    for(const blockSize of [3,6])await actuals({...defaults,docA,docB,merges:2,blockSize,isolate});
   });
-  it('binds every requested bit and the defined all-zero packing record',()=>{
-    for(let bits=0;bits<32;bits++)actuals({...defaults,merges:1,blockSize:3,...Object.fromEntries(Array.from({length:5},(_,i)=>['m'+i,(bits>>i)&1]))});
-  });
-  it('binds complete expected faults, field precedence and surrogate/byte distinctions',()=>{
+  // Owner observed 14554ms for all 32 masks (96 child queries); allow 60s for this batch.
+  it('binds every requested bit and the defined all-zero packing record',async ()=>{
+    for(let bits=0;bits<32;bits++)await actuals({...defaults,merges:1,blockSize:3,...Object.fromEntries(Array.from({length:5},(_,i)=>['m'+i,(bits>>i)&1]))});
+  },60_000);
+  // Full batch measured 10.832s; retain all 99 child queries.
+  it('binds complete expected faults, field precedence and surrogate/byte distinctions',async ()=>{
     const states:unknown[]=[null,[],{},true,{...defaults,extra:0},{...defaults,docA:1},{...defaults,docB:1,merges:'x'},{...defaults,docA:'\ud800',m4:'x'},
       ...['aaa','\ud800aa','\ud800','a\udc00','é\ud800','😀','€','é',' A',''].flatMap(text=>[{...defaults,docA:text},{...defaults,docB:text}]),
       {...defaults,docA:'',docB:'aaa'},{...defaults,merges:.5},{...defaults,blockSize:4},{...defaults,isolate:2},{...defaults,m4:2}];
-    for(const state of states){const a=deriveIV51(state as TextState),b=canonical(state);expect(a.status).toBe('unavailable');verify(state,a);verify(state,b);exact(a,b);}
-  });
-  it('rejects changed integers, gate types, excluded operands, public order, metadata and teaching prose',()=>{
-    for(const state of [defaults,{...defaults,docA:'a',docB:'b',merges:2,blockSize:3}])for(const record of actuals(state)){
+    for(const state of states){const a=deriveIV51(state as TextState),b=await canonical(state);expect(a.status).toBe('unavailable');await verify(state,a);await verify(state,b);exact(a,b);}
+  },30_000);
+  // Full mutation batch measured 17.726s; retain all 133 child queries.
+  it('rejects changed integers, gate types, excluded operands, public order, metadata and teaching prose',async ()=>{
+    for(const state of [defaults,{...defaults,docA:'a',docB:'b',merges:2,blockSize:3}])for(const record of await actuals(state)){
       const edits:Array<(r:DefinedTextResult)=>void>=[
         r=>{r.outputs.allowedCells++;},r=>{r.outputs.validTargets++;},r=>{r.outputs.neuralCalls=1;},r=>{r.outputs.docA_setup_corpusUnits++;},
         r=>{r.steps.find(s=>s.id==='allowed_0')!.inputs.key0ID++;},r=>{r.steps.find(s=>s.id==='allowed_0')!.outputs.key0Allowed=0;},
@@ -65,21 +68,21 @@ describe('IV51 independent full records and strict transport — SOURCE ONLY, UN
         r=>{const s=r.steps[0];s.inputs=Object.fromEntries(Object.entries(s.inputs).reverse());},
         r=>{r.outputs=Object.fromEntries(Object.entries(r.outputs).reverse());},
       ];
-      for(const edit of edits){const bad=clone(record);edit(bad);expect(JSON.stringify(bad)).not.toBe(JSON.stringify(record));reject(state,bad);}
-      reject(state,{...record,extra:0});reject(state,{outputs:record.outputs,status:record.status,steps:record.steps,tensors:record.tensors,texts:record.texts});
+      for(const edit of edits){const bad=clone(record);edit(bad);expect(JSON.stringify(bad)).not.toBe(JSON.stringify(record));await reject(state,bad);}
+      await reject(state,{...record,extra:0});await reject(state,{outputs:record.outputs,status:record.status,steps:record.steps,tensors:record.tensors,texts:record.texts});
     }
-    const badState={...defaults,docA:''},fault=deriveIV51(badState);verify(badState,fault);if(fault.status==='unavailable'){reject(badState,{...fault,reason:fault.reason+' stale'});reject(badState,{...fault,code:'INVALID_INPUT'});}
-  });
-  it('loads the actual relative closure from another cwd and keeps strict replacement JSON',()=>{
+    const badState={...defaults,docA:''},fault=deriveIV51(badState);await verify(badState,fault);if(fault.status==='unavailable'){await reject(badState,{...fault,reason:fault.reason+' stale'});await reject(badState,{...fault,code:'INVALID_INPUT'});}
+  },60_000);
+  it('loads the actual relative closure from another cwd and keeps strict replacement JSON',async ()=>{
     const folder=mkdtempSync(resolve(tmpdir(),'book-iv51-cli-'));
     try{
       for(const name of ['packing_reference.py','iv39.py','bpe_reference.py','token_reference.py'])writeFileSync(resolve(folder,name),'raise AssertionError("cwd shadow imported")\n');
-      const a=JSON.parse(python([canonicalPath],undefined,folder)),b=JSON.parse(python([canonicalPath,JSON.stringify(defaults)],undefined,folder)),c=JSON.parse(python([canonicalPath,'-'],JSON.stringify(defaults),folder));exact(a,b);exact(b,c);verify(defaults,a);
-      for(const raw of ['{}','true','{"docA":"a","docA":"b"}','NaN','Infinity','-Infinity']){const r=JSON.parse(python([canonicalPath,'-'],raw,folder));expect(r.status).toBe('unavailable');expect(r.code).toBe('INVALID_INPUT');}
+      const a=JSON.parse(await python([canonicalPath],undefined,folder)),b=JSON.parse(await python([canonicalPath,JSON.stringify(defaults)],undefined,folder)),c=JSON.parse(await python([canonicalPath,'-'],JSON.stringify(defaults),folder));exact(a,b);exact(b,c);await verify(defaults,a);
+      for(const raw of ['{}','true','{"docA":"a","docA":"b"}','NaN','Infinity','-Infinity']){const r=JSON.parse(await python([canonicalPath,'-'],raw,folder));expect(r.status).toBe('unavailable');expect(r.code).toBe('INVALID_INPUT');}
       // Exact Python integer domain checks precede conversion, including a JSON integer far beyond binary64.
-      const huge=JSON.stringify(defaults).replace('"merges":0','"merges":'+'9'.repeat(400));const r=JSON.parse(python([canonicalPath,'-'],huge,folder));expect(r).toEqual({status:'unavailable',code:'INVALID_INPUT',reason:'merges must be an integer from 0 to 2.'});
-      for(const raw of ['{}','true','{"state":{},"state":{},"record":{}}',JSON.stringify({state:defaults,record:a,extra:0})]){const failed=launch([authorityPath,'--verify','-'],raw,folder);expect(failed.status).not.toBe(0);expect(JSON.parse(failed.stdout).status).toBe('verification-failed');}
-      const report=JSON.parse(python([authorityPath,'--verify',JSON.stringify({state:defaults,record:a})],undefined,folder));expect(report.status).toBe('verified');
+      const huge=JSON.stringify(defaults).replace('"merges":0','"merges":'+'9'.repeat(400));const r=JSON.parse(await python([canonicalPath,'-'],huge,folder));expect(r).toEqual({status:'unavailable',code:'INVALID_INPUT',reason:'merges must be an integer from 0 to 2.'});
+      for(const raw of ['{}','true','{"state":{},"state":{},"record":{}}',JSON.stringify({state:defaults,record:a,extra:0})]){const failed=await launch([authorityPath,'--verify','-'],raw,folder);expect(failed.status).not.toBe(0);expect(JSON.parse(failed.stdout).status).toBe('verification-failed');}
+      const report=JSON.parse(await python([authorityPath,'--verify',JSON.stringify({state:defaults,record:a})],undefined,folder));expect(report.status).toBe('verified');
     }finally{rmSync(folder,{recursive:true,force:true});}
   });
 });
@@ -150,4 +153,4 @@ for module in (c,d):
     finally:module.source_self_check=previous;sys.argv=old_argv
 print('IV51 closed query and exact declaring-function checks complete')
 `;
-it('IV51 actual closures and declared check graph — SOURCE ONLY, UNRUN',()=>{python(['-c',checkGraphSource,ROOT]);});
+it('IV51 actual closures and declared check graph — SOURCE ONLY, UNRUN',async ()=>{await python(['-c',checkGraphSource,ROOT]);});
