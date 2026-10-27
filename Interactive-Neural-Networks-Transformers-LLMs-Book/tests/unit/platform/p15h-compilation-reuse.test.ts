@@ -568,7 +568,9 @@ state = {'helper': 'DEFAULT_IV66'}
 record = d.strict_json(json.dumps(dict(c.DEFAULT_IV66), allow_nan=False))
 need(d.verify_record(state, record)['status'] == 'verified-helper')
 for function in (a._declarations, a._identity, a._support):
-    need(function.__kwdefaults__ == {'table': None, 'observe': False})
+    expected = {'table': None, 'observe': False}
+    if function in (a._identity, a._support): expected['layouts'] = None
+    need(function.__kwdefaults__ == expected)
     need(function.__code__.co_argcount == {'_declarations': 3, '_identity': 1, '_support': 0}[function.__name__])
     previous = function.__kwdefaults__
     try:
@@ -581,6 +583,33 @@ for function in (a._declarations, a._identity, a._support):
             raise AssertionError('New private kwdefaults escaped the owned inventory.')
     finally:
         function.__kwdefaults__ = previous
+# A foreign layout default must fail the same owned inventory check.
+for function in (a._identity, a._support):
+    previous = function.__kwdefaults__
+    for bad in ((), False, 0):
+        try:
+            function.__kwdefaults__ = {**previous, 'layouts': bad}
+            try:
+                d.verify_record(state, record)
+            except ImportError as error:
+                need(str(error).endswith(': ' + function.__name__))
+            else:
+                raise AssertionError('Layout default escaped the owned inventory.')
+        finally:
+            function.__kwdefaults__ = previous
+function = a._observed_declarations
+need(function.__kwdefaults__ == {'layouts': None} and function.__code__.co_argcount == 2)
+previous = function.__kwdefaults__
+try:
+    function.__kwdefaults__ = {'layouts': ()}
+    try:
+        d.verify_record(state, record)
+    except ImportError as error:
+        need(str(error).endswith(': _observed_declarations'))
+    else:
+        raise AssertionError('Layout helper default escaped the owned inventory.')
+finally:
+    function.__kwdefaults__ = previous
 # The new observation default is a typed source binding on every private issuer.
 for function in (a._declarations, a._identity, a._membership, a._support, d._load_authority, d._entry_identity):
     previous = function.__kwdefaults__

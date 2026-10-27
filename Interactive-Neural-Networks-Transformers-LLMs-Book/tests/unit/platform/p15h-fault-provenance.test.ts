@@ -174,7 +174,7 @@ def capture(frame,event,arg):
     if (armed and event=='return' and frame.f_code is identity_code
             and frame.f_locals.get('module') is generic and frame.f_locals.get('observe') is True
             and type(arg) is tuple and len(arg)==2):
-        observation=arg[1]
+        observation=(arg[0] if frame.f_locals.get('layouts') is not None else arg)[1]
         admitted.extend(codes[0] for identifier,codes,_ in observation[3][0] if identifier=='require')
         dispatched.extend(code for code,_,_ in observation[3][2] if code is genuine or code is donor)
     return capture

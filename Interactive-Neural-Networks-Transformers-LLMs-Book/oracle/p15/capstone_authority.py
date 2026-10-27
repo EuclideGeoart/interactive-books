@@ -119,9 +119,10 @@ def _declarations(module, path, source, *, table=None, observe=False):
         ('generalization_authority.py', 'public_tensor'): {'integer': False},
         ('iv66_exact.py', 'cli'): {'stdin': None},
         ('capstone_authority.py', '_declarations'): {'table': None, 'observe': False},
-        ('capstone_authority.py', '_identity'): {'table': None, 'observe': False},
+        ('capstone_authority.py', '_identity'): {'table': None, 'observe': False, 'layouts': None},
         ('capstone_authority.py', '_membership'): {'observe': False},
-        ('capstone_authority.py', '_support'): {'table': None, 'observe': False},
+        ('capstone_authority.py', '_support'): {'table': None, 'observe': False, 'layouts': None},
+        ('capstone_authority.py', '_observed_declarations'): {'layouts': None},
         ('iv66_exact.py', '_load_authority'): {'observe': False},
         ('iv66_exact.py', '_entry_identity'): {'observe': False},
     }
@@ -226,7 +227,7 @@ def _certificate(module, path):
     return (module, path, source, declarations, constants, imports, bindings)
 
 
-def _identity(certificate, *, table=None, observe=False):
+def _identity(certificate, *, table=None, observe=False, layouts=None):
     issuer = sys._getframe() if observe else None
     module, path, source, declarations, constants, imports, bindings = certificate
     name = module.__name__
@@ -239,7 +240,7 @@ def _identity(certificate, *, table=None, observe=False):
             or path.read_bytes() != source):
         raise ImportError('IV66 module/cache/spec/file/source identity changed.')
     _stdlib_bindings(module, path)
-    if _frozen(_identity.__kwdefaults__) != _frozen({'table': None, 'observe': False}):
+    if _frozen(_identity.__kwdefaults__) != _frozen({'table': None, 'observe': False, 'layouts': None}):
         raise ImportError('IV66 function/code/defaults/globals differ: _identity')
     if observe:
         result, checked = _declarations(module, path, source, table=table, observe=True)
@@ -265,9 +266,14 @@ def _identity(certificate, *, table=None, observe=False):
         observation = (issuer,
                        type(path) is type(Path()) and type(__file__) is str
                        and path == Path(__file__).with_name('iv66_exact.py'),
-                       path.name,
-                       _observed_declarations(current, checked))
-        return result, observation
+                       path.name)
+        if layouts is None:
+            observed = _observed_declarations(current, checked)
+        else:
+            observed, layouts = _observed_declarations(current, checked, layouts=layouts)
+        observation += (observed,)
+        result = (result, observation)
+        return result if layouts is None else (result, layouts)
     return result
 
 
@@ -321,10 +327,10 @@ def _membership(before, owned, certificates, *, observe=False):
         return observations
 
 
-def _support(*, table=None, observe=False):
+def _support(*, table=None, observe=False, layouts=None):
     global _MODULES
     observations = ()
-    if _frozen(_support.__kwdefaults__) != _frozen({'table': None, 'observe': False}):
+    if _frozen(_support.__kwdefaults__) != _frozen({'table': None, 'observe': False, 'layouts': None}):
         raise ImportError('IV66 function/code/defaults/globals differ: _support')
     if _MODULES is not None:
         if (type(_MODULES) is not dict or list(_MODULES) != [name for name, _ in SUPPORT_SPECS]
@@ -335,7 +341,10 @@ def _support(*, table=None, observe=False):
                         for name, relative in SUPPORT_SPECS) if observe else ()
         for index, certificate in enumerate(_CERTIFICATES):
             if observe:
-                result, observation = _identity(certificate, table=table, observe=True)
+                if layouts is None:
+                    result, observation = _identity(certificate, table=table, observe=True)
+                else:
+                    (result, observation), layouts = _identity(certificate, table=table, observe=True, layouts=layouts)
                 if index >= len(targets):
                     raise ImportError('IV66 observed support membership changed.')
                 _pin_observation(observation, *targets[index])
@@ -348,7 +357,8 @@ def _support(*, table=None, observe=False):
                 _, table = _identity(certificate, table=table)
         _aliases(_MODULES)
         result = _MODULES if table is None else (_MODULES, table)
-        return (result, observations) if observe else result
+        result = (result, observations) if observe else result
+        return result if layouts is None else (result, layouts)
     root = Path(__file__).resolve().parents[1]
     before = {name: (name in sys.modules, sys.modules.get(name)) for name, _ in SUPPORT_SPECS}
     owned = []
@@ -388,7 +398,8 @@ def _support(*, table=None, observe=False):
         _CERTIFICATES.extend(certificates[name] for name, _ in SUPPORT_SPECS)
         _MODULES = modules
         result = modules if table is None else (modules, table)
-        return (result, observations) if observe else result
+        result = (result, observations) if observe else result
+        return result if layouts is None else (result, layouts)
     except BaseException:
         for name, module in reversed(owned):
             if name in sys.modules and sys.modules[name] is module:
@@ -1037,7 +1048,7 @@ def _keys(value, names, path):
 
 def _compare(actual, expected, path):
     """Expected roles are assigned by source, never by incoming numeric spelling."""
-    table, stack = (), ()
+    table, stack, layouts = (), (), ()
     _owned, _origins = _owned_provenance(), ()
     while True:
         if type(expected) is dict:
@@ -1049,7 +1060,7 @@ def _compare(actual, expected, path):
         elif type(expected) is float:
             require(type(actual) in (int, float) and -MAX_FINITE_INTEGER <= actual <= MAX_FINITE_INTEGER,
                     path+': finite WORD required.')
-            (modules, table), _origins = _support(table=table, observe=True)
+            ((modules, table), _origins), layouts = _support(table=table, observe=True, layouts=layouts)
             decoder = modules['book_iv_oracle_p15_decoder_authority']
             require(decoder.word(float(actual)) == decoder.word(expected), path+': binary64 WORD differs.')
         elif type(expected) is int:
@@ -1332,15 +1343,24 @@ def _captured_bindings(namespace):
     return namespace, bindings
 
 
-def _observed_declarations(declarations, checked_codes):
+def _observed_declarations(declarations, checked_codes, *, layouts=None):
     definitions = tuple((identifier, _nested_codes(actual), namespace)
                         for identifier, actual, _, namespace in checked_codes)
     namespace = None if not definitions else definitions[0][2]
     classes = tuple((item[0], item[1], namespace) for item in declarations if len(item) == 4)
-    dispatch = tuple((actual, namespace, _call_sites(expected))
-                     for _, actual_root, expected_root, namespace in checked_codes
-                     for actual, expected in zip(_nested_codes(actual_root), _nested_codes(expected_root)))
-    return definitions, classes, dispatch, _captured_bindings(namespace)
+    dispatch = ()
+    for _, actual_root, expected_root, namespace in checked_codes:
+        for actual, expected in zip(_nested_codes(actual_root), _nested_codes(expected_root)):
+            sites = None
+            if layouts is not None:
+                sites = next((value for code, value in layouts if code is expected), None)
+            if sites is None:
+                sites = _call_sites(expected)
+                if layouts is not None:
+                    layouts += ((expected, sites),)
+            dispatch += ((actual, namespace, sites),)
+    result = definitions, classes, dispatch, _captured_bindings(namespace)
+    return result if layouts is None else (result, layouts)
 
 
 def _invocation_roots():

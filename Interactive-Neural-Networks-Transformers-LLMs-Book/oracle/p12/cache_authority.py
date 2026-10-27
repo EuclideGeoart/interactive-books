@@ -225,7 +225,12 @@ def library(actual, operand, name, memo, path):
     """Conditional all-library4ulp at the ACTUAL operand, no fitted epsilon."""
     point, argument = fraction(actual), fraction(operand)
     lo, hi = elementary_bounds(operand, name)
-    loq, hiq = Q(lo), Q(hi)
+    if (lo <= 0 <= hi and (lo.is_zero() or lo.adjusted() < -1075)
+            and (hi.is_zero() or hi.adjusted() < -1075)):
+        # The expanded intervals contain the same finite binary64 grid points.
+        loq = hiq = Q(0)
+    else:
+        loq, hiq = Q(lo), Q(hi)
     allowance = 4*max(ulp(_rn.rn(loq)), ulp(_rn.rn(hiq)))
     require(loq-allowance <= point <= hiq+allowance, path+': outside conditional four-ulp library premise.')
     key = (name, argument)

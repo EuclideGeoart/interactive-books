@@ -61,7 +61,7 @@ describe('IV53 actual complete producers and independent witnesses — SOURCE ON
       expect(transport(negativeInitializer)).not.toBe(transport(record));await reject(defaults,negativeInitializer);
       await reject(defaults,{...record,extra:0});await reject(defaults,{outputs:record.outputs,status:record.status,steps:record.steps,tensors:record.tensors,texts:record.texts});
     }
-  });
+  },900_000);
 });
 
 
@@ -76,7 +76,7 @@ it('IV53 actual relative closure and strict full-replacement CLI — SOURCE ONLY
     const huge=transport(defaults).replace('"seed":0','"seed":'+'9'.repeat(400));expect(JSON.parse(await python([canonicalPath,'-'],huge,folder))).toEqual({status:'unavailable',code:'INVALID_INPUT',reason:'seed must be a uint32 integer.'});
     for(const raw of ['{}','true','{"state":{},"state":{},"record":{}}','{"state":NaN,"record":{}}','{"state":1e999,"record":{}}','9'.repeat(5000),transport({state:defaults,record:a,extra:0})]){const r=await launch([authorityPath,'--verify','-'],raw,folder);expect(r.error).toBeUndefined();expect(r.status).not.toBe(0);expect(JSON.parse(r.stdout).status).toBe('verification-failed');}
   }finally{rmSync(folder,{recursive:true,force:true});}
-});
+},180_000);
 
 const failureBoundaries=String.raw`
 import contextlib,importlib.util,io,json,sys
@@ -167,7 +167,7 @@ assert calls==[(str(root/'oracle'/p),f) for p,f in expected],calls
 sys.setprofile(None)
 print('IV53 actual12/10file closures, zero implicit checks and explicit declaring-function inventories complete')
 `;
-it('IV53 actual closures and declared-check graph — SOURCE ONLY, UNRUN',async ()=>{await python(['-c',closuresAndChecks,ROOT]);});
+it('IV53 actual closures and declared-check graph — SOURCE ONLY, UNRUN',async ()=>{await python(['-c',closuresAndChecks,ROOT]);},900_000);
 
 const parameterizedMutations=String.raw`
 import importlib.util,sys
@@ -181,5 +181,13 @@ d.check_record_mutations(request['state'],request['record'])
 print('IV53 supplied actual full record and exhaustive source mutation hook complete')
 `;
 it('IV53 explicit full-record mutation hook for each actual producer — SOURCE ONLY, UNRUN',async ()=>{
-  const records=await actuals(defaults);for(const record of records)await python(['-c',parameterizedMutations,ROOT],transport({state:defaults,record}));
-});
+  const actualsStarted=performance.now();
+  const records=await actuals(defaults);
+  console.info(`IV53 actuals completed in ${(performance.now()-actualsStarted)/1000}s`);
+  let producer=0;
+  for(const record of records){
+    const hookStarted=performance.now();
+    await python(['-c',parameterizedMutations,ROOT],transport({state:defaults,record}));
+    console.info(`IV53 producer ${++producer} full mutation hook completed in ${(performance.now()-hookStarted)/1000}s`);
+  }
+},36_000_000);

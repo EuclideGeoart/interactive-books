@@ -1,5 +1,5 @@
 {
-  "status": "PAUSED_AT_HUMAN_REQUEST_NOT_ACCEPTED",
+  "status": "IN_PROGRESS_NOT_ACCEPTED",
   "created": "2026-10-27T01:36:03.610947+00:00",
   "branch": "feature/book-iv-implementation",
   "baseCommit": "8644c3fd2bad1352e5373ada68979a2b52859f7d",
@@ -1463,5 +1463,329 @@
     "profile": "500 genuine H guards bounded diagnostic10.595s/49156KiB; call_sites7.635s cumulative; immutable-layout reuse permitted in principle but NOT implemented.",
     "processes": "All Book IV jobs/server stopped; lock free; all subagents closed.",
     "integrity": "Implementation/test/config hash924files matches last tested working source; shutdown commit includes later documentation. Protected tracked trees/working files/main checked unchanged."
+  },
+  "continuation20261027_1100": {
+    "baselineHead": "0b0fd3fa333367f82cb490b40bccae5f17e3f6dd",
+    "strict": {
+      "files": 560,
+      "errors": 0,
+      "warnings": 0,
+      "hints": 33,
+      "sourceSignature": "6df974991e10caca9c23f90c3d666be821d5397940b0b67ff8961de96af3b291"
+    },
+    "partModels": {
+      "tests": 1922,
+      "files": 113,
+      "failed": 0,
+      "sourceSignature": "980ce30dc444ce0f957687587b78e38179bc864cfc1ffce7b59aa3d968060890",
+      "priorFailureRetained": true
+    },
+    "physicalBaseline": {
+      "entries": 82979,
+      "signature": "0fd3f448797787f54f3432967841dc794be10b72502fe487375e72d03ed1bb8b",
+      "historicallyPristineClaim": false
+    },
+    "appliedLayoutSource": {
+      "oracle/p15/capstone_authority.py": "0166ee0c22505b472e62669dfe83077bfae8a855e97a05ba1ab591257923c699",
+      "oracle/p15/iv66_exact.py": "1da38f02f2313708955761baf3d7d3e2ae5c1984c802cbeed453443ad59565b1",
+      "tests/unit/platform/p15h-compilation-reuse.test.ts": "a9fd6f5570eb7a62d2429bdfb47221d117697a54bc4c0d1bc2dec1a6247c593e",
+      "tests/unit/platform/p15h-layout-reuse.test.ts": "37f171a5e6226c0be56c2fc580e6be99812a7f38b89baaa0df5f0591f1bbb197"
+    },
+    "layoutRuntime": "52_OF_52_PASSED",
+    "fullAcceptance": "PENDING",
+    "sourceApprovedTestCorrections": {
+      "layoutTest": "93f8547c586d2cbcaca7ad945c805365440494d05fbcdaf009b6fb97e04437f9",
+      "faultTraceTest": "d1bb087bc86e30e692fcd58080595d54174ebc8372806adac159a795c5e6bcae"
+    },
+    "runReceiptReferences": [
+      {
+        "path": "validation-results/stabilization-2026-10-25/2026-10-27T10-57-10.602600+00-00-continuation-strict-checkpoint.json",
+        "sha256": "2225b174907084a7054c97e6f4899b00dae77a0fd689471c500f592d66b24c77",
+        "status": "PASSED"
+      },
+      {
+        "path": "validation-results/stabilization-2026-10-25/2026-10-27T10-59-02.617457+00-00-continuation-all-part-models.json",
+        "sha256": "96639768fafdad4403582ee0f6560088e85b9db7886a6dec688f68703876bc5e",
+        "status": "FAILED"
+      },
+      {
+        "path": "validation-results/stabilization-2026-10-25/2026-10-27T11-01-23.524701+00-00-continuation-iv55-first500-profile.json",
+        "sha256": "d08b50ad3d465c7d67eb4dc0bac6ab8a0d517ceffe0ad404e8eca8930f0cefd9",
+        "status": "PASSED"
+      },
+      {
+        "path": "validation-results/stabilization-2026-10-25/2026-10-27T11-03-49.186934+00-00-continuation-all-part-models-after-iv55-transport.json",
+        "sha256": "fc81275e0cfffa5d7a25c673c8b12447fa50f541f2aceffe3cb22c0e0b8b0b60",
+        "status": "PASSED"
+      },
+      {
+        "path": "validation-results/stabilization-2026-10-25/2026-10-27T11-07-57.134133+00-00-continuation-protected-physical-baseline.json",
+        "sha256": "d35c317a9451db8d493c41a78596f9fd1e739612c5a7854c92b46733d2a8d314",
+        "status": "PASSED"
+      },
+      {
+        "path": "validation-results/stabilization-2026-10-25/2026-10-27T11-09-52.973649+00-00-h-layout-new-regressions.json",
+        "sha256": "80464709c4c6a0aaeca5da4dece4a399a0d097da7c10f6dac4367f2e5b4329a4",
+        "status": "FAILED"
+      },
+      {
+        "path": "validation-results/stabilization-2026-10-25/2026-10-27T11-10-56.273637+00-00-h-layout-retained36-regressions.json",
+        "sha256": "96e3b1c39a2bd171567c313a8c699086ca76bf0141ea9ef300e138057f504a90",
+        "status": "FAILED"
+      }
+    ],
+    "layoutRuntimeSourceSignature": "72f2ab05fa43675d883fc70dfd09198216af6caf9ee1ab695693fd55e870a72b",
+    "fourWholeAdmissions": [
+      {
+        "label": "default",
+        "producer": "actual-node",
+        "wallSeconds": 83.33412209900007,
+        "processCpuSeconds": 39.009395067,
+        "peakRSSKiB": 46804,
+        "gcCollectionDeltas": [
+          6108,
+          556,
+          50
+        ],
+        "trackedFramesBefore": 0,
+        "trackedFramesAfter": 98,
+        "gcCollectSeconds": 0.018736346999958187,
+        "gcCollected": 31853,
+        "trackedFramesAfterCollect": 0,
+        "recordFrames": 317,
+        "verifiedFrames": 317,
+        "packetSHA256": "7fe8b02a3c49757f2da7d7df2ce92215db59f62fded8bcd3ee4987b0d530ba8d",
+        "report": {
+          "status": "verified",
+          "chapter": "IV-66",
+          "scope": "complete-ordered-public-record",
+          "frames": 317,
+          "tensors": 257,
+          "outputs": 1309,
+          "texts": 80
+        }
+      },
+      {
+        "label": "default",
+        "producer": "canonical",
+        "wallSeconds": 80.98017206300028,
+        "processCpuSeconds": 39.082039899,
+        "peakRSSKiB": 47200,
+        "gcCollectionDeltas": [
+          6108,
+          556,
+          50
+        ],
+        "trackedFramesBefore": 0,
+        "trackedFramesAfter": 98,
+        "gcCollectSeconds": 0.019152725000367354,
+        "gcCollected": 31853,
+        "trackedFramesAfterCollect": 0,
+        "recordFrames": 317,
+        "verifiedFrames": 317,
+        "packetSHA256": "2fef53349d745b339c0d948f2bedd2066c873efbbdae4b2073ef42b8f0f41494",
+        "report": {
+          "status": "verified",
+          "chapter": "IV-66",
+          "scope": "complete-ordered-public-record",
+          "frames": 317,
+          "tensors": 257,
+          "outputs": 1309,
+          "texts": 80
+        }
+      },
+      {
+        "label": "forced510",
+        "producer": "actual-node",
+        "wallSeconds": 134.66927536000003,
+        "processCpuSeconds": 65.198621993,
+        "peakRSSKiB": 49092,
+        "gcCollectionDeltas": [
+          10276,
+          935,
+          85
+        ],
+        "trackedFramesBefore": 0,
+        "trackedFramesAfter": 32,
+        "gcCollectSeconds": 0.008334917999945901,
+        "gcCollected": 12003,
+        "trackedFramesAfterCollect": 0,
+        "recordFrames": 510,
+        "verifiedFrames": 510,
+        "packetSHA256": "797fa105f158b13f017530a2fdcc7f86cba689521b9e951c4e69bc60ff296e63",
+        "report": {
+          "status": "verified",
+          "chapter": "IV-66",
+          "scope": "complete-ordered-public-record",
+          "frames": 510,
+          "tensors": 267,
+          "outputs": 2106,
+          "texts": 80
+        }
+      },
+      {
+        "label": "forced510",
+        "producer": "canonical",
+        "wallSeconds": 130.37351850399955,
+        "processCpuSeconds": 65.98579392799999,
+        "peakRSSKiB": 49372,
+        "gcCollectionDeltas": [
+          10276,
+          935,
+          85
+        ],
+        "trackedFramesBefore": 0,
+        "trackedFramesAfter": 32,
+        "gcCollectSeconds": 0.004424478999681014,
+        "gcCollected": 12003,
+        "trackedFramesAfterCollect": 0,
+        "recordFrames": 510,
+        "verifiedFrames": 510,
+        "packetSHA256": "87b2c3e78e627bd6bcd83183bd17dfa220a4a8613780d6efc7732eb6b6bbaaf5",
+        "report": {
+          "status": "verified",
+          "chapter": "IV-66",
+          "scope": "complete-ordered-public-record",
+          "frames": 510,
+          "tensors": 267,
+          "outputs": 2106,
+          "texts": 80
+        }
+      }
+    ],
+    "layoutBoundedProfile": {
+      "status": "BOUNDED_PROFILE_NOT_FULL_ADMISSION",
+      "successfulGuards": 500,
+      "seconds": 6.612424054999792,
+      "peakRSSKiB": 49428,
+      "packetSHA256": "7fe8b02a3c49757f2da7d7df2ce92215db59f62fded8bcd3ee4987b0d530ba8d",
+      "harnessSHA256": "636aa7832918cc2b0d060dff180c8563e9e27681ab7561db2391fff8773d403a",
+      "authoritySHA256": "0166ee0c22505b472e62669dfe83077bfae8a855e97a05ba1ab591257923c699"
+    },
+    "sharedUnits": {
+      "files": 23,
+      "tests": 147,
+      "failed": 0
+    },
+    "lateFive": {
+      "passed": 170,
+      "failed": 4,
+      "completedFiles": [
+        "p13a",
+        "p13d",
+        "p14c",
+        "p14d"
+      ],
+      "remaining": "p13c3nonhookmeasurementcases+fullbothproducerhook",
+      "fullHookBudget": "UNSELECTED_PENDING_PROFILE"
+    },
+    "teachingFixes": {
+      "IV06_IV07": "CLIonlydeclaredfields/directderiveignores extras",
+      "IV08": "idealrealgradientdirection versus roundedstoredvalue",
+      "numericalModelUnchanged": true,
+      "newFocusedBrowserRegression": "UNRUN"
+    },
+    "strictAfterTeaching": {
+      "files": 561,
+      "errors": 0,
+      "warnings": 0,
+      "hints": 33,
+      "sourceSignature": "8480440cbe5705acd219142342a9c34e9fc9c6dd850fa69306c50151645c0cb3"
+    }
+  },
+  "continuation20261027_1234": {
+    "status": "IN_PROGRESS_NOT_ACCEPTED",
+    "iv08Browser": "root6/6,subpath6/6; source475f011e",
+    "builds": "70pages each root/subpath; source475f011e",
+    "decimalGrid": {
+      "authoritySHA256": "3252dc4a5c122c8b928d82ebd52eec6b80c88d3639b071b835e71c726392413b",
+      "testSHA256": "409453b3866f2bebad638d86863b45e27d2a9e4095d272927405f1e9c6614ebc",
+      "state": "SOURCE_APPROVED_APPLIED_RUNTIME_PENDING"
+    },
+    "partVISource": "numerical/presentation gap closure reports archived; runtime acceptance deferred"
+  },
+  "continuation20261027_1243": {
+    "status": "IN_PROGRESS_NOT_ACCEPTED",
+    "testedSourceSignature": "5abd4f0881682ee6ea26fe6b7f8b3389d363b70d738770f48e4489ce1cea850b",
+    "decimalBoundaries": "4/4normal/-O",
+    "retainedP12andIV53": "4/4 scoped;118filterednotexecuted",
+    "strict": "562files/0errors/0warnings/33hints",
+    "iv53WholeAdmissions": {
+      "canonicalCaptureSeconds": 0.6460827860009886,
+      "canonicalOutputSHA256": "a96b2701a1d981798513a667416b10461b1ec7109f988aa4aca106c807a9eb58",
+      "admissions": {
+        "node": {
+          "seconds": 0.5497746319997532,
+          "packetSHA256": "3a61e6bfea846dae8decd32d6e48c9ea225270b62cb17a0b040168df389e5f61",
+          "reportSHA256": "e6190280eb846a8ec4604f62a1c1a7c7533e82451095e5a5c51390a4456b5377",
+          "report": {
+            "status": "verified",
+            "chapter": "IV-53",
+            "scope": "complete-ordered-public-record",
+            "frames": 496,
+            "tensors": 389,
+            "summaries": 67,
+            "texts": 49,
+            "conditionalPremises": [
+              "separate binary64 RN-even +,-,*,/; gradual underflow; no FMA; explicit IEEE zero signs",
+              "actual sqrt/exp/log outcomes satisfy independent outward four-ULP elementary enclosures",
+              "sqrt preserves signed zero; exp zero is positive; log zero has the sign prescribed in FIRST",
+              "actual pow(1/2,t) equals exact dyadic 1/2,1/4,1/8 at t=1,2,3",
+              "old full encoder witness is numeric, with no stronger old zero-sign origin claim",
+              "one consistent maximum policy across all new readouts: JS Math.max (+0 wins) or Python first maximum; ordered-operand repetitions have identical bits",
+              "same-backend deterministic operation order; no cross-language bit-identity assertion"
+            ],
+            "maximumPolicies": [
+              "js",
+              "python"
+            ]
+          }
+        },
+        "python": {
+          "seconds": 0.5370516880011564,
+          "packetSHA256": "9875a445014c807c9195e334ef102cb2bd67f11421661e911fb922687113945f",
+          "reportSHA256": "e6190280eb846a8ec4604f62a1c1a7c7533e82451095e5a5c51390a4456b5377",
+          "report": {
+            "status": "verified",
+            "chapter": "IV-53",
+            "scope": "complete-ordered-public-record",
+            "frames": 496,
+            "tensors": 389,
+            "summaries": 67,
+            "texts": 49,
+            "conditionalPremises": [
+              "separate binary64 RN-even +,-,*,/; gradual underflow; no FMA; explicit IEEE zero signs",
+              "actual sqrt/exp/log outcomes satisfy independent outward four-ULP elementary enclosures",
+              "sqrt preserves signed zero; exp zero is positive; log zero has the sign prescribed in FIRST",
+              "actual pow(1/2,t) equals exact dyadic 1/2,1/4,1/8 at t=1,2,3",
+              "old full encoder witness is numeric, with no stronger old zero-sign origin claim",
+              "one consistent maximum policy across all new readouts: JS Math.max (+0 wins) or Python first maximum; ordered-operand repetitions have identical bits",
+              "same-backend deterministic operation order; no cross-language bit-identity assertion"
+            ],
+            "maximumPolicies": [
+              "js",
+              "python"
+            ]
+          }
+        }
+      }
+    },
+    "iv53Bounded20": {
+      "wallSeconds": 12.660765820999586,
+      "cpuSeconds": 7.818338774,
+      "status": "NOT_FULL_HOOK"
+    },
+    "iv53HookCaseBudget": {
+      "milliseconds": 36000000,
+      "state": "APPLIED_UNRUN",
+      "testSHA256": "d4a433784d2d48b7f771693cda754ddd3363eadfe4c76a0da4e4b61689e8c7c1",
+      "reason": "measured20sample and15721sites*2 sourceprojection5.53h, finite10h scopedallowance; no numeric changes"
+    },
+    "browserSourceCount": {
+      "perMount": 3834,
+      "files": 70,
+      "projects": 6,
+      "status": "ENUMERATED_NOT_EXECUTED"
+    }
   }
 }

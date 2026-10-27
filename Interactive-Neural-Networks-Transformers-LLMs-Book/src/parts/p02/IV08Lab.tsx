@@ -126,10 +126,10 @@ export default function IV08Lab() {
           },
           {
             id: 'iv08-direction',
-            prompt: `At the current forward state, suppose eta were strictly positive. Which way would this computed SGD step move b2?`,
+            prompt: `At the current forward state, suppose eta were strictly positive. In ideal real arithmetic, which way would this SGD step move b2?`,
             options: ['decrease', 'increase', 'stay unchanged'],
             answer: ['decrease', 'increase', 'stay unchanged'].indexOf(direction),
-            explanation: `dB2=${o.dB2}; subtracting eta*dB2 makes b2 ${direction}. The actual eta is ${state.eta}, and the actual nextB2 is ${o.nextB2}. At eta=0 the actual update is a no-op regardless of this hypothetical positive-rate direction.`,
+            explanation: `dB2=${o.dB2}; in ideal real arithmetic, subtracting eta*dB2 makes b2 ${direction}. The actual eta is ${state.eta}, and the actual stored nextB2 is ${o.nextB2}. Rounding can leave the stored value unchanged even with positive eta. At eta=0 the actual update is a no-op regardless of this hypothetical positive-rate direction.`,
           },
           {
             id: 'iv08-fresh-loss',

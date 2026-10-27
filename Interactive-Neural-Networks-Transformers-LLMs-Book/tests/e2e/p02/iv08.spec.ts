@@ -160,3 +160,22 @@ test('a selected derivative diagnostic announces a residual or an explicit kink 
   await expect(announcement(lab)).toContainText('Skipped:');
   await expect(announcement(lab)).not.toContainText('absoluteResidual');
 });
+
+test('ideal update direction is distinguished from a rounded unchanged parameter', async ({ page }) => {
+  const lab = page.locator('[data-lesson="IV-08"]');
+  for (const [name, value] of [
+    ['Input x', '0'], ['Target y', '0.9999999999999998'],
+    ['First weight w1', '0'], ['First bias b1', '-1'],
+    ['Output weight w2', '0'], ['Output bias b2', '1'], ['Learning rate eta', '0.125'],
+  ]) await lab.getByRole('spinbutton', { name, exact: true }).fill(value);
+  await lab.locator('details.tensor-inspector > summary').click();
+  const inspector = lab.locator('details.tensor-inspector');
+  const valueOf = (key: string) => inspector.locator('dl > div').filter({ has: page.locator('dt').filter({ hasText: new RegExp(`^${key}$`) }) }).locator('dd');
+  await expect(valueOf('dB2')).toHaveText(String(2 ** -52));
+  await expect(valueOf('nextB2')).toHaveText('1');
+  const question = lab.getByRole('group').filter({ hasText: 'In ideal real arithmetic' });
+  await question.getByRole('radio', { name: 'decrease', exact: true }).check();
+  await expect(question.getByRole('status')).toContainText('Correct.');
+  await expect(question.getByRole('status')).toContainText('actual stored nextB2 is 1');
+  await expect(question.getByRole('status')).toContainText('Rounding can leave the stored value unchanged even with positive eta');
+});
