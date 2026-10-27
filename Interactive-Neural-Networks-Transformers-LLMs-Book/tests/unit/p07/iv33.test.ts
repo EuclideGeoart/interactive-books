@@ -120,6 +120,49 @@ describe('IV33 complete pre-norm composition independent authority — UNRUN', (
       expect(byId(r,'Attnallowed').values).toEqual(authority.Attnallowed);
     }
   });
+  it('compares shifted conditioned full-chain output with Decimal truth',()=>{
+    for(const shift of [-10000,10000]) {
+      const state={...DEFAULT_IV33,shift},r=defined(deriveIV33,state);
+      const run=spawnSync(process.env.BOOK_PYTHON||'python3',['-E','oracle/p07/iv33_decimal.py',JSON.stringify(state)],{encoding:'utf8',timeout:2000});
+      expect(run.error).toBeUndefined(); expect(run.status,run.stderr).toBe(0);
+      const authority=JSON.parse(run.stdout), allowed=byId(r,'Attnallowed').values;
+      const count=state.B*state.H*state.T*state.T, outputCount=state.B*state.T*2;
+      for(const [id,length] of [['Attnallowed',count],['Attnscores',count],['Attnprobabilities',count],['Y',outputCount]] as const) {
+        expect(Array.isArray(authority[id])).toBe(true); expect(authority[id]).toHaveLength(length);
+        expect(byId(r,id).values).toHaveLength(length);
+      }
+      expect(authority.condition.outputScale).toHaveLength(outputCount);
+      expect(authority.condition.shiftDownstream).toHaveLength(outputCount);
+      expect(typeof authority.condition.chain).toBe('string'); expect(Number.isFinite(Number(authority.condition.chain))).toBe(true); expect(Number(authority.condition.chain)).toBeGreaterThan(0);
+      expect(authority.Attnallowed.every((v: unknown)=>typeof v==='boolean')).toBe(true);
+      for(const id of ['Attnscores','Attnprobabilities','Y']) expect(authority[id].every((v: unknown)=>typeof v==='string' && v.trim()!=='' && Number.isFinite(Number(v)))).toBe(true);
+      for(const id of ['outputScale','shiftDownstream']) expect(authority.condition[id].every((v: unknown)=>typeof v==='string' && v.trim()!=='' && Number.isFinite(Number(v)) && Number(v)>=0)).toBe(true);
+      expect(authority.Attnprobabilities.some((v: string,i: number)=>allowed[i] && Number(v)>0)).toBe(true);
+      expect(allowed).toEqual(authority.Attnallowed);
+      const logits=(authority.Attnscores as string[]).map(s=>Number(s)+state.shift);
+      const shiftBudgets=Array.from({length:state.B*state.H*state.T},(_,row)=>{
+        const start=row*state.T, rowLogits=logits.slice(start,start+state.T).filter((_,i)=>authority.Attnallowed[start+i]);
+        expect(rowLogits.length).toBeGreaterThan(0);
+        return 128*Number.EPSILON+8*Number.EPSILON*(1+Math.max(...rowLogits.map(Math.abs)));
+      });
+      (authority.Attnprobabilities as string[]).map(Number).forEach((e,n)=>{
+        const actual=values(r,'Attnprobabilities')[n], shiftBudget=shiftBudgets[Math.floor(n/state.T)];
+        expect(Number.isFinite(actual)).toBe(true);
+        if(!allowed[n]) { expect(e).toBe(0); expect(actual).toBe(0); }
+        else if(e<1e-12) {
+          expect(e).toBeGreaterThan(0);
+          expect(actual).not.toBe(0);
+          expect(Math.abs(actual-e)).toBeLessThanOrEqual((EPS*Math.max(1,Number(authority.condition.chain))+shiftBudget)*e);
+        } else expect(Math.abs(actual-e)).toBeLessThanOrEqual(EPS*Math.max(1,Number(authority.condition.chain))+shiftBudget);
+      });
+      (authority.Y as string[]).map(Number).forEach((e,n)=>{
+        const scale=Math.max(1,Number(authority.condition.outputScale[n]));
+        const budget=EPS*Math.max(1,Number(authority.condition.chain))*scale+Number(authority.condition.shiftDownstream[n]);
+        expect(Number.isFinite(values(r,'Y')[n])).toBe(true);
+        expect(Math.abs(values(r,'Y')[n]-e)).toBeLessThanOrEqual(budget);
+      });
+    }
+  });
   it('owns detached results and rejects all hand invalid cases',()=>{
     detachedTrace(deriveIV33,{...DEFAULT_IV33},{x000:1});
     for(const patch of fixture.badPatches) expect(deriveIV33({...DEFAULT_IV33,...patch}).status).toBe('unavailable');

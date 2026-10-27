@@ -10,7 +10,7 @@ export const picker = (lab: Locator) => lab.getByLabel('Calculation step', { exa
 export const questions = (lab: Locator) => lab.locator('fieldset[data-question]');
 export const choice = (lab: Locator, key: string) => lab.locator(`select[name="${key}"]`);
 export const textControl = (lab: Locator, key: 'corpus' | 'text') => lab.getByRole('textbox', {
-  name: `${key === 'corpus' ? 'Training corpus' : 'Input text'} (exact Unicode; at most 24 UTF-8 bytes)`, exact: true,
+  name: `${key === 'corpus' ? 'Training corpus' : 'Input text'} (Unicode; at most 24 UTF-8 bytes)`, exact: true,
 });
 export async function open(details: Locator) {
   if (await details.getAttribute('open') === null) {

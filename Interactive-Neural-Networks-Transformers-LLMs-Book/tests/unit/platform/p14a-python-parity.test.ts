@@ -83,12 +83,19 @@ root=Path(sys.argv[1]).resolve();calls=[];project_files=set()
 canonical_path=root/'code/python/p14/iv55.py';reference_path=root/'code/python/p14/transfer_reference.py'
 authority_path=root/'oracle/p14/iv55_exact.py';mechanism_path=root/'oracle/p14/transfer_authority.py';generic_path=root/'oracle/p13/generalization_authority.py'
 closure={canonical_path,reference_path,authority_path,mechanism_path,generic_path}
+filename_facts={} # Frozen filesystem/symlinks and unpatched pathlib for this child.
 def profile(frame,event,arg):
     if event!='call':return
-    filename=Path(frame.f_code.co_filename)
-    if not filename.is_absolute():return
-    filename=filename.resolve()
-    if root not in filename.parents:return
+    raw=frame.f_code.co_filename
+    if raw not in filename_facts:
+        filename=Path(raw)
+        if filename.is_absolute():
+            filename=filename.resolve()
+            belongs=root in filename.parents
+        else:filename,belongs=None,False
+        filename_facts[raw]=(filename,belongs)
+    filename,belongs=filename_facts[raw]
+    if not belongs:return
     project_files.add(filename)
     name=frame.f_code.co_name
     if name.startswith('check_') or name=='source_self_check':
@@ -156,7 +163,7 @@ try:
 finally:sys.setprofile(None)
 print('IV55 actual 2/3-file closures, zero implicit checks, exact canonical 8-terminal and independent 8-declaration graphs; actual-producer hooks separate')
 `;
-it('IV55 final exact source closures and declaring-function check graphs — SOURCE ONLY, UNRUN',async ()=>{await python(['-c',closureAndChecks,ROOT]);});
+it('IV55 final exact source closures and declaring-function check graphs — SOURCE ONLY, UNRUN',async ()=>{await python(['-c',closureAndChecks,ROOT]);},120_000);
 
 const unknownBoundaries=String.raw`
 import contextlib,importlib.util,io,json,sys

@@ -10,7 +10,7 @@ export { inspector, tensorValues, clearedGrades, traceSpeech, nativeEnd };
 // DOM/model consistency is separate from D's independent codec/oracle authority.
 export const questions = (lab: Locator) => lab.locator('fieldset[data-question]');
 export const picker = (lab: Locator) => lab.getByLabel('Calculation step', { exact: true });
-export const textControl = (lab: Locator) => lab.getByRole('textbox', { name: 'Input text (exact Unicode; at most 32 UTF-8 bytes)', exact: true });
+export const textControl = (lab: Locator) => lab.getByRole('textbox', { name: 'Input text (Unicode; at most 32 UTF-8 bytes)', exact: true });
 export const choice = (lab: Locator, key: string) => lab.locator(`select[name="${key}"]`);
 export const view = (lab: Locator) => lab.locator('section[aria-label$="complete token computation"]');
 export const stream = (lab: Locator, key: string) => lab.locator(`[data-token-stream="${key}"]`);

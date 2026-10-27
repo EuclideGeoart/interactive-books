@@ -461,7 +461,7 @@ for (const previous of [
   {id:'IV-37',slug:'from-unicode-text-to-token-ids',initial:{text:'Aé🦊',eos:0},keys:['text','eos']},
   {id:'IV-38',slug:'subwords-and-vocabulary-trade-offs',initial:{text:'lower low',vocabLimit:8,eos:0},keys:['text','vocabLimit','eos']},
 ]) test(`${previous.id} optional renderer extension retains one 32-byte text field and original edited/reset state order — UNRUN`,async({page})=>{
-  const lab=await openLab(page,previous.id,previous.slug), field=lab.getByRole('textbox',{name:'Input text (exact Unicode; at most 32 UTF-8 bytes)',exact:true});
+  const lab=await openLab(page,previous.id,previous.slug), field=lab.getByRole('textbox',{name:'Input text (Unicode; at most 32 UTF-8 bytes)',exact:true});
   await expect(lab.getByRole('textbox')).toHaveCount(1); await expect(lab.locator('textarea[name="corpus"]')).toHaveCount(0);
   await expect(field).toHaveAttribute('id',`${previous.id}-text`); await expect(field).toHaveAttribute('aria-describedby',`${previous.id}-text-help`);
   expect(await field.getAttribute('maxlength')).toBeNull();
