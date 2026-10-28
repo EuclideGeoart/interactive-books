@@ -142,7 +142,8 @@ project_files=set();check_events=[];generic_seen=set();executed_codes=set();phas
 allowed_generic={'<module>','Fault','SemanticFault','SignedGraph','Fault.__init__','SemanticFault.__init__','require','finite','binary64','word','fraction',
                  'power_two','nearest_even','rn','negative','primitive','bit_exact','check_primitives'}
 # shortcut: filename caching requires fixed cwd/resolver/path mappings in these closed windows; remove if writers are added.
-observer_cwd=Path.cwd();resolved_filenames={}
+# shortcut: code memo assumes immutable code and no external set writers; remove if those windows change.
+observer_cwd=Path.cwd();resolved_filenames={};validated_codes={}
 def profile(frame,event,arg):
     if event!='call':return
     code=frame.f_code
@@ -151,12 +152,13 @@ def profile(frame,event,arg):
         path=Path(raw_filename)
         resolved_filenames[raw_filename]=path.resolve() if path.is_absolute() and path.is_relative_to(root) else None
     filename=resolved_filenames[raw_filename]
-    if filename is not None:
+    if filename is not None and id(code) not in validated_codes:
         project_files.add(filename);executed_codes.add(code)
         ensure(filename in (cp,ap,gp),'Unexpected project closure: '+str(filename))
         if filename==gp:
             generic_seen.add(code.co_qualname)
             ensure(code.co_qualname in allowed_generic,'Legacy IV54 task code executed: '+code.co_qualname)
+        validated_codes[id(code)]=code
     if phase=='ordinary' and code in check_codes:check_events.append(code)
     label=watched.get(id(code)) if 'watched' in globals() else None
     if phase=='explicit' and label is not None:
