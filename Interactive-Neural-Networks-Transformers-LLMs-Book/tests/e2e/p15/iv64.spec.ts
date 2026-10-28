@@ -28,6 +28,7 @@ async function load(page: Page) {
   await page.goto(`chapters/${slug}/`);
   const lab = page.locator('.lesson-lab[data-lesson="IV-64"]');
   await expect(lab).toHaveCount(1); await expect(lab).toBeVisible();
+  await lab.locator('xpath=ancestor::astro-island[1][not(@ssr)]').waitFor({state:'attached'});
   return lab; // Deliberately no Reset: initial NOT_MEASURED must be observable.
 }
 async function open(details: Locator) {

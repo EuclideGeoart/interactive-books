@@ -16,12 +16,12 @@ test('IV-16 actual row sharing, tensor shape, complete trace, controls, reset an
   await expect(selected.locator('tbody tr').nth(0).locator('td').nth(2)).toHaveText('2');
   await expect(selected.locator('tbody tr').nth(2).locator('td').nth(2)).toHaveText('2');
   await expect(selected.locator('tbody tr').nth(1).locator('td').nth(2)).toHaveText('1');
-  await lab.getByLabel('Batch size B', { exact: true }).selectOption('2');
+  await lab.getByRole('combobox', { name: 'Batch size B', exact: true }).selectOption('2');
   await expect(output(lab, 'lookupCount')).toHaveText('6');
   expect(await tensorValues(lab, 'X')).toEqual([2, 1, 1, 0, 2, 1, 0, 1, 2, 1, 1, 0]);
-  await lab.getByLabel('Positions per sequence T', { exact: true }).selectOption('1');
+  await lab.getByRole('combobox', { name: 'Positions per sequence T', exact: true }).selectOption('1');
   await expect(output(lab, 'lookupCount')).toHaveText('2'); expect(await tensorValues(lab, 'X')).toEqual([2, 1, 0, 1]);
-  await lab.getByLabel('ID at batch 1, position 0 (validated even if inactive)', { exact: true }).selectOption('0');
+  await lab.getByRole('combobox', { name: 'ID at batch 1, position 0 (validated even if inactive)', exact: true }).selectOption('0');
   expect(await tensorValues(lab, 'X')).toEqual([2, 1, 1, 0]);
   await expect(await metric(lab, 'x100')).toHaveText('1');
   await lab.getByLabel('E row 2 (sun), feature 0', { exact: true }).fill('4.01');

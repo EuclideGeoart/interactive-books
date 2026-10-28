@@ -25,6 +25,7 @@ for(const chapter of plan.chapters){
     await expect(page.getByRole('heading',{level:1})).toHaveText(chapter.title);
     const lab=page.locator(`[data-lesson="${chapter.id}"]`);
     await expect(lab).toHaveCount(1);await expect(lab).toBeVisible();
+    await lab.locator('xpath=ancestor::astro-island[1][not(@ssr)]').waitFor({state:'attached'});
     const questions=lab.getByRole('region',{name:'Five graded exercises',exact:true}).getByRole('group');await expect(questions).toHaveCount(5);
     for(let i=0;i<5;i++){
       const question=questions.nth(i);await question.getByRole('radio').first().check();

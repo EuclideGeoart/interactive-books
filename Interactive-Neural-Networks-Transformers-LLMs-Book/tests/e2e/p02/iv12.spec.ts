@@ -5,7 +5,7 @@ test('IV-12 full-batch versus ordered single-sample paths, fresh losses and star
   const lab = await openLab(page, 'IV-12', 'gradient-descent-sgd-and-mini-batches');
   await uniqueOutputSelectors(lab);
   await expect(lab.getByRole('spinbutton')).toHaveCount(3);
-  await expect(lab.getByLabel('Batch size', { exact: true })).toHaveValue('2');
+  await expect(lab.getByRole('combobox', { name: 'Batch size', exact: true })).toHaveValue('2');
   const summary = lab.getByLabel('Complete results from starting inputs', { exact: true });
   expect(await summary.locator('output[data-output]').evaluateAll(elements => elements.map(element => element.getAttribute('data-output'))))
     .toEqual(['finalW', 'finalLoss', 'initialLoss', 'totalLossChange']);
@@ -35,7 +35,7 @@ test('IV-12 full-batch versus ordered single-sample paths, fresh losses and star
   await expect(output(lab, 'finalLoss')).toHaveText('0.25');
 
   await lab.getByRole('button', { name: 'Reset example', exact: true }).click();
-  await lab.getByLabel('Batch size', { exact: true }).selectOption('1');
+  await lab.getByRole('combobox', { name: 'Batch size', exact: true }).selectOption('1');
   await expect(output(lab, 'path_1_w')).toHaveText('0.25');
   await expect(output(lab, 'path_1_loss')).toHaveText('0.203125');
   await expect(output(lab, 'path_2_w')).toHaveText('0');
@@ -45,7 +45,7 @@ test('IV-12 full-batch versus ordered single-sample paths, fresh losses and star
   await selectStep(lab, 'Update 2: samples 1');
   await expect(output(lab, 'trace_update_2_batchLoss')).toHaveText('0.125');
   await expect(output(lab, 'trace_update_2_fullLossAfter')).toHaveText('0.25');
-  await lab.getByLabel('Single-sample order', { exact: true }).selectOption('1');
+  await lab.getByRole('combobox', { name: 'Single-sample order', exact: true }).selectOption('1');
   await expect(lab.getByLabel('Calculation step', { exact: true })).toHaveValue('0');
   await expect(output(lab, 'path_1_w')).toHaveText('0');
   await expect(output(lab, 'path_2_w')).toHaveText('0.25');
@@ -67,8 +67,8 @@ test('IV-12 full-batch versus ordered single-sample paths, fresh losses and star
   await expect(lab.getByRole('spinbutton', { name: 'Starting parameter w', exact: true })).toHaveValue('10');
   await lab.getByRole('button', { name: 'Reset example', exact: true }).click();
   await expect(output(lab, 'finalW')).toHaveText('0.171875');
-  await expect(lab.getByLabel('Batch size', { exact: true })).toHaveValue('2');
-  await expect(lab.getByLabel('Single-sample order', { exact: true })).toHaveValue('0');
+  await expect(lab.getByRole('combobox', { name: 'Batch size', exact: true })).toHaveValue('2');
+  await expect(lab.getByRole('combobox', { name: 'Single-sample order', exact: true })).toHaveValue('0');
   await expect(lab.getByLabel('Calculation step', { exact: true })).toHaveValue('0');
   await uniqueOutputSelectors(lab);
 });

@@ -6,7 +6,7 @@ test('IV-13 visible old/new optimizer memory, Adam corrections and complete rese
   const lab = await openLab(page, 'IV-13', 'momentum-adam-and-optimizer-state');
   await uniqueOutputSelectors(lab);
   await expect(lab.getByRole('spinbutton')).toHaveCount(7);
-  await expect(lab.getByLabel('Optimizer method', { exact: true })).toHaveValue('0');
+  await expect(lab.getByRole('combobox', { name: 'Optimizer method', exact: true })).toHaveValue('0');
   await expect(output(lab, 'finalW')).toHaveText('0.703125');
   await expect(output(lab, 'finalLoss')).toHaveText(String(2025 / 8192));
   await expect(output(lab, 'path_1_w')).toHaveText('0.875');
@@ -24,7 +24,7 @@ test('IV-13 visible old/new optimizer memory, Adam corrections and complete rese
   await expect(lab.getByRole('spinbutton', { name: 'Starting parameter w', exact: true })).toHaveValue('1');
   await expect(spoken(lab)).toContainText('velocity 1.375');
 
-  await lab.getByLabel('Optimizer method', { exact: true }).selectOption('1');
+  await lab.getByRole('combobox', { name: 'Optimizer method', exact: true }).selectOption('1');
   await expect(lab.getByLabel('Calculation step', { exact: true })).toHaveValue('0');
   await expect(output(lab, 'trace_currentW')).toHaveText('1');
   await expect(output(lab, 'path_1_w')).toHaveText(String(8 / 9));
@@ -72,7 +72,7 @@ test('IV-13 visible old/new optimizer memory, Adam corrections and complete rese
   await expect(output(lab, 'finalW')).toHaveCount(0);
   await lab.getByRole('button', { name: 'Reset example', exact: true }).click();
   await expect(lab.getByRole('alert')).toHaveCount(0);
-  await expect(lab.getByLabel('Optimizer method', { exact: true })).toHaveValue('0');
+  await expect(lab.getByRole('combobox', { name: 'Optimizer method', exact: true })).toHaveValue('0');
   await expect(lab.getByRole('spinbutton', { name: 'Starting parameter w', exact: true })).toHaveValue('1');
   await expect(lab.getByRole('spinbutton', { name: 'Learning rate eta', exact: true })).toHaveValue('0.125');
   await expect(lab.getByRole('spinbutton', { name: 'Momentum retention beta', exact: true })).toHaveValue('0.5');

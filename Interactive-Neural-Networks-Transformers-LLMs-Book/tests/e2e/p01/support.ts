@@ -3,6 +3,8 @@ export async function openLab(page:Page,id:string,slug:string){
   // Relative navigation retains the owner's BOOK_TEST_URL root or subpath.
   await page.goto(`chapters/${slug}/`);
   const lab=page.locator(`[data-lesson="${id}"]`);await expect(lab).toBeVisible();
+  // SSR controls precede their handlers; wait for this lesson to finish hydration.
+  await lab.locator('xpath=ancestor::astro-island[1][not(@ssr)]').waitFor({state:'attached'});
   await lab.getByRole('button',{name:'Reset example',exact:true}).click();return lab;
 }
 export const output=(lab:Locator,key:string)=>lab.locator(`output[data-output="${key}"]`);

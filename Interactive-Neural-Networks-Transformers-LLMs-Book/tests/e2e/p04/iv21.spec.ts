@@ -18,7 +18,7 @@ test('IV21 actual plots/table/trace alignment, signed and zero factors, gate lim
   };
   await checkAlignment();
   await selectStep(lab, 'Plain chain time 3'); await expect(traceSpeech(lab)).toContainText('sensitivity 0.125');
-  await lab.getByLabel('Shared recurrent multiplier alpha', { exact: true }).fill('-0.5'); await lab.getByLabel('Actual time steps T', { exact: true }).selectOption('3');
+  await lab.getByLabel('Shared recurrent multiplier alpha', { exact: true }).fill('-0.5'); await lab.getByRole('combobox', { name: 'Actual time steps T', exact: true }).selectOption('3');
   await clearedGrades(lab); await expect(output(lab, 'sensitivityPlain')).toHaveText('-0.125');
   expect(await tensorValues(lab, 'plainSensitivity')).toEqual([1, -0.5, 0.25, -0.125]); await checkAlignment();
   await lab.getByLabel('Shared recurrent multiplier alpha', { exact: true }).fill('0');
@@ -29,9 +29,9 @@ test('IV21 actual plots/table/trace alignment, signed and zero factors, gate lim
   await lab.getByLabel('Fixed retention gate f', { exact: true }).fill('1');
   expect(await tensorValues(lab, 'gateStates')).toEqual([1, 1, 1, 1]); expect(await tensorValues(lab, 'gateSensitivity')).toEqual([1, 1, 1, 1]);
   await lab.getByLabel('Shared recurrent multiplier alpha', { exact: true }).fill('2'); await lab.getByLabel('Fixed retention gate f', { exact: true }).fill('0.75');
-  await lab.getByLabel('Actual time steps T', { exact: true }).selectOption('16'); await expect(output(lab, 'sensitivityPlain')).toHaveText('65536');
+  await lab.getByRole('combobox', { name: 'Actual time steps T', exact: true }).selectOption('16'); await expect(output(lab, 'sensitivityPlain')).toHaveText('65536');
   await checkAlignment();
-  await lab.getByLabel('Actual time steps T', { exact: true }).selectOption('2'); await lab.getByLabel('Candidate activation', { exact: true }).selectOption('1');
+  await lab.getByRole('combobox', { name: 'Actual time steps T', exact: true }).selectOption('2'); await lab.getByRole('combobox', { name: 'Candidate activation', exact: true }).selectOption('1');
   await lab.getByLabel('Shared recurrent multiplier alpha', { exact: true }).fill('4'); await lab.getByLabel('Common initial state h0', { exact: true }).fill('10');
   expect(await tensorValues(lab, 'plainSensitivity')).toEqual([1, 0, 0]);
   await selectStep(lab, 'Plain chain time 1'); await expect(traceSpeech(lab)).toContainText('product 40'); await expect(traceSpeech(lab)).toContainText('activationSlope 0'); await checkAlignment();

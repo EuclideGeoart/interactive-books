@@ -14,7 +14,7 @@ test('IV-15 actual chain, L2, first-step vectors and five corrective exercises �
   const lab = await openLab(page, 'IV-15', 'initialization-regularization-and-gradient-pathologies');
   await uniqueOutputSelectors(lab);
   await expect(lab.getByRole('spinbutton')).toHaveCount(9);
-  await expect(lab.getByLabel('Activation at every layer', { exact: true })).toHaveValue('0');
+  await expect(lab.getByRole('combobox', { name: 'Activation at every layer', exact: true })).toHaveValue('0');
   for (const [key, value] of [['prediction', '0.125'], ['dataLoss', '0.0078125'], ['penalty', '0.09375'], ['objective', '0.1015625'], ['inputGradient', '0.015625']]) await expect(output(lab, key)).toHaveText(value);
   await closeText(output(lab, 'dataGradientNorm'), Math.sqrt(3) / 32);
   await closeText(output(lab, 'totalGradientNorm'), 5 * Math.sqrt(3) / 32);
@@ -81,7 +81,7 @@ test('IV-15 depth1/8, zero-weight derivatives and dynamic probe errors — autho
   await expect(chain(lab).locator('[data-chain="dW0"]')).toHaveText('-0.25');
   await expect(chain(lab).locator('[data-chain="dW1"]')).toHaveText('0');
   await expect(chain(lab).locator('[data-chain="dW2"]')).toHaveText('0');
-  await lab.getByLabel('Activation at every layer', { exact: true }).selectOption('1');
+  await lab.getByRole('combobox', { name: 'Activation at every layer', exact: true }).selectOption('1');
   await expect(chain(lab).locator('[data-chain="slope0"]')).toHaveText('0');
   await expect(chain(lab).locator('[data-chain="dW0"]')).toHaveText('0');
   await expect(chain(lab).locator('[data-chain="totalGradient1"]')).toHaveText('0.125');
@@ -99,7 +99,7 @@ test('IV-15 lambda/eta edits, saturation, invalid input and full reset — autho
   await closeText(updates(lab).locator('[data-update="adamW0"]'), 19 / 40);
   await lab.getByRole('spinbutton', { name: 'First-step learning rate eta', exact: true }).fill('0');
   for (const key of ['sgdCoupled0', 'sgdDecoupled0', 'adamCoupled0', 'adamW0']) await expect(updates(lab).locator(`[data-update="${key}"]`)).toHaveText('0.5');
-  await lab.getByLabel('Activation at every layer', { exact: true }).selectOption('2');
+  await lab.getByRole('combobox', { name: 'Activation at every layer', exact: true }).selectOption('2');
   await lab.getByRole('spinbutton', { name: 'Depth (integer layers 1–8)', exact: true }).fill('1');
   await lab.getByRole('spinbutton', { name: 'Input x', exact: true }).fill('10');
   await lab.getByRole('spinbutton', { name: 'Initialization alpha for each distinct weight', exact: true }).fill('4');
@@ -113,7 +113,7 @@ test('IV-15 lambda/eta edits, saturation, invalid input and full reset — autho
   await lab.getByRole('button', { name: 'Reset example', exact: true }).click();
   await expect(lab.getByRole('alert')).toHaveCount(0);
   for (const [key, value] of Object.entries({ x: '1', y: '0', depth: '3', alpha: '0.5', probeIndex: '0', probeDelta: '0', lambda: '0.25', eta: '0.125', epsilon: '0.125' })) await expect(lab.locator(`#IV-15-${key}`)).toHaveValue(value);
-  await expect(lab.getByLabel('Activation at every layer', { exact: true })).toHaveValue('0');
+  await expect(lab.getByRole('combobox', { name: 'Activation at every layer', exact: true })).toHaveValue('0');
   await expect(output(lab, 'objective')).toHaveText('0.1015625');
   await uniqueOutputSelectors(lab);
 });

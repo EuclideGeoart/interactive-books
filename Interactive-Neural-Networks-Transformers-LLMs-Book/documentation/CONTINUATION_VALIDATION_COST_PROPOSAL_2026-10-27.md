@@ -1,6 +1,6 @@
 # Validation cost proposal — 2026-10-27
 
-Status: PROPOSED, NOT APPROVED. The original acceptance requirements remain in force until the human explicitly changes them. This document does not change AGENTS, the original handoff, production validators, or mathematical tolerances.
+Status: APPROVED BY THE HUMAN on 2026-10-28; exact source-reviewed candidate applied. Runtime acceptance remains pending. The original acceptance requirements remain in force until the human explicitly changes them. This document does not change AGENTS, the original handoff, production validators, or mathematical tolerances.
 
 The current working tree passed the 562-file strict check with zero errors/warnings and both 70-page production builds at source signature b0c225b50fab37d8e566976da5082e352cfec509241727da3659524feaeb6421. Build success is not full acceptance.
 
@@ -39,3 +39,11 @@ A finish time still depends on the first complete browser campaigns and remainin
 ## Concrete candidate, still unapproved
 
 A TMP-only test candidate and independent source review are archived under `validation-results/stabilization-2026-10-25/source-reviews-2026-10-27/iv66-bounded-policy-proposal-unapproved/`. Candidate SHA256 `0c497b70197b9e756d224535057c55ab4484b869141e9ce28688a09e7435f4dc`; patch SHA256 `1c5a4ed6f07c28c03dfc600fba64d5b26fa17547a2f7430fe8680b0a6625e473`. Source review approved only this proposed implementation against the bounded criteria; human authorization to reduce coverage remains pending. The candidate is NOT applied. No candidate execution, equivalent-coverage claim or timing result exists. Its inherited10-minute child and100-minute outer limits remain a measurement issue; source approval does not justify an unmeasured budget increase.
+
+## Human approval and application — 2026-10-28
+
+The human explicitly answered “Approve the reviewed bounded proposal”. The exact reviewed candidate0c497b70197b9e756d224535057c55ab4484b869141e9ce28688a09e7435f4dc is now applied. Earlier proposal/unapproved statements above describe the prior checkpoint and are superseded by this dated approval. Production authority and entry hashes remain unchanged. `IV66_DEFAULT_ROOT_POLICY=exhaustive` still selects the original dense hook; ordinary acceptance now explicitly uses the approved bounded policy. Deferred dense loops are not counted as executed or equivalent coverage. All retained checks, the actual five-command runner, both full browser matrices and final reports/integrity remain required. The inherited10-minute child/100-minute case deadlines have not yet changed; measurement is still needed before a full retained-probe run.
+
+## Measured bounded-command allowance — 2026-10-28
+
+Three genuine retained public probes completed in44–50seconds each, with29.85seconds of initial baseline/planning. They do not establish completion or a bound for all47. Current test5a6f59ec47e058b29e882e22e2e617939a2fc259f1f1c24547d2ccc60a32f7cb retains the approved Python template exactly and gives only the two bounded full-root child commands90minutes. The existing100-minute outer cases and allother10-minute child defaults remain unchanged. This is a finite resource allowance; full retained-probe execution is still required. Original exhaustive-mode execution/allowance is not claimed complete.

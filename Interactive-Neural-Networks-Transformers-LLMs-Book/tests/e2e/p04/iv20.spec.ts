@@ -24,7 +24,7 @@ test('IV20 full/truncated meaning, true sums, boundary stop, fresh full update, 
   const old = [0.5, 0.5, 0, 1, 0], gradient = await tensorValues(lab, 'gradients'), next = await tensorValues(lab, 'updatedParameters');
   for (let i = 0; i < 5; i++) expect((await updateRows.nth(i).locator('td').allTextContents()).map(Number)).toEqual([old[i], gradient[i], 0.125, gradient[i] / 8, next[i]]);
   await expect(reverse.locator('tr[aria-current="true"] th')).toHaveText('2');
-  await lab.getByLabel('Backward horizon (last steps differentiated)', { exact: true }).selectOption('1');
+  await lab.getByRole('combobox', { name: 'Backward horizon (last steps differentiated)', exact: true }).selectOption('1');
   await clearedGrades(lab); await expect(lab.getByLabel('Calculation step', { exact: true })).toHaveValue('0');
   await expect(lab.locator('[data-gradient-policy="truncated"]')).toContainText('hold the current saved boundary h_cut constant');
   await expect(output(lab, 'initialLoss')).toHaveText(String(49 / 128)); await expect(output(lab, 'usedHorizon')).toHaveText('1'); await expect(output(lab, 'cut')).toHaveText('2');
@@ -42,8 +42,8 @@ test('IV20 full/truncated meaning, true sums, boundary stop, fresh full update, 
   await lab.getByLabel('Learning rate eta for one simultaneous update', { exact: true }).fill('0');
   expect(await tensorValues(lab, 'updatedParameters')).toEqual([0.5, 0.5, 0, 1, 0]); expect(await tensorValues(lab, 'updated_states')).toEqual([0, 0.5, 1.25, 0.125]);
   await expect(output(lab, 'finalLoss')).toHaveText(String(49 / 128));
-  await lab.getByLabel('Active prefix length T', { exact: true }).selectOption('1');
-  await lab.getByLabel('Backward horizon (last steps differentiated)', { exact: true }).selectOption('3');
+  await lab.getByRole('combobox', { name: 'Active prefix length T', exact: true }).selectOption('1');
+  await lab.getByRole('combobox', { name: 'Backward horizon (last steps differentiated)', exact: true }).selectOption('3');
   await expect(output(lab, 'usedHorizon')).toHaveText('1'); await expect(output(lab, 'cut')).toHaveText('0');
   await expect(lab.locator('[data-gradient-policy="full"]')).toBeVisible(); expect(await tensorValues(lab, 'initial_states')).toEqual([0, 0.5]);
   await lab.getByLabel('Fixed real target y', { exact: true }).fill('2.1'); await expect(lab.getByRole('alert')).toContainText('finite number');

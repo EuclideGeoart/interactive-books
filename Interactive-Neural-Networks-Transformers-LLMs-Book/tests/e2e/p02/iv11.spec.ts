@@ -9,7 +9,7 @@ test('IV-11 actual sweep, selected dyadic arithmetic, zeros, kinks and unresolve
   const cell = (key: string) => selected.locator(`output[data-output$="_${key}"]`);
   await uniqueOutputSelectors(lab);
   await expect(lab.getByRole('spinbutton')).toHaveCount(3);
-  await expect(lab.getByLabel('Loss mode', { exact: true })).toHaveValue('0');
+  await expect(lab.getByRole('combobox', { name: 'Loss mode', exact: true })).toHaveValue('0');
   const summary = lab.getByLabel('Complete results from starting inputs', { exact: true });
   expect(await summary.locator('output[data-output]').evaluateAll(elements => elements.map(element => element.getAttribute('data-output'))))
     .toEqual(['analyticGradient', 'selectedH', 'loss', 'selectedComparisonValid']);
@@ -42,23 +42,23 @@ test('IV-11 actual sweep, selected dyadic arithmetic, zeros, kinks and unresolve
   await expect(lab.getByLabel('Calculation step', { exact: true })).toHaveValue('0');
 
   await lab.getByRole('spinbutton', { name: 'Perturbation epsilon (h)', exact: true }).fill('1e-16');
-  await expect(diagnostic.getByRole('status')).toContainText('Step unresolved');
+  await expect(diagnostic.locator('p[role="status"]')).toContainText('Step unresolved');
   await expect(output(lab, 'selectedComparisonValid')).toHaveText('0');
   await expect(cell('central')).toContainText('Unavailable');
   await expect(cell('absResidual')).toContainText('Unavailable');
   await lab.getByRole('button', { name: 'Reset example', exact: true }).click();
-  await lab.getByLabel('Loss mode', { exact: true }).selectOption('1');
+  await lab.getByRole('combobox', { name: 'Loss mode', exact: true }).selectOption('1');
   await expect(diagnostic.locator('svg g').filter({ hasText: 'theoretical truncation magnitude=' })).toHaveCount(0);
   await lab.getByRole('spinbutton', { name: 'Parameter theta', exact: true }).fill('0');
   await lab.getByRole('spinbutton', { name: 'Target y', exact: true }).fill('1');
-  await expect(diagnostic.getByRole('status')).toContainText('Activation boundary');
+  await expect(diagnostic.locator('p[role="status"]')).toContainText('Activation boundary');
   await expect(output(lab, 'selectedComparisonValid')).toHaveText('0');
   await expect(cell('central')).toHaveText('-0.46875');
   await expect(cell('absResidual')).toContainText('Unavailable');
   await expect(cell('truncationMagnitude')).toHaveText('Not a quartic loss');
   await lab.getByRole('spinbutton', { name: 'Parameter theta', exact: true }).fill('0.0625');
   await expect(cell('central')).toHaveText('-0.6796875');
-  await expect(diagnostic.getByRole('status')).toContainText('Activation boundary');
+  await expect(diagnostic.locator('p[role="status"]')).toContainText('Activation boundary');
   await lab.getByRole('spinbutton', { name: 'Parameter theta', exact: true }).fill('0.125');
   await expect(cell('central')).toHaveText('-0.875');
   await expect(cell('absResidual')).toContainText('Unavailable');

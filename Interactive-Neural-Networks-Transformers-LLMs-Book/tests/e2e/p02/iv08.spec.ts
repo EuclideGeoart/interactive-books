@@ -22,6 +22,7 @@ async function selectStep(lab: Locator, label: string) {
 test.beforeEach(async ({ page }) => {
   await page.goto(chapter);
   await expect(page.locator('[data-lesson="IV-08"]')).toBeVisible();
+  await page.locator('[data-lesson="IV-08"]').locator('xpath=ancestor::astro-island[1][not(@ssr)]').waitFor({state:'attached'});
   await page.locator('[data-lesson="IV-08"]').getByRole('button', { name: 'Reset example', exact: true }).click();
 });
 

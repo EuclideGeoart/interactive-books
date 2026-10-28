@@ -10,7 +10,7 @@ test('IV-18 true scatter sum, simultaneous fresh history, cancellation, eta zero
   await allFiveExercises(lab, [0, 1, 2, 0, 1], [/discrete routing/, /complete initial scatter sum/, /13[/]12/, /No path touches row 1/, /contributions cancel/]);
   await selectStep(lab, 'Update 1: scatter-ADD position 2');
   await expect(traceSpeech(lab)).toHaveCount(1); await expect(traceSpeech(lab)).toContainText('runningE20 -0.3333333333333333');
-  await lab.getByLabel('Number of simultaneous SGD steps', { exact: true }).selectOption('3');
+  await lab.getByRole('combobox', { name: 'Number of simultaneous SGD steps', exact: true }).selectOption('3');
   await expect(lab.getByLabel('Calculation step', { exact: true })).toHaveValue('0'); await clearedGrades(lab);
   const history = await tensorValues(lab, 'EHistory'), losses = await tensorValues(lab, 'lossHistory');
   expect(history).toHaveLength(24); expect(losses).toHaveLength(4);
@@ -25,8 +25,8 @@ test('IV-18 true scatter sum, simultaneous fresh history, cancellation, eta zero
   expect(await tensorValues(lab, 'finalE')).toEqual([1, 0, 0, 1, 1, 1]); expect(await tensorValues(lab, 'finalU')).toEqual([1, 0]);
   expect(await tensorValues(lab, 'lossHistory')).toEqual(Array(4).fill(startingLoss)); await expect(output(lab, 'updatedRows')).toHaveText('0');
   await lab.getByRole('button', { name: 'Reset example', exact: true }).click();
-  await lab.getByLabel('Active position count T', { exact: true }).selectOption('2');
-  await lab.getByLabel('Position 1 ID (validated even if inactive)', { exact: true }).selectOption('2');
+  await lab.getByRole('combobox', { name: 'Active position count T', exact: true }).selectOption('2');
+  await lab.getByRole('combobox', { name: 'Position 1 ID (validated even if inactive)', exact: true }).selectOption('2');
   expect(await tensorValues(lab, 'step1_dE')).toEqual([0, 0, 0, 0, 0, 0]); expect(await tensorValues(lab, 'step1_dU')).toEqual([0, 0]);
   await expect(await metric(lab, 'dB')).toHaveText('0'); await expect(output(lab, 'updatedRows')).toHaveText('0');
   expect(await tensorValues(lab, 'finalE')).toEqual([1, 0, 0, 1, 1, 1]);

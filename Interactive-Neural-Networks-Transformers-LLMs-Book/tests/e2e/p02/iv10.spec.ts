@@ -5,7 +5,7 @@ test('IV-10 raw sample tables, objective scaling, independent VJP/JVP and trace 
   const lab = await openLab(page, 'IV-10', 'jacobians-vjps-and-batch-gradients');
   await uniqueOutputSelectors(lab);
   await expect(lab.getByRole('spinbutton')).toHaveCount(18);
-  await expect(lab.getByLabel('Batch objective reduction', { exact: true })).toHaveValue('1');
+  await expect(lab.getByRole('combobox', { name: 'Batch objective reduction', exact: true })).toHaveValue('1');
   const summary = lab.getByLabel('Complete results from starting inputs', { exact: true });
   expect(await summary.locator('output[data-output]').evaluateAll(elements => elements.map(element => element.getAttribute('data-output'))))
     .toEqual(['loss', 'reductionFactor', 'vjp0', 'jvp0']);
@@ -33,7 +33,7 @@ test('IV-10 raw sample tables, objective scaling, independent VJP/JVP and trace 
   await lab.getByRole('button', { name: 'Previous step', exact: true }).click();
   await expect(spoken(lab)).toContainText('dW01 5.75');
 
-  await lab.getByLabel('Batch objective reduction', { exact: true }).selectOption('0');
+  await lab.getByRole('combobox', { name: 'Batch objective reduction', exact: true }).selectOption('0');
   await expect(lab.getByLabel('Calculation step', { exact: true })).toHaveValue('0');
   await expect(spoken(lab)).toContainText('Convert column-map weights to row-batch weights');
   await expect(output(lab, 'loss')).toHaveText('18.5625');
@@ -79,7 +79,7 @@ test('IV-10 raw sample tables, objective scaling, independent VJP/JVP and trace 
   await lab.getByRole('button', { name: 'Reset example', exact: true }).click();
   await expect(lab.getByRole('alert')).toHaveCount(0);
   await expect(output(lab, 'loss')).toHaveText('9.28125');
-  await expect(lab.getByLabel('Batch objective reduction', { exact: true })).toHaveValue('1');
+  await expect(lab.getByRole('combobox', { name: 'Batch objective reduction', exact: true })).toHaveValue('1');
   await expect(lab.getByRole('spinbutton', { name: 'Independent VJP row seed g0', exact: true })).toHaveValue('1');
   await expect(lab.getByLabel('Calculation step', { exact: true })).toHaveValue('0');
   await uniqueOutputSelectors(lab);

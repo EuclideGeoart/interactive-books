@@ -7,8 +7,10 @@ import {DEFAULT_IV66,deriveIV66} from '../../../src/parts/p15/model/iv66';
 import {capstoneTrace,evaluateCapstone} from '../../../src/parts/p15/model/capstone';
 import {evaluateIV39} from '../../../src/parts/p09/model/iv39';
 const oracle=resolve(ROOT,'oracle/p15/iv66_exact.py');
-async function future(args:string[],input?:string){
- const result=await launchAsync(['-B',...args],input,ROOT,600_000);
+const rootPolicy=process.env.IV66_DEFAULT_ROOT_POLICY??'bounded';
+if(rootPolicy!=='bounded'&&rootPolicy!=='exhaustive')throw new Error('IV66_DEFAULT_ROOT_POLICY must be bounded or exhaustive');
+async function future(args:string[],input?:string,timeout=600_000){
+ const result=await launchAsync(['-B',...args],input,ROOT,timeout);
  expect(result.error).toBeUndefined();expect(result.signal).toBeNull();expect(result.status,result.stderr).toBe(0);expect(result.stderr).toBe('');return result.stdout.trim();
 }
 const loader=String.raw`
@@ -47,7 +49,67 @@ const independent=String.raw`
 d=load('_iv66_h_independent','oracle/p15/iv66_exact.py')
 a=d._a
 `;
-async function probe(body:string,input?:string,optimized=false){return await future([...(optimized?['-O']:[]),'-c',loader+body,ROOT],input);}
+const boundedRoot=String.raw`
+from copy import deepcopy
+def bounded_root(state,record):
+ if not __debug__:raise RuntimeError('IV66 explicit checks require assertions; remove -O.')
+ report=d.verify_record(state,record)
+ need(state==a.DEFAULT_STATE and (report['frames'],report['tensors'],report['outputs'],report['texts'])==(317,257,1309,80))
+ need(sum(len(tensor['values']) for tensor in record['tensors'])==1157 and len(record['texts']['nativeIds'])==36)
+ expected,helper,fault=a._public_expected(state,record)
+ need(helper is None and fault is None)
+ keys=list(expected)
+ probes,value_zero,word_zero,public_paths=[((),expected)],None,None,[]
+ while probes:
+  path,value=probes.pop()
+  if type(value) is dict:
+   probes.extend((path+(key,),child) for key,child in value.items())
+   continue
+  if type(value) is list:
+   probes.extend((path+(index,),child) for index,child in enumerate(value))
+   continue
+  if type(value) is float:
+   replacement=0.0 if value!=0 else 1.0
+   if value==0 and word_zero is None:word_zero=path
+  elif type(value) is int:
+   replacement=0 if value!=0 else 1
+   if value==0 and value_zero is None:value_zero=path
+  elif type(value) is bool:replacement=not value
+  elif type(value) is str:replacement=value+' changed'
+  else:continue
+  surface=tuple(key for key in path if type(key) is str)
+  if len(public_paths)<32 and not any(previous[0]==surface for previous in public_paths):
+   public_paths.append((surface,path,replacement))
+ need(value_zero is not None and word_zero is not None)
+ decoder=a._support()['book_iv_oracle_p15_decoder_authority']
+ flipped=0.0 if decoder.negative(a._at(expected,word_zero)) else -0.0
+ paths=[('outputs','lastLogit'),('outputs','lastProbability'),('texts','nativeIds',0),('steps',0,'label')]
+ for index,tensor in enumerate(expected['tensors']):
+  if tensor['id'] in ('capstone_NativeArguments0','capstone_forward0_block1_NativeArguments','capstone_forward0_Logits','capstone_Raw'):
+   paths.append(('tensors',index,'values',0))
+ root_paths=[]
+ for path in paths:
+  value=a._at(expected,path)
+  root_paths.append((path,value+' changed' if type(value) is str else 0.0 if value!=0 else 1.0))
+ need(len(keys)==5 and len(public_paths)==32 and len(root_paths)==8)
+ del expected,report,decoder
+ count=0
+ def check(mutate):
+  nonlocal count
+  d.verify_record(state,record)
+  d.check_public_mutation(state,record,mutate)
+  count+=1
+ for key in keys:check(lambda clone:clone.pop(key))
+ check(lambda clone:clone.update(__extra_field__=0))
+ for _,path,replacement in public_paths:check(lambda clone:a._replace(clone,path,replacement))
+ d.verify_record(state,record)
+ clone=deepcopy(record);a._replace(clone,value_zero,-0.0)
+ d.verify_record(state,clone)
+ check(lambda clone:a._replace(clone,word_zero,flipped))
+ for path,replacement in root_paths:check(lambda clone:a._replace(clone,path,replacement))
+ need(count==47,'Expected 47 successful strict public mutation rejections.')
+`;
+async function probe(body:string,input?:string,optimized=false,timeout=600_000){return await future([...(optimized?['-O']:[]),'-c',loader+body,ROOT],input,timeout);}
 type Packet={state:any;record:any};
 function numerical(state:any,prefix?:string):Packet{
  if(prefix===undefined)return{state,record:deriveIV66(state)};
@@ -80,12 +142,13 @@ print(json.dumps(dict(state=state,record=record),allow_nan=False))
 `,transport(spec));
   const report=await ordinary(wire); // Original canonical wire is admitted BEFORE Node can respell it.
   const full=spec.value.text==='ab'&&spec.prefix===undefined;
+  if(full)console.info(`IV66 ${backend} default-root policy: ${rootPolicy}; ${rootPolicy==='bounded'?'dense direct comparisons deferred (11,908 previously enumerated per producer; not run)':'original exhaustive hook requested; completion not yet established'}`);
   await probe(independent+String.raw`
 p=d.strict_json(sys.stdin.read());state,record=p['state'],p['record']
 before=json.dumps(p,allow_nan=False)
 need(d.check_whole_binding.__code__.co_argcount==2 and d.check_public_mutation.__code__.co_argcount==3)
 d.verify_record(state,record)
-`+(full?'d.check_whole_binding(state,record)\n':'')+String.raw`
+`+(full?(rootPolicy==='exhaustive'?'d.check_whole_binding(state,record)\n':boundedRoot+'bounded_root(state,record)\n'):'')+String.raw`
 touched=[]
 def mutate(copy):
  if not __debug__:raise RuntimeError('H explicit mutation refuses -O.')
@@ -96,7 +159,7 @@ def mutate(copy):
 d.check_public_mutation(state,record,mutate)
 need(touched==[True] and json.dumps(p,allow_nan=False)==before,'Actual baseline must remain unchanged.')
 print('same supplied record')
-`,wire);
+`,wire,false,full&&rootPolicy==='bounded'?5_400_000:undefined);
   expect(report.scope).toBe(spec.prefix?'complete-ordered-public-helper':'complete-ordered-public-record');
  },6_000_000);
 }

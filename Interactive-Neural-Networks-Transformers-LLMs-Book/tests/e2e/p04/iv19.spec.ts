@@ -32,11 +32,11 @@ test('IV19 actual adjacent moves, every prefix, initialization, raw source and a
   expect(await tensorValues(lab, 'sourceIds')).toEqual([0, 2, 1]);
   await lab.getByRole('button', { name: 'Move x2 right', exact: true }).click();
   expect(await tensorValues(lab, 'sourceIds')).toEqual([0, 1, 2]);
-  const order = lab.getByLabel('Source item order before selecting the active prefix', { exact: true });
+  const order = lab.getByRole('combobox', { name: 'Source item order before selecting the active prefix', exact: true });
   const expected = [[0, 0.5, 1.25, 0.125], [0, 0.5, -0.25, 0.875], [0, 1, 1, 0], [0, 1, 0, 0.5], [0, -0.5, 0.25, 1.125], [0, -0.5, 0.75, 0.875]];
   for (let i = 0; i < 6; i++) { await order.selectOption(String(i)); expect(await tensorValues(lab, 'states')).toEqual(expected[i]); }
   await order.selectOption('0');
-  await lab.getByLabel('Active prefix length T', { exact: true }).selectOption('1');
+  await lab.getByRole('combobox', { name: 'Active prefix length T', exact: true }).selectOption('1');
   expect(await tensorValues(lab, 'X')).toEqual([1]); expect(await tensorValues(lab, 'states')).toEqual([0, 0.5]);
   await expect(table.locator('tbody tr')).toHaveCount(2);
   const positions = lab.getByRole('region', { name: 'Current full ordered source positions', exact: true });
@@ -50,7 +50,7 @@ test('IV19 actual adjacent moves, every prefix, initialization, raw source and a
   await lab.getByRole('button', { name: 'Reset example', exact: true }).click();
   await lab.getByLabel('Explicit initial state h0', { exact: true }).fill('1');
   await order.selectOption('2'); await order.selectOption('0'); expect(await tensorValues(lab, 'states')).toEqual([1, 1, 1.5, 0.25]);
-  await lab.getByLabel('Active prefix length T', { exact: true }).selectOption('1');
+  await lab.getByRole('combobox', { name: 'Active prefix length T', exact: true }).selectOption('1');
   await lab.getByLabel('Source item x2 value (validated even if inactive)', { exact: true }).fill('4.1');
   await expect(lab.getByRole('alert')).toContainText('finite number'); await expect(output(lab, 'finalState')).toHaveCount(0);
   await lab.getByRole('button', { name: 'Reset example', exact: true }).click();
