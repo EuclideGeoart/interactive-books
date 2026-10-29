@@ -382,7 +382,7 @@ for args,reader in ((['--verify','{"state":{},"record":{}}'],None),(['--verify',
  with redirect_stdout(output):need(d.cli(args,stdin=reader)==1)
  need(list(json.loads(output.getvalue()))==['status','chapter','code','reason'])
 `);
-});
+},30_000);
 
 it('injects INSIDE unchanged real FIRST checks and rejects ALL explicit nested codes eagerly under -O while ordinary guards remain active — UNRUN',async()=>{
  await probe(canonical+independent+String.raw`

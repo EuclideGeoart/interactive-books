@@ -747,7 +747,7 @@ def check_loader_identity():
         cases = (
             (support, support.NumericalFault, "__bases__", (ValueError,)),
             (token, token.NumericalFault, "__bases__", (Exception,)),
-            (_reference, _reference.CapstoneFault, "__bases__", (token.NumericalFault,)),
+            (_reference, _reference.CapstoneFault, "__bases__", (type("ForeignNumericalFault", (support.NumericalFault,), {}),)),
             (_reference, _reference, "NumericalFault", token.NumericalFault),
             (bpe, bpe, "NumericalFault", support.NumericalFault),
             (support, support.NumericalFault.__init__.__closure__[0], "cell_contents", token.NumericalFault),

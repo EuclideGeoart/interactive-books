@@ -1,6 +1,6 @@
 {
   "date": "2026-10-29",
-  "status": "IN_PROGRESS_NOT_ACCEPTED",
+  "status": "PAUSED_AT_HUMAN_REQUEST_NOT_ACCEPTED",
   "previousCheckpointHead": "2bf237a828fa368384ea65711f9ae3f25b199c41",
   "restartMilestone": {
     "receipt": "2026-10-28T22-14-40.102399+00-00-continuation-20261028-reboot-actual-five-command-milestone.json",
@@ -46,7 +46,8 @@
     "isolatedRegressionScript": "PASSED_EXIT0",
     "receipt": "2026-10-28T23-06-33.856978+00-00-orca-v8-isolated-selfchecks-no-at-services.json",
     "actualAT": "UNRUN",
-    "checkpointRebind": "PENDING_NEW_OBSERVED_CLEAN_COMMIT"
+    "checkpointRebind": "PENDING_NEW_SHUTDOWN_CHECKPOINT_FULL_HEAD_AND_SIGNATURE",
+    "oldBoundCheckpoint": "dc78ece/source2377a9 SOURCE_ONLY_AND_ISOLATED_REGRESSION_PASSED; NOT valid for new checkpoint"
   },
   "PWAVisualHelpers": "INDEPENDENT_SOURCE_APPROVED_NODE_SYNTAX_PASSED_RUNTIME_UNRUN",
   "coordinationIncident": "COORDINATION_BREACH-2026-10-28T221440Z.json; historical4nestedchildrennoterased",
@@ -56,5 +57,48 @@
     "Interactive-Machine-Learning-Book": "281faaf802e22ed5d9a90427547de21367fa1d32"
   },
   "noPublicationOrAutomation": true,
-  "checkpointCommit": "Record observed new commit and source signature after local commit in ignored recovery receipt; no self-hash assumed."
+  "checkpointCommit": "Record observed new commit and source signature after local commit in ignored recovery receipt; no self-hash assumed.",
+  "shutdownContinuation": {
+    "testedHead": "dc78ece430c862eb4ecbca8722d4881426a6f41b",
+    "lastExecutedWorkingSignature": "6ec81116b3efdcd9038db5a9092e2ca7812fc28d71b4e38b68b9ef89574b5d9b",
+    "actualMilestone": {
+      "status": "FAILED",
+      "exit": 1,
+      "passed": 334,
+      "failed": 1,
+      "unrunInReachedFile": 4,
+      "unreachedPhysicalFiles": 192,
+      "node47CaseMilliseconds": 3424202,
+      "canonical47CaseMilliseconds": 3282403,
+      "receipt": "2026-10-28T23-13-04.807161+00-00-continuation-20261029-after-iv59-repair-actual-five-command-milestone.json"
+    },
+    "repairs": {
+      "canonicalExplicitCheckFixtureSHA256": "e6cdadacc14c4f6a6dc8a3d3db329378c442a8d3bcd3b66e0b67c34716911f53",
+      "HCLIOnly30000msTestSHA256": "372816048a13ab6fe23df598c3a07a5c4ccf4d26f919e2fcff4bf2c816fc1f15",
+      "actualLayoutAndStandaloneEntrySibling": "PASSED",
+      "actualAggregateProfileMilliseconds": 99198,
+      "fourRemainingActualCases": {
+        "passed": 4,
+        "filtered": 12,
+        "receipt": "2026-10-29T03-15-50.306835+00-00-iv66-four-pending-cases-own-budgets-after-measured-cli-deadline.json"
+      },
+      "fullCurrentMilestone": "PENDING"
+    },
+    "remaining192Diagnostic": {
+      "receipt": "2026-10-29T03-17-43.328489+00-00-post-iv66-repair-unreached192-unit-diagnostic.json",
+      "status": "FAILED_HUMAN_SHUTDOWN_INTERRUPTION",
+      "exit": -15,
+      "wrapperExit": 241,
+      "completedFiles": 7,
+      "passedTests": 462,
+      "completeUnitResult": false,
+      "sourceUnchanged": true
+    },
+    "processesStopped": true,
+    "heavyLockFree": true,
+    "port4471Free": true,
+    "leadAgentsClosed": true,
+    "handoff": "CONTINUATION_HANDOFF_2026-10-29.md",
+    "newCheckpointBinding": "E/SHUTDOWN_CHECKPOINT_2026-10-29.json after report-only local checkpoint"
+  }
 }
