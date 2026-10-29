@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { DEFAULT_IV57, deriveIV57 } from '../../../src/parts/p14/model/iv57';
 import { actualIV57GradientPacket } from '../p14/iv57-gradient';
-import { ROOT, defined, launch, python } from '../p13/a_support';
+import { ROOT, defined, launch, python, pythonAsync } from '../p13/a_support';
 import { clone, transport } from '../p13/float_support';
 
 const authorityPath = resolve(ROOT, 'oracle/p14/iv57_decimal.py');
@@ -65,7 +65,7 @@ def invoke(mode,payload,stdin=False):
     finally:sys.stdin=old_stdin
     assert not err.getvalue()
     return status,json.loads(out.getvalue())
-sys.setprofile(profile)
+previous=sys.getprofile();sys.setprofile(profile)
 try:
     d=load('oracle.p14.iv57_decimal',cp);a=d.authority;g=a._generic
     assert sys.modules['oracle.p14.iv57_decimal'] is d
@@ -181,7 +181,7 @@ print(json.dumps(dict(projectFiles=sorted(str(path.relative_to(root)) for path i
 `;
 
 describe('IV57 independent three-module closure — SOURCE ONLY, UNRUN', () => {
-  it('binds hostile-cwd module/spec/code/arity identities, ordinary isolation and the actual ten calls', () => {
+  it('binds hostile-cwd module/spec/code/arity identities, ordinary isolation and the actual ten calls', async () => {
     const state = { ...DEFAULT_IV57 }, record = defined(deriveIV57(state));
     const packet = actualIV57GradientPacket(record);
     const folder = mkdtempSync(resolve(tmpdir(), 'book-iv57-independent-'));
@@ -195,13 +195,13 @@ describe('IV57 independent three-module closure — SOURCE ONLY, UNRUN', () => {
         'oracle/p14/preference_authority.py', 'oracle/p13/generalization_authority.py']) {
         writeFileSync(resolve(folder, name), 'raise AssertionError("hostile cwd package imported")\n');
       }
-      const manifest = JSON.parse(python(['-c', independentClosure, ROOT], transport({ checks: ownChecks, state, record, packet }), folder));
+      const manifest = JSON.parse(await pythonAsync(['-c', independentClosure, ROOT], transport({ checks: ownChecks, state, record, packet }), folder));
       expect(manifest.projectFiles).toEqual(['oracle/p13/generalization_authority.py', 'oracle/p14/iv57_decimal.py', 'oracle/p14/preference_authority.py']);
       expect(manifest.graph).toEqual(expectedGraph);
-      const direct = JSON.parse(python([authorityPath, '--verify', '-'], transport({ state, record }), folder));
+      const direct = JSON.parse(await pythonAsync([authorityPath, '--verify', '-'], transport({ state, record }), folder));
       expect(direct.status).toBe('verified');
     } finally { rmSync(folder, { recursive: true, force: true }); }
-  });
+  },60_000);
 });
 
 const suppliedHooks = String.raw`
@@ -283,9 +283,9 @@ const v3HookReport = {
 };
 
 describe('IV57 supplied actual mutation hooks — SOURCE ONLY, UNRUN', () => {
-  it('passes the actual TS whole root and BOTH actual TS policy packets to D2 hooks, baseline FIRST', () => {
+  it('passes the actual TS whole root and BOTH actual TS policy packets to D2 hooks, baseline FIRST', async () => {
     const captured = actualTS();
-    const reports = JSON.parse(python(['-c', suppliedHooks, ROOT], transport(captured)));
+    const reports = JSON.parse(await pythonAsync(['-c', suppliedHooks, ROOT], transport(captured)));
     expect(Object.keys(reports)).toEqual(['record', 'v3']);
     expect(Object.keys(reports.record)).toEqual(Object.keys(recordHookReport));
     expect(reports.record).toEqual(recordHookReport);
@@ -294,17 +294,17 @@ describe('IV57 supplied actual mutation hooks — SOURCE ONLY, UNRUN', () => {
       expect(Object.keys(report)).toEqual(Object.keys(v3HookReport));
       expect(report).toEqual(v3HookReport);
     }
-  });
-  it('separately supplies an actual canonical whole record from CLI stdin to the full-record hook', () => {
+  },120_000);
+  it('separately supplies an actual canonical whole record from CLI stdin to the full-record hook', async () => {
     const state = { ...DEFAULT_IV57 };
     // Actual published stdin token is '-', not a nonexistent --stdin flag.
-    const record = JSON.parse(python([canonicalPath, '-'], transport(state)));
+    const record = JSON.parse(await pythonAsync([canonicalPath, '-'], transport(state)));
     expect(record.status).toBe('defined');
-    const reports = JSON.parse(python(['-c', suppliedHooks, ROOT], transport({ state, record, packets: [] })));
+    const reports = JSON.parse(await pythonAsync(['-c', suppliedHooks, ROOT], transport({ state, record, packets: [] })));
     expect(Object.keys(reports)).toEqual(['record', 'v3']);
     expect(Object.keys(reports.record)).toEqual(Object.keys(recordHookReport));
     expect(reports).toEqual({ record: recordHookReport, v3: [] });
-  });
+  },30_000);
   it('binds both TS coordinate reports, strict scope and exact bad-central/null diagnostics', () => {
     const captured = actualTS();
     for (const packet of captured.packets) {

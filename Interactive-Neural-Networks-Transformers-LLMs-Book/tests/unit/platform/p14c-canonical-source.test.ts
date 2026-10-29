@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import { ROOT, launch, python } from '../p13/a_support';
+import { ROOT, launch, python, pythonAsync } from '../p13/a_support';
 import { clone, transport } from '../p13/float_support';
 
 const canonicalPath = resolve(ROOT, 'code/python/p14/iv57.py');
@@ -134,21 +134,21 @@ print(json.dumps(dict(projectFiles=sorted(str(path.relative_to(root)) for path i
 `;
 
 describe('IV57 actual canonical closure and checks — SOURCE ONLY, UNRUN', () => {
-  it('loads exactly two file-relative project modules and profiles the real declaring code', () => {
+  it('loads exactly two file-relative project modules and profiles the real declaring code', async () => {
     const folder = mkdtempSync(resolve(tmpdir(), 'book-iv57-canonical-'));
     try {
       for (const name of ['iv57.py', 'preference_reference.py']) {
         writeFileSync(resolve(folder, name), 'raise AssertionError("hostile cwd shadow imported")\n');
       }
-      const manifest = JSON.parse(python(['-c', closureAndChecks, ROOT], transport(checks), folder));
+      const manifest = JSON.parse(await pythonAsync(['-c', closureAndChecks, ROOT], transport(checks), folder));
       expect(manifest.projectFiles).toEqual(['code/python/p14/iv57.py', 'code/python/p14/preference_reference.py']);
       expect(manifest.checks).toEqual(checks);
-      const root = JSON.parse(python([canonicalPath], undefined, folder));
+      const root = JSON.parse(await pythonAsync([canonicalPath], undefined, folder));
       expect(root.status).toBe('defined');
       expect(root.steps).toHaveLength(18);
       expect(root.tensors).toHaveLength(11);
     } finally { rmSync(folder, { recursive: true, force: true }); }
-  });
+  },90_000);
 });
 
 // Only canonical modules are loaded here. No TS evaluator or authority import supplies endpoints.

@@ -44,3 +44,8 @@ Then follow existing full browser plan: fresh unfiltered lists, all authored cas
 New source-only exercise map E/source-reviews-2026-10-29/exercise-browser-case-map/ maps all66/330 positions to exact authored browser cases. All runtime outcomes PENDING. Reconcile with fresh result identities, preserve its feedback/distractor/clearing limits; first-option all-chapters feedback alone is insufficient. Do not claim arbitrary distractors, five-preanswered clearing or independent mathematical truth merely from that table.
 
 Canonical main remains1e2f2ba48b86a12033e1c16e2cb8bb2c4b2c46ae; protected tracked tree IDs remain the recorded I/II/III values. Complete physical/untracked audit is still pending. No publication authority or automatic continuation exists.
+
+
+## Superseding resumed status — 2026-10-29
+
+Human authorized continuation; the opening PAUSED state is historical. The remaining181-file diagnostic completed PASSED exit0 at unchanged working03b1cb (3776passed/6optionalTorch skipped;180passedfiles/1skippedfile), including both IV65 exhaustive producers. Three reviewed IV57/IV58 profile-test repairs and compact reports are now checkpointed; see the resumed section of VALIDATION_CAMPAIGN and resume20261029 in VALIDATION_CHECKPOINT. This is not full acceptance. Actual new checkpoint binding goes in ignored RESUMED_CHECKPOINT_2026-10-29.json. Rebind/review/selfcheck Orca v8 against it before full milestone; immediate successful milestone-tree capture then all downstream gates remain mandatory. Preserve all historical failed/interrupted receipts and coordination caveats.

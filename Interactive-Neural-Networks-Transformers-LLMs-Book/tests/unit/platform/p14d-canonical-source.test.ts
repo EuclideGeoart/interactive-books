@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import { ROOT, launch, python } from '../p13/a_support';
+import { ROOT, launch, python, pythonAsync } from '../p13/a_support';
 import { clone, transport } from '../p13/float_support';
 
 const canonicalPath = resolve(ROOT, 'code/python/p14/iv58.py');
@@ -384,13 +384,13 @@ finally:sys.setprofile(previous)
 print(json.dumps(dict(projectFiles=sorted(str(path.relative_to(root)) for path in project_files),
                      checks=expected,metadata=metadata,directEdges=static_edges,watchedCalls=watched_calls)))
 `;
-it('binds final declarations, direct edges and ten real calls from a hostile cwd — SOURCE ONLY, UNRUN', () => {
+it('binds final declarations, direct edges and ten real calls from a hostile cwd — SOURCE ONLY, UNRUN', async () => {
   const folder = mkdtempSync(resolve(tmpdir(), 'book-iv58-canonical-'));
   try {
     for (const name of ['iv58.py', 'rubric_reference.py']) {
       writeFileSync(resolve(folder, name), 'raise AssertionError("hostile cwd shadow imported")\n');
     }
-    const manifest = JSON.parse(python(['-c', canonicalClosure, ROOT], transport(canonicalChecks), folder));
+    const manifest = JSON.parse(await pythonAsync(['-c', canonicalClosure, ROOT], transport(canonicalChecks), folder));
     expect(manifest.projectFiles).toEqual(['code/python/p14/iv58.py', 'code/python/p14/rubric_reference.py']);
     expect(manifest.checks).toEqual(canonicalChecks);
     expect(manifest.watchedCalls).toEqual(['source_self_check', ...canonicalChecks]);
@@ -400,10 +400,10 @@ it('binds final declarations, direct edges and ten real calls from a hostile cwd
     expect(manifest.metadata).toEqual(['source_self_check', ...canonicalChecks].map(name => ({
       name, module: '_iv58_h_closure', file: 'code/python/p14/iv58.py', codeName: name, arity: 0,
     })));
-    const result = JSON.parse(python([canonicalPath], undefined, folder));
+    const result = JSON.parse(await pythonAsync([canonicalPath], undefined, folder));
     expect(result.status).toBe('defined'); expect(result.steps).toHaveLength(35); expect(result.tensors).toHaveLength(13);
   } finally { rmSync(folder, { recursive: true, force: true }); }
-});
+},90_000);
 
 const canonicalExplicitFailures = String.raw`
 import contextlib,importlib.util,io,json,sys
