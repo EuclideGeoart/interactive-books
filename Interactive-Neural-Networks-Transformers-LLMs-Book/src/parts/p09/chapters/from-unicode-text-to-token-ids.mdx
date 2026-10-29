@@ -11,8 +11,6 @@ import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
 import python from '../../../../code/python/p09/iv37.py?raw';
 import tokenSource from '../../../../code/python/p09/token_reference.py?raw';
 
-{/* Source-only authoring: all imports, execution, rendering and validation are UNRUN. */}
-
 A text box can display a letter and an emoji side by side, but a neural network receives numbers. Before looking up an embedding, we must agree on how text becomes a sequence of integer IDs, and how those IDs recover the original text. Different ways of counting the same text produce different answers. Here we will follow each representation without discarding any information.
 
 **Learning objective:** Distinguish characters, code points, UTF-8 bytes and vocabulary IDs.
@@ -121,7 +119,7 @@ The first disclosure is the actual `iv37.py` wrapper; the second is its actual s
 
 In that source, `derive_iv37` coordinates the lesson. `utf8_encode` builds `encoded["codePoints"]`, offsets, widths and bytes; the wrapper copies those bytes into actual ID storage and records each lookup. `append_eos` applies the explicit flag. `decode_byte_ids` expands those IDs and calls `utf8_decode`, whose scalar loop rebuilds the answer from payload accumulators. Finally `TokenTrace.result` puts the summary before the saved operation outputs. The helper is resolved beside the wrapper using the wrapper's own file path; it is part of the example, not an installed tokenizer hiding the conversion.
 
-Map each encoded scalar's offset and width to the table above, each emitted ID to its byte, and the saved decoder operands to the reverse calculations. Original text, decoded text, counters, tensors and piece labels belong to one derived record. Labels are escaped display text, including whitespace; they do not change the underlying string. There is no second codec hidden in the view. These sources have not been imported, executed or runtime-validated for this packet.
+Map each encoded scalar's offset and width to the table above, each emitted ID to its byte, and the saved decoder operands to the reverse calculations. Original text, decoded text, counters, tensors and piece labels belong to one derived record. Labels are escaped display text, including whitespace; they do not change the underlying string. There is no second codec hidden in the view.
 
 In the actual record order, `setup` comes first, then every `source_scalar_i`, every `byte_token_j`, optional `byte_eos`, every `byte_expand_j`, optional `byte_strip_eos`, every `byte_decode_i`, then `roundtrip`. A scalar record saves its original UTF-16 units, payload groups and emitted bytes. A decoder record saves each payload and its running **accumulator**, meaning the integer built so far: start at zero, then repeatedly compute previous·64+payload. For é the successive accumulators are 3 and 3·64+41=233. For the fox they are 0,31,31·64+38=2022,2022·64+10=129418. The final scalar is converted to actual UTF-16 units. These saved intermediate numbers are the reverse calculation, not rounded display guesses. Integer tensor precision metadata is 0; no floating-point approximation is needed for these bounded integers.
 

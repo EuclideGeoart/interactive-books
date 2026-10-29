@@ -332,7 +332,7 @@ Repeatedly choosing capacity, step count or learning rate by the best displayed 
 
 The hand-worked fractions express real-number mathematics. **Binary64** stores a number using 64 bits, with 53 significant binary digits for normal nonzero values. Each separate addition, subtraction, product and division rounds to the nearest representable value; if two are equally near, ties-to-even selects the one with an even last significand bit. Gradual underflow allows smaller values with fewer significant bits before rounding to zero. There is no fused multiply-add combining a product and addition into one rounding. Inputs and intermediate results must be finite, meaning neither infinity nor the invalid numeric marker NaN. The local tables display decimal strings that recover the saved binary64 value when read back; those strings are not exact-real fractions. Positive and negative zero represent the same real zero but have different stored signs; the local operation tables preserve that distinction. In particular, dividing the omission sums by 3 generally rounds even when the input losses are exactly representable powers-of-two fractions. Do not infer that every allowed learning rate has an exact rational trajectory in binary64, or that equal printed decimals imply equal stored words.
 
-The mathematical gradient describes the underlying real quadratic at the saved represented parameters. It is not a derivative through the discontinuities of floating-point rounding. Independent checking must separately account for operation order, rounding and signed zero. A hand derivation explains a named case; it does not certify a program's numerical correctness. All program execution and checks described here remain UNRUN.
+The mathematical gradient describes the underlying real quadratic at the saved represented parameters. It is not a derivative through the discontinuities of floating-point rounding. Independent checking must separately account for operation order, rounding and signed zero. A hand derivation explains a named case; it does not certify a program's numerical correctness.
 
 ## Read the actual Python mechanics
 
@@ -360,7 +360,7 @@ The second complete panel is `p13/iv54.py`. Keep it adjacent to `generalization_
 
 The wrapper catches only the declared `NumericalFault` family from a numerical query, returning `status="unavailable"`, a code and a reason. An unknown programming or backend failure propagates. Input checking never supplies missing controls from defaults: defaults apply only when the command has no argument.
 
-The following are usage examples for later execution. They have not been run here. From the Book IV directory, no argument requests the complete default case:
+The following are usage examples. From the Book IV directory, no argument requests the complete default case:
 
 ```bash
 python3 code/python/p13/iv54.py
@@ -386,7 +386,7 @@ Importing the wrapper, calling `derive_iv54` and making default, replacement or 
 python3 code/python/p13/iv54.py --self-check
 ```
 
-`source_self_check` calls six named checks: hand anchors; guards and JSON behavior; stage/work invariants; the public record; query/check isolation; and the command-line boundary. Those are commented local checks, not an independent numerical authority or proof of Python/browser parity. The explicit self-check call is outside the parsing and numerical-query catches, so a failed assertion cannot become a successful unavailable query. Every execution and self-check remains **UNRUN** here; displaying source or listing a command claims no passing result.
+`source_self_check` calls six named checks: hand anchors; guards and JSON behavior; stage/work invariants; the public record; query/check isolation; and the command-line boundary. Those are commented local checks, not an independent numerical authority or proof of Python/browser parity. The explicit self-check call is outside the parsing and numerical-query catches, so a failed assertion cannot become a successful unavailable query. Displaying source or listing a command claims no passing result.
 
 <PythonSource source={iv54Source} />
 

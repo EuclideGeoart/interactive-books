@@ -16,7 +16,7 @@ A weight tells us how much one input contributes to an answer. Suppose we keep a
 
 **Learning objective:** Quantize small weight tensors and measure reconstructed output error.
 
-The numbers here are hand-set teaching inputs, not learned parameters or measurements. The worksheets below are manual derivations, not printed program results. The lab computes the original, clipped and reconstructed answers from the same three inputs. All runtime and browser checks remain UNRUN.
+The numbers here are hand-set teaching inputs, not learned parameters or measurements. The worksheets below are manual derivations, not printed program results. The lab computes the original, clipped and reconstructed answers from the same three inputs.
 
 <IV63Lab client:load />
 
@@ -327,7 +327,7 @@ On success, every private scalar capture and storage-derived copy is completed b
 
 On the known nonzero-span/zero-scale failure, the current source retains the stopped private captures, projects only that actual prefix, flushes it and rethrows the same owned fault. No reconstructed output, NumPy storage or later error work is invented. An unknown observer exception can interrupt the flush and propagates unchanged. This trusted helper-collector behavior is distinct from the chapter's whole-result boundary: derive_iv63 and the browser's deriveIV63 return only unavailable status, code and reason for a known fault, so the lab exposes no private prefix, numeric fallback or grades.
 
-The entry supplies the default or a full replacement input, strict finite JSON parsing and the complete saved result. Its explicit self-check path is source for later owner execution; imports and ordinary production queries do not invoke checks. No Python, parity, self-check or browser result is claimed here.
+The entry supplies the default or a full replacement input, strict finite JSON parsing and the complete saved result. Its self-check path is explicit; imports and ordinary production queries do not invoke checks. No Python, parity, self-check or browser result is claimed here.
 
 ### 1. Generic support: decoder_reference.py
 

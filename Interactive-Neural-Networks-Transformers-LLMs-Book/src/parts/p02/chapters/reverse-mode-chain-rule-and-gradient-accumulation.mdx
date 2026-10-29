@@ -169,13 +169,13 @@ The actual sibling helper is shown too; it supplies the same forward operations,
 
 <PythonSource source={helpers} />
 
-For later execution, keep both files together. The default CLI has no state argument; a complete JSON argument replaces all four inputs. A dash reads a complete JSON object from stdin. For example:
+Keep both files together. The default CLI has no state argument; a complete JSON argument replaces all four inputs. A dash reads a complete JSON object from stdin. For example:
 
 ```text
 python3 code/python/p02/iv07.py '{"x":2,"w":-0.25,"b":1,"y":1}'
 ```
 
-Missing required fields, nonfinite values or inputs outside `[-100,100]` make the result unavailable. The CLI accepts only the declared fields; direct TypeScript and Python derivation calls ignore extra fields. Numerical operations use their full stored precision; presentation rounding is never fed back into arithmetic. These entry points are authored for later validation, with no execution claim.
+Missing required fields, nonfinite values or inputs outside `[-100,100]` make the result unavailable. The CLI accepts only the declared fields; direct TypeScript and Python derivation calls ignore extra fields. Numerical operations use their full stored precision; presentation rounding is never fed back into arithmetic.
 
 ## What to remember before an update
 

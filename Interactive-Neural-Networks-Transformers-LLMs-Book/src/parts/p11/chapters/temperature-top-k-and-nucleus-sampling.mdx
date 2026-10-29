@@ -142,7 +142,7 @@ With seed0, the product is0, addition gives1013904223, and the remainder is10139
 
 TypeScript's `Math.imul` retains the low32 product as a signed integer, then addition and `>>>0` give the unsigned state. Python integer modulo gives the same unsigned transition. At maximal seed4294967295, the signed low product is−1664525; adding1013904223 gives1012239698, already unsigned. An unsigned state can exceed signed-int32 limits, so RNG-state evidence uses exactly integer-valued **float64**, not a wrapped signed-int32 token tensor. All integers through2³²−1 are exactly representable there. The stream is explicit evidence, not `Math.random()`.
 
-The boundary seed can also be established with integer arithmetic. With modulus M=4294967296 and multiplier a=1664525, `7306M=31379031064576` and `18851643a=31379031064575`; their difference is1. Thus −18851643, or its unsigned representative4276115653, is the inverse multiplier modulo M. Direct multiplication gives `1664525·634785765+1013904223=1056617789390848=246013M`, so seed634785765 produces next0 and u0. Adding M/2 to that seed gives2782269413; because the multiplier is odd, its next state shifts by M/2 to2147483648, producing u=1/2 exactly. Both this input seed and its next state exceed signed-int32 limits. This proof concerns exact integers; no RNG program was run.
+The boundary seed can also be established with integer arithmetic. With modulus M=4294967296 and multiplier a=1664525, `7306M=31379031064576` and `18851643a=31379031064575`; their difference is1. Thus −18851643, or its unsigned representative4276115653, is the inverse multiplier modulo M. Direct multiplication gives `1664525·634785765+1013904223=1056617789390848=246013M`, so seed634785765 produces next0 and u0. Adding M/2 to that seed gives2782269413; because the multiplier is odd, its next state shifts by M/2 to2147483648, producing u=1/2 exactly. Both this input seed and its next state exceed signed-int32 limits. This proof concerns exact integers and does not establish an RNG program result.
 
 ## Two counterexamples to casual sorting
 
@@ -172,7 +172,7 @@ The exact raw state has V, all five z fields, temperature, topK, topP and seed. 
 
 A fixed seed fixes the uniform stream. It does **not** guarantee identical floating-point branches across elementary-math libraries near a top-p or CDF boundary. The independent review strategy checks a **conditional witness**: independently bound the actual logits and stable probabilities, then treat those saved binary64 probabilities as exact operands for independently rounded mass additions, divisions and cumulative comparisons. It verifies the maps, first crossing, RNG and selected ID against that actual path. In generation it also reconstructs each prefix from previously verified emissions. It cannot accept a wrong ID by widening a probability tolerance, invent a subset within a loose error band, or impose one ideal-real path on every library.
 
-Those numerical enclosures are conditional on the declared library-error premises, including the four-ulp elementary-function allowance, round-to-nearest binary64, gradual underflow and separate products/additions without fused contraction. An ulp is one spacing unit between neighboring representable values at the relevant magnitude. These premises must be checked in the later validation environment; reading the source does not establish them.
+Those numerical enclosures are conditional on the declared library-error premises, including the four-ulp elementary-function allowance, round-to-nearest binary64, gradual underflow and separate products/additions without fused contraction. An ulp is one spacing unit between neighboring representable values at the relevant magnitude. These premises must be checked in the validation environment; reading the source does not establish them.
 
 The default derivation has a visible margin: u&lt;1/3&lt;P_a. Near-boundary cases need their actual records checked separately. Neither a hand proof nor source inspection is an executed oracle, parity test or browser check. Temperature and filtering offer explicit choice policies; they do not prove improved language quality, eliminate repetition or train a model.
 
@@ -180,7 +180,7 @@ The default derivation has a visible margin: u&lt;1/3&lt;P_a. Near-boundary case
 
 The three disclosures below are raw imports of the actual maintained Python files. Preserve their relative locations. NumPy is the external numerical dependency; other imports use the standard library. Source display does not execute Python or establish parity. The chapter wrapper supports defaults, a complete replacement JSON state, and `-` for JSON on standard input. A partial object is invalid, not a patch merged with reset values.
 
-**1. Chapter entry — `code/python/p11/iv46.py`.** `derive_iv46` calls the guarded complete calculation, returning the numeric record or its typed unavailable reason. Its explicit leaf `source_self_check` is a deferred declaration, not part of import or a normal query.
+**1. Chapter entry — `code/python/p11/iv46.py`.** `derive_iv46` calls the guarded complete calculation, returning the numeric record or its typed unavailable reason. Its explicit leaf `source_self_check` is a separate declaration, not part of import or a normal query.
 
 <PythonSource source={wrapperSource} />
 
@@ -192,7 +192,7 @@ The three disclosures below are raw imports of the actual maintained Python file
 
 <PythonSource source={choiceSource} />
 
-Loaders resolve adjacent files from `__file__`, independently of the caller's working directory. The exact IV46 closure is these three files; it does not secretly require an old inference wrapper. The wrapper, sampling helper and reused choice file each declare an explicit leaf `source_self_check`. None calls another check. A later owner must invoke those three deliberately after clearance; imports and default/complete-JSON/stdin queries perform no implicit checking. No such call was made here.
+Loaders resolve adjacent files from `__file__`, independently of the caller's working directory. The exact IV46 closure is these three files; it does not secretly require an old inference wrapper. The wrapper, sampling helper and reused choice file each declare an explicit leaf `source_self_check`. None calls another check. Those three require deliberate invocation; imports and default/complete-JSON/stdin queries perform no implicit checking.
 
 ## How to work with the graded checks
 

@@ -220,7 +220,7 @@ The wrapper checks exact own fields and string type, then every numeric paramete
 
 With every E entry zero and all biases zero, both phases have Y=0, logits0 and P=1/V for every active class. That is a real uniform case. With valid unused parameter edits, raw parameter metadata changes while quantities with no dependency on those fields remain unchanged. Invalid unused values still invalidate the state. Neither a cache benefit nor training progress follows from these experiments.
 
-Use the tensor inspector to distinguish stored parameters, prompt BPE evidence, actual Prefill tensors and, only when called, actual Decode tensors. Every view must explain saved calculation operands. Exact formulas above supply hand expectations; independent oracle, Python/TypeScript parity, browser interaction and accessibility execution remain deferred. Source inspection does not establish a runtime result.
+Use the tensor inspector to distinguish stored parameters, prompt BPE evidence, actual Prefill tensors and, only when called, actual Decode tensors. Every view must explain saved calculation operands. Exact formulas above supply hand expectations; independent oracle, Python/TypeScript parity, browser interaction and accessibility checks provide separate evidence. Source inspection does not establish a runtime result.
 
 ## Read the actual Python calculation and all its local dependencies
 
@@ -264,7 +264,7 @@ These nine disclosures are raw imports of the maintained source files, not rewri
 
 Each loader resolves dependencies from its own `__file__`, not the working directory. The tiny helper temporarily binds the intended `component_reference` while loading the existing FFN, then restores the previous module binding. Independently loaded numerical-fault classes are handled at the new wrapper boundary. A caller does not need an unrelated file from the current directory to supply a hidden primitive.
 
-All declared `source_self_check` routines are deferred, explicit calls; normal queries are not self-check runs. The existing IV-39 check calls its BPE check internally, so a future owner plan must count that nested call once rather than also explicitly run a second BPE instance's check. Neither displaying the closure nor reading those declarations is execution evidence.
+All declared `source_self_check` routines require explicit calls; normal queries are not self-check runs. The existing IV-39 check calls its BPE check internally, so a check plan must count that nested call once rather than also explicitly run a second BPE instance's check. Neither displaying the closure nor reading those declarations is execution evidence.
 
 ## Explain the five actual graded checks
 

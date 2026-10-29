@@ -12,8 +12,6 @@ import python from '../../../../code/python/p09/iv39.py?raw';
 import bpeSource from '../../../../code/python/p09/bpe_reference.py?raw';
 import tokenSource from '../../../../code/python/p09/token_reference.py?raw';
 
-{/* Source-only authoring: all imports, execution, rendering and validation are UNRUN. */}
-
 Suppose a message repeats the same two bytes several times. We could give that pair a shared ID, then replace each occurrence with its shorter name. If the new names themselves repeat together, we could name that pair too. **Byte-pair encoding (BPE)** turns this idea into an explicit training procedure and an ordered list of rules that another text can reuse.
 
 **Learning objective:** Perform deterministic byte-level BPE training and encoding step by step.
@@ -152,7 +150,7 @@ With merges=0, there are no training rounds or target rank passes: the target ke
 
 Do not decide that a corpus is too short by counting visible characters or scalars. Corpus `é` contains one scalar but **two byte tokens**, `[195,169]`. With target `é`, merges=4 and EOS off, its real first selection learns `(195,169)→256`. Both streams become `[256]`; only then does training stop because one current token remains. The summaries are **corpusBytes=2, byteCount=2, actualMerges=1, tokenCount=1**. A one-byte ASCII corpus such as `a` instead has no first selection. A single multibyte scalar is therefore a useful counterexample to a mistaken scalar-count no-rule branch.
 
-Each field is limited to **24 actual UTF-8 bytes**, independently. **UTF-16**, JavaScript's string representation, uses one or two 16-bit storage units per scalar; its surrogate units are valid only in a correct high/low pair. The early UTF-16 storage-unit bound rejects necessarily oversized text, surrogate validation rejects invalid scalar representations, and the actual byte bound then catches multibyte overflow. All raw fields and numeric domains validate before corpus Unicode semantics and then target semantics. Invalid edits preserve their raw drafts but hide the successful result, trace, tensors and grading; no stale answer substitutes for an invalid state. Editing, resetting and selecting a saved step clear grades. Hydration, rendering and interaction behavior remain unrun.
+Each field is limited to **24 actual UTF-8 bytes**, independently. **UTF-16**, JavaScript's string representation, uses one or two 16-bit storage units per scalar; its surrogate units are valid only in a correct high/low pair. The early UTF-16 storage-unit bound rejects necessarily oversized text, surrogate validation rejects invalid scalar representations, and the actual byte bound then catches multibyte overflow. All raw fields and numeric domains validate before corpus Unicode semantics and then target semantics. Invalid edits preserve their raw drafts but hide the successful result, trace, tensors and grading; no stale answer substitutes for an invalid state. Editing, resetting and selecting a saved step clear grades.
 
 The private decoder also rejects malformed ID/rule storage, unknown or inactive IDs, invalid operand references, duplicate pairs and misplaced EOS. A **dense array** has an entry at every index. Arrays and rule objects require **own data entries**, stored directly rather than inherited, checked before reading values; an **accessor** that could run code during a read is not accepted as stored data. Old IV-37/38 helpers retain their separate contracts. This tokenizer demonstrates reversible rules on a tiny corpus; it provides no model-quality, compression-ratio, speed or language-coverage benchmark.
 
@@ -171,7 +169,7 @@ The two source scalar encoders add at most 48 records and target scans at most 2
 <PythonSource source={bpeSource} />
 <PythonSource source={tokenSource} />
 
-These are the complete raw repository files `iv39.py`, `bpe_reference.py` and `token_reference.py`, not rewritten examples. Keep all three together: loading resolves helpers relative to each file's `__file__`, rather than depending on the caller's working directory. NumPy stores exact integer lists; explicit scalar loops specify counts, comparisons, replacement and Unicode reconstruction. No Python module was imported or executed to prepare this lesson.
+These are the complete raw repository files `iv39.py`, `bpe_reference.py` and `token_reference.py`, not rewritten examples. Keep all three together: loading resolves helpers relative to each file's `__file__`, rather than depending on the caller's working directory. NumPy stores exact integer lists; explicit scalar loops specify counts, comparisons, replacement and Unicode reconstruction.
 
 The UTF-8 helper's `utf8_encode` records each validated scalar and its bytes. Its `utf8_decode` removes lead/continuation prefixes, combines six-bit payload groups with accumulator=previous·64+payload, validates the scalar and constructs the actual text. `TokenTrace` packages the saved scalar outputs, steps, tensors and textual metadata; it does not infer a reconstruction from the original input. Count and rank operations belong to the BPE helper, keeping IV-37/38's fixed-vocabulary behavior separate.
 

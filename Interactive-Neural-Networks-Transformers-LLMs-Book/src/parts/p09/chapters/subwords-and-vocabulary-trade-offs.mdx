@@ -11,8 +11,6 @@ import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
 import python from '../../../../code/python/p09/iv38.py?raw';
 import tokenSource from '../../../../code/python/p09/token_reference.py?raw';
 
-{/* Source-only authoring: all imports, execution, rendering and validation are UNRUN. */}
-
 Sending one ID for every byte works, but a familiar word can occupy many positions. Could we give common pieces their own IDs and use fewer positions? Yes, if encoder and decoder share the same piece vocabulary. We will compare three actual representations of one text, then account for what each gains and requires.
 
 **Learning objective:** Compare character, byte and subword granularity on sample texts.
@@ -121,11 +119,11 @@ Empty text has zero tokens in all streams with EOS off, and one EOS token in eac
 <PythonSource source={python} />
 <PythonSource source={tokenSource} />
 
-These disclosures load the actual `iv38.py` wrapper and `token_reference.py` helper as raw repository text. The wrapper creates all three streams, records real greedy decisions, decodes the three independently and saves counts and equality flags. The helper supplies strict Unicode conversion, ID validation and shared result construction. NumPy stores the integer arrays; scalar loops and explicit byte expansions specify the algorithm. No numerical module was imported or executed to prepare this packet.
+These disclosures load the actual `iv38.py` wrapper and `token_reference.py` helper as raw repository text. The wrapper creates all three streams, records real greedy decisions, decodes the three independently and saves counts and equality flags. The helper supplies strict Unicode conversion, ID validation and shared result construction. NumPy stores the integer arrays; scalar loops and explicit byte expansions specify the algorithm.
 
 Read `derive_iv38` as the orchestration: `utf8_encode` supplies the shared source bytes; the wrapper adds 1024 to each scalar for character IDs and copies bytes for byte IDs; `greedy_ids` scans active pieces. Each stream gets its own optional `append_eos`. The three inverse calls are `decode_character_ids`, `decode_byte_ids` and `decode_subword_ids`. The latter two expand IDs and call `utf8_decode` on concatenated bytes. Only after those calls does the wrapper calculate the three equality flags and build the ordered tensors/texts. `TokenTrace.result` packages that evidence. Keep the helper beside the wrapper; its loading path is resolved from the wrapper file itself.
 
-Follow the encoder's scalar order, the byte order, then each greedy offset. During decoding, distinguish a token's expansion from a Unicode scalar: byte fallback can split one scalar across several tokens, so UTF-8 decoding happens after concatenation. Read piece labels as metadata from the same result, not as an alternative source of bytes. Invalid state discards the whole successful record, so a previous decoded answer is not evidence for a new invalid input. Runtime parity, hydration, grading and keyboard behavior remain unrun.
+Follow the encoder's scalar order, the byte order, then each greedy offset. During decoding, distinguish a token's expansion from a Unicode scalar: byte fallback can split one scalar across several tokens, so UTF-8 decoding happens after concatenation. Read piece labels as metadata from the same result, not as an alternative source of bytes. Invalid state discards the whole successful record, so a previous decoded answer is not evidence for a new invalid input.
 
 The saved order is `setup`, `source_scalar_i`, `char_token_i`, `byte_token_j`, `subword_decision_k`, then `char_inverse_i`, the byte stream's `byte_expand_j` and `byte_decode_i`, the subword stream's `subword_expand_k` and `subword_decode_i`, and finally `roundtrip`. Here i indexes scalars, j byte tokens and k subword tokens. Each optional EOS emission follows its encoder's content; each optional strip follows that decoder's content inverses or expansions and precedes UTF-8 decoding. A greedy record saves `candidateMatches`, each matching candidate's ID and width, then `id`, `byteWidth` and `nextByteOffset`. At reset decision 0 therefore saves candidates 384/3 and 385/5 and advances to 5. Reading these operands explains the choice without re-running matching in the view.
 

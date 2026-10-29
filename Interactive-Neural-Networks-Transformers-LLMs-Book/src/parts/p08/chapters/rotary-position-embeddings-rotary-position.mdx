@@ -182,9 +182,9 @@ At base 1 both active frequencies equal 1. That is a supported repetition of ang
 <PythonSource source={python} />
 <PythonSource source={positionSource} />
 
-`iv36.py` owns the rotations, both dot loops, norm loop and final summary. `position_reference.py` owns raw validation, trace/tensor boundaries and supporting source loading. NumPy supplies shaped storage; explicit scalar products determine the arithmetic. No numerical module was imported or executed for this chapter's preparation.
+`iv36.py` owns the rotations, both dot loops, norm loop and final summary. `position_reference.py` owns raw validation, trace/tensor boundaries and supporting source loading. NumPy supplies shaped storage; explicit scalar products determine the arithmetic.
 
-After setup, follow all `q_rotate_r`, all `k_rotate_r`, all `relative_rotate_r`, all `dot_r`, all `relative_dot_r`, all `norm_r`, then summary. The result has 14 records for D=4 and 8 for D=2. Each dot record retains `previous`, the two products, pairDot and running; summary retains the totals used for the differences and score divisions. The equations, tensors and exercise answers consume those saved values. Float64 means binary64 finite-precision arithmetic. Precision 8 is tensor metadata; full saved tables use `String(value)` without display rounding. Real algebraic identities above are not assertions of bitwise equality between differently ordered computations. Parity, numerical tolerances and runtime behavior await owner validation.
+After setup, follow all `q_rotate_r`, all `k_rotate_r`, all `relative_rotate_r`, all `dot_r`, all `relative_dot_r`, all `norm_r`, then summary. The result has 14 records for D=4 and 8 for D=2. Each dot record retains `previous`, the two products, pairDot and running; summary retains the totals used for the differences and score divisions. The equations, tensors and exercise answers consume those saved values. Float64 means binary64 finite-precision arithmetic. Precision 8 is tensor metadata; full saved tables use `String(value)` without display rounding. Real algebraic identities above are not assertions of bitwise equality between differently ordered computations.
 
 ## Five graded questions
 

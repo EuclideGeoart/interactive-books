@@ -137,7 +137,7 @@ Follow the input ID to its content row, the two products to each class logit, an
 
 In Python, `derive_iv40` is the wrapper and `derive40` is its shared implementation. `language_state` validates the complete state. `affine_distribution` gathers the content row and records products; `distribution` uses `stable_values` for shifted softmax and logit-based selection. Only then does `target_loss` read the observed next target. The `likelihood` multiplication and `conditional_nll` addition follow the hand chain above. `LanguageTrace` and the tensor helpers detach the displayed record from the working NumPy arrays.
 
-Keep `language_reference.py` beside the wrapper: its loader resolves from `__file__`, the file location, rather than guessing from the current directory. After owner clearance, the wrapper supports defaults with no state argument, one complete replacement JSON state, or `-` for JSON on standard input. A partial object is not a patch. The callable `source_self_check` is declared separately and is not automatically run by importing or querying the wrapper.
+Keep `language_reference.py` beside the wrapper: its loader resolves from `__file__`, the file location, rather than guessing from the current directory. The wrapper supports defaults with no state argument, one complete replacement JSON state, or `-` for JSON on standard input. A partial object is not a patch. The callable `source_self_check` is declared separately and is not automatically run by importing or querying the wrapper.
 
 ## Five corrective checks matched to the lab
 

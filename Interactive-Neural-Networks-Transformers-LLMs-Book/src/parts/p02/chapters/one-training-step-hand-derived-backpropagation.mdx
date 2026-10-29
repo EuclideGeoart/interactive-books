@@ -208,7 +208,7 @@ Here $r$ is an **absolute residual**, a numerical difference between two derivat
 
 In general, smooth central differences have truncation error proportional to $h^2$, while subtracting nearby floating-point losses can amplify roundoff. In this particular network, holding a ReLU branch fixed makes each one-parameter loss quadratic, so that truncation term cancels in exact arithmetic; floating-point cancellation still matters. A fixed spacing is not a full gradient-validation campaign.
 
-If the baseline or either perturbed hidden preactivation is zero or changes sign, that parameter's entry explicitly skips comparison and has no numeric outputs. It never presents agreement at a kink. These diagnostic sources are authored only; their numerical parity and browser presentation remain unexecuted pending owner validation.
+If the baseline or either perturbed hidden preactivation is zero or changes sign, that parameter's entry explicitly skips comparison and has no numeric outputs. It never presents agreement at a kink.
 
 ## Read the same computation in Python
 
@@ -216,7 +216,7 @@ The source below uses explicit NumPy float64 scalars. `firstProduct`, `z1` and `
 
 <PythonSource source={python} />
 
-The validation helpers reject invalid inputs and nonfinite arithmetic instead of manufacturing a number. Tensor records include dimensions, axes, provenance and precision; trace states are detached copies. The CLI accepts a complete JSON state or the default example. This is reference source for later owner-run comparison, not an independent oracle or evidence of executed parity checks. An independent exact-fraction derivation and gradient checks away from kinks are separate validation tasks.
+The validation helpers reject invalid inputs and nonfinite arithmetic instead of manufacturing a number. Tensor records include dimensions, axes, provenance and precision; trace states are detached copies. The CLI accepts a complete JSON state or the default example. This reference source is not an independent oracle. An independent exact-fraction derivation and gradient checks away from kinks provide separate comparisons.
 
 Use the five questions in the lab after changing a parameter: explain a gradient's meaning, compute the hidden weighted sum, multiply a backward chain factor, predict an update's direction, and interpret the fresh loss. Feedback uses your current values. If a prediction fails, locate the first trace step where your arithmetic and the computation disagree.
 

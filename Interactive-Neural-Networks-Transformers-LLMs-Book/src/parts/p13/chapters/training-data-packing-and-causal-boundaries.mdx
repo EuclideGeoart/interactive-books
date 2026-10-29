@@ -243,7 +243,7 @@ In `derive_iv51`, `tokenize_documents` first checks every raw field, then tokeni
 
 The wrapper copies both complete old records, adds its actual outer steps and saves the new arrays as flat JSON lists with explicit shapes. `TokenTrace.result` appends each step-output alias after the ordered summaries; the wrapper returns a deep copy of the complete result. That detaches the Python record from intermediate arrays and later calls. The TypeScript helper additionally freezes its detached arrays. The default source count is 62 steps and 72 tensors; merges=1 gives 78/94, merges=2 gives 89/110 for ab/ba, and the reachable maximum aa/bb at merges=2 is 92/110. These are manual source inventories, not observed validation output.
 
-The following commands describe the maintained CLI for later authorized execution; none was run for this chapter. From the book root, no arguments select the complete default state:
+The following commands describe the maintained CLI; the examples are not execution results. From the book root, no arguments select the complete default state:
 
 ```sh
 python3 code/python/p13/iv51.py
@@ -269,7 +269,7 @@ The separate assertion mode is:
 python3 code/python/p13/iv51.py --self-check
 ```
 
-It cannot be combined with a state query. The CLI calls the IV51 `source_self_check` leaf outside query fault handling; that leaf calls no other declared check leaf. The packing helper has its own separate `source_self_check`, also calling no other check leaf. Old IV39's declared check calls the old BPE check only when explicitly invoked. Imports, defaults, JSON queries and stdin queries invoke none of these checks. Every assertion, syntax/import check, parity check and rendered interaction remains unrun under the resource hold.
+It cannot be combined with a state query. The CLI calls the IV51 `source_self_check` leaf outside query fault handling; that leaf calls no other declared check leaf. The packing helper has its own separate `source_self_check`, also calling no other check leaf. Old IV39's declared check calls the old BPE check only when explicitly invoked. Imports, defaults, JSON queries and stdin queries invoke none of these checks. Assertions and descriptions of syntax/import, parity and rendered interaction checks are not their execution results.
 
 ## Read the five live corrective checks
 

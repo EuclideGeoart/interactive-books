@@ -356,7 +356,7 @@ This argument assumes deterministic operations on the same backend, meaning the 
 
 ## Read the actual Python reference
 
-The twelve panels below display the actual source files. Keep their `code/python/pNN/` directories and relative locations together. NumPy supplies real float64 arrays for features and parameter/moment storage, and int32 or boolean arrays for appropriate discrete data. Individual builtin-float products, additions and divisions preserve the declared scalar order; writing an array does not authorize a reordered matrix multiplication. All reference execution and validation remain deferred.
+The twelve panels below display the actual source files. Keep their `code/python/pNN/` directories and relative locations together. NumPy supplies real float64 arrays for features and parameter/moment storage, and int32 or boolean arrays for appropriate discrete data. Individual builtin-float products, additions and divisions preserve the declared scalar order; writing an array does not authorize a reordered matrix multiplication. Displaying source does not establish reference execution or validation results.
 
 The file graph is `p13/iv53.py → p13/checkpoint_reference.py → p13/training_reference.py`. Training loads `p13/packing_reference.py`, `p10/tiny_reference.py` and `p11/choice_reference.py`. Packing loads `p09/iv39.py → p09/bpe_reference.py → p09/token_reference.py`. Tiny loads the same BPE source plus `p07/component_reference.py`, `p07/ffn_reference.py` and `p06/head_reference.py`. That is twelve distinct source paths; multiple file-relative loads can create more than twelve module instances. The previous chapter's `iv52.py` wrapper is not in this closure. Its one-step reset would discard the very optimizer history this lesson must preserve.
 
@@ -368,7 +368,7 @@ Follow the actual helper in this order:
 4. `encode_checkpoint` performs four configuration and 45 state conversions. `decode_checkpoint` bounds text, parses, validates fixed slots and every word, matches configuration bits and returns detached state. The helper publishes one configuration frame and fifteen grouped parameter frames in each direction. Grouping three conversions per parameter frame retains every actual value and signed half.
 5. `recover_state` changes only the chosen field after complete valid decode. Continuing uses that resulting state; it never reconstructs moments from theta, resets the Adam step, retokenizes a prediction, or passes derived weights through an initial editor clamp. `compare_states` compares float bytes and discrete values separately.
 
-This commented reading guide composes those existing helpers. It is executable Python source for later owner-authorized use, not an execution report or a replacement canonical panel. `book` must be the absolute directory containing this book's `code` folder; the helper's own imports resolve from its file location.
+This commented reading guide composes those existing helpers. It is executable Python source, not an execution report or a replacement canonical panel. `book` must be the absolute directory containing this book's `code` folder; the helper's own imports resolve from its file location.
 
 ```python
 from copy import deepcopy
@@ -469,11 +469,11 @@ The NumPy dimensions in this path are small enough to read without flattening aw
 
 The tiny loader temporarily supplies its own canonical component module for the unchanged FFN bare import, then restores the prior module binding. These file-relative relationships do not search the caller's current directory for substitute numerical answers. No oracle supplies a production answer.
 
-### Entry points and explicit checks for later execution
+### Entry points and explicit checks
 
 The public Python entry is `derive_iv53(state)`. It returns the complete five-field record and catches the explicit known numerical-fault family; unknown implementation failures propagate. `mechanics_experiment(state)` is an internal evidence holder used by that binder and by the reading guide's analogous helper composition. Its extra fields are not the public JSON schema. The actual dispatcher is zero-argument `run()`; it supplies `derive_iv53`, defaults and the explicit local callback to the existing strict packing CLI.
 
-These are command examples for a later authorized session, **not commands executed for this chapter**. They use an absolute source path, so their entry location does not depend on the caller's current directory:
+These are command examples, not an execution transcript. They use an absolute source path, so their entry location does not depend on the caller's current directory:
 
 ```bash
 python -E /media/mario-geometry/WD_SN7100_NVMe/coding-projects/interactive-books-worktrees/book-iv-development/Interactive-Neural-Networks-Transformers-LLMs-Book/code/python/p13/iv53.py
@@ -483,7 +483,7 @@ python -E /media/mario-geometry/WD_SN7100_NVMe/coding-projects/interactive-books
 
 No argument uses all five defaults. One JSON argument is a complete replacement raw state, not a patch; `-` reads that complete JSON from stdin. Missing/extra fields and duplicate object keys are rejected; nonstandard NaN/Infinity constants are rejected at parsing. A parsed raw boolean is rejected as a number. Query parsing handles its known text/I/O failures before deriving; an unknown ValueError from the derivation is outside that parse catch. Standard output contains the computed public record, which is not an independent correctness certificate.
 
-The separate explicit `--self-check` flag selects only `iv53.source_self_check`, outside query error handling; it cannot be combined with a state query. Import, defaults, full JSON and stdin queries invoke **zero check leaves**. The twelve-file closure declares eight `source_self_check` functions: iv53, checkpoint_reference, training_reference, packing_reference, iv39, bpe_reference, tiny_reference and choice_reference. Seven are terminal checks; the unchanged explicitly invoked iv39 check also calls BPE's check. The new iv53 and checkpoint checks call neither one another nor inherited check leaves. Token/component/FFN/head declare no such leaf. These authored checks, independent mathematical authority, cross-language parity and browser/accessibility verification all remain **UNRUN**.
+The separate explicit `--self-check` flag selects only `iv53.source_self_check`, outside query error handling; it cannot be combined with a state query. Import, defaults, full JSON and stdin queries invoke **zero check leaves**. The twelve-file closure declares eight `source_self_check` functions: iv53, checkpoint_reference, training_reference, packing_reference, iv39, bpe_reference, tiny_reference and choice_reference. Seven are terminal checks; the unchanged explicitly invoked iv39 check also calls BPE's check. The new iv53 and checkpoint checks call neither one another nor inherited check leaves. Token/component/FFN/head declare no such leaf. These authored checks are distinct from independent mathematical authority, cross-language parity and browser/accessibility verification.
 
 ## Optional: derive one fixed feature row without inventing a fixture
 

@@ -19,7 +19,7 @@ Our fixed, author-written prompt is **“Suggest a short break”**. Response **
 
 At the default, clarity gets weight $3/4$ and context fit gets weight $1/4$. A's mean score is $11/8=1.375$; B's is $9/8=1.125$. Yet annotator 0 ranks A higher and annotator 1 ranks B higher. That disagreement is the starting point of the lesson, rather than something the mean resolves.
 
-**Source checkpoint:** The lab below uses the actual IV58 calculation; the two Python panels later display both complete canonical files. The worked examples are hand derivations. **SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED.** Imports, numerical checks, source-panel rendering and all interface checks remain **UNRUN**.
+**Source checkpoint:** The lab below uses the actual IV58 calculation; the two Python panels later display both complete canonical files. The worked examples are hand derivations. The hand derivations and source panels are distinct from import, numerical-check, rendering and interface-check results.
 
 <IV58Lab client:load />
 
@@ -35,7 +35,7 @@ Start at the stated default and inspect A1's two products, then A's mean and the
 
 Read the named tables in order: unchanged authored responses; all ten saved raw words; ratings, both products and scores; response-mean operands, sums and divisors; criterion means and signed/absolute disagreements; aggregate disagreements; three A/B comparisons; six inclusive thresholds; and six formal score sensitivities. The optional source-count table describes the declared graph, without measuring hardware or behavior. Every numeric table reads the same saved result. There is no computed pass count or agreement rate.
 
-Use **Previous step**, **Next step** or **Calculation step** to inspect an operation's equation, explanation, inputs and outputs. Open **Complete saved operation text fallback: every frame in trace order** to read all operations together; the cursor only highlights the selected one there. The separate inspector exposes all scalar aliases, full text evidence and every tensor's values, named axes, shape, dtype, precision and provenance. Edits, reset and valid trace navigation clear answers; opening evidence preserves them. Numeric evidence explicitly shows negative zero as `-0`, and displayed decimals never feed back into computation. Tables have focusable scroll regions for keyboard reading. Narrow-screen layout, themes, reduced motion, keyboard and screen-reader behavior are authored in source and remain untested.
+Use **Previous step**, **Next step** or **Calculation step** to inspect an operation's equation, explanation, inputs and outputs. Open **Complete saved operation text fallback: every frame in trace order** to read all operations together; the cursor only highlights the selected one there. The separate inspector exposes all scalar aliases, full text evidence and every tensor's values, named axes, shape, dtype, precision and provenance. Edits, reset and valid trace navigation clear answers; opening evidence preserves them. Numeric evidence explicitly shows negative zero as `-0`, and displayed decimals never feed back into computation. Tables have focusable scroll regions for keyboard reading. Narrow-screen layout, themes, reduced motion, keyboard and screen-reader behavior each need interaction evidence.
 
 ## Three different kinds of evidence
 
@@ -261,7 +261,7 @@ At the endpoints $w=0$ and $w=1$, both criterion ratings still require validatio
 
 Binary64 has both positive and negative zero. An input score, $w$ or $\tau$ equal to negative zero satisfies the numeric domain in the same way as zero, but an exact raw copy must retain its word. Arithmetic can change a zero's sign: $1-(-0)$ is positive 1, while the absolute value of negative zero is positive zero. Numeric comparisons treat the two zeros as equal. Preserve input and operand words where a copy is promised rather than normalizing all zeros; rank codes and pass flags describe discrete values instead.
 
-The adopted raw boundary requires a complete ordinary or null-prototype data record with exactly the ten fields. A data field stores a value directly; an accessor instead runs code to obtain it. All own-field descriptors are inspected before any value is read, and all ten values must be actual finite numbers before any integer or range test. For example, an out-of-range rating together with nonfinite $\tau$ fails the finite-number stage first. A bad input has no successful assessment to interpret. These are declared source semantics; no guard or interface check has been executed here.
+The adopted raw boundary requires a complete ordinary or null-prototype data record with exactly the ten fields. A data field stores a value directly; an accessor instead runs code to obtain it. All own-field descriptors are inspected before any value is read, and all ten values must be actual finite numbers before any integer or range test. For example, an out-of-range rating together with nonfinite $\tau$ fails the finite-number stage first. A bad input has no successful assessment to interpret. These are declared source semantics, not guard or interface check results.
 
 ## The limits belong beside the result
 
@@ -285,7 +285,7 @@ The lab contains the chapter's **single set of five graded questions**. Each ans
 
 ## Read the complete Python calculation
 
-The next two disclosures contain the **entire actual canonical files**, in dependency order: `rubric_reference.py`, then `iv58.py`. They are imported directly as raw source text, including all branches and explicit checks. Keep both files adjacent for later use. This calculation's project-source dependency closure consists of exactly these **two files**; Python's standard library and NumPy are external dependencies. No installation, import or execution is part of this source checkpoint.
+The next two disclosures contain the **entire actual canonical files**, in dependency order: `rubric_reference.py`, then `iv58.py`. They are imported directly as raw source text, including all branches and explicit checks. Keep both files adjacent for later use. This calculation's project-source dependency closure consists of exactly these **two files**; Python's standard library and NumPy are external dependencies. Displaying the source does not install, import or execute the Python files.
 
 ### 1. rubric_reference.py: guard, calculate, save, then describe
 
@@ -336,14 +336,14 @@ For later use, the command-line entry point is `run()` with **zero parameters**;
 
 A known parse or input fault is returned as JSON containing `status="unavailable"`, a code and a reason, with exit status 0. That status means a handled query, not a successful assessment or a passed check. An unknown option or wrong number of arguments prints usage and exits 2. Unexpected programmer, resource and unknown semantic errors propagate; they are not converted into plausible results. Successful results must still be interpreted within the rubric's limits.
 
-Ordinary imports, helper calls and queries invoke **no self-checks**. Only the explicit `--self-check` branch calls `source_self_check()`, outside the parsing and input-fault catches. Its assertions require assertions enabled; a failing check must escape rather than look like a handled bad input. Every check in this source is **UNRUN** under the current hold. The presence of assert statements is source evidence, not a result or an independent whole-record sensitivity verdict.
+Ordinary imports, helper calls and queries invoke **no self-checks**. Only the explicit `--self-check` branch calls `source_self_check()`, outside the parsing and input-fault catches. Its assertions require assertions enabled; a failing check must escape rather than look like a handled bad input. The presence of assert statements is source evidence, not a result or an independent whole-record sensitivity verdict.
 
 <details>
 <summary>Optional: observer timing and the explicit check inventory</summary>
 
 An observer receives saved operation records. Python captures the whole scalar graph before sending its public observer callbacks; TypeScript sends callbacks between calculation phases. Their public record order is the adopted order, but their callback timing differs. These are trusted structural observers, not a claim that every possible callback interaction behaves identically across languages.
 
-The zero-argument `source_self_check` calls these nine zero-argument functions, all declared in `iv58.py`, in order: `check_raw_guards`, `check_observer_guards_and_identity`, `check_hand_cases_and_storage`, `check_rounding_counterexamples_and_score_sensitivity`, `check_cli_boundary_and_check_isolation`, `check_public_binding`, `check_public_observer_and_once_capture`, `check_public_endpoints`, `check_query_isolation_and_parser_identity`. The helper declares no check dispatcher. These bodies cover invalid inputs, words and copies, hand cases, rounding, public records, endpoints and the distinction between ordinary queries and deliberate checks. All remain unexecuted, as do numerical parity, independent verification, rendering, accessibility and offline checks.
+The zero-argument `source_self_check` calls these nine zero-argument functions, all declared in `iv58.py`, in order: `check_raw_guards`, `check_observer_guards_and_identity`, `check_hand_cases_and_storage`, `check_rounding_counterexamples_and_score_sensitivity`, `check_cli_boundary_and_check_isolation`, `check_public_binding`, `check_public_observer_and_once_capture`, `check_public_endpoints`, `check_query_isolation_and_parser_identity`. The helper declares no check dispatcher. These bodies cover invalid inputs, words and copies, hand cases, rounding, public records, endpoints and the distinction between ordinary queries and deliberate checks. These check declarations are distinct from execution results and from numerical parity, independent verification, rendering, accessibility and offline checks.
 
 </details>
 

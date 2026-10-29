@@ -49,3 +49,8 @@ Canonical main remains1e2f2ba48b86a12033e1c16e2cb8bb2c4b2c46ae; protected tracke
 ## Superseding resumed status — 2026-10-29
 
 Human authorized continuation; the opening PAUSED state is historical. The remaining181-file diagnostic completed PASSED exit0 at unchanged working03b1cb (3776passed/6optionalTorch skipped;180passedfiles/1skippedfile), including both IV65 exhaustive producers. Three reviewed IV57/IV58 profile-test repairs and compact reports are now checkpointed; see the resumed section of VALIDATION_CAMPAIGN and resume20261029 in VALIDATION_CHECKPOINT. This is not full acceptance. Actual new checkpoint binding goes in ignored RESUMED_CHECKPOINT_2026-10-29.json. Rebind/review/selfcheck Orca v8 against it before full milestone; immediate successful milestone-tree capture then all downstream gates remain mandatory. Preserve all historical failed/interrupted receipts and coordination caveats.
+
+
+### Later source-status correction
+
+The brief6e011ba full milestone was deliberately stopped before its first full unit file to repair independently found obsolete visible authoring-hold/UNRUN claims. See the later campaign section and statusProseCorrection checkpoint entry; all63sourcechanges are prose/displaytext only and independently reviewed. No assertions/math/controls changed. Actual new postcommit binding is in ignored STATUS_PROSE_CHECKPOINT_2026-10-29.json. Prior6e011ba Orca binding is now OLD; newbinding review+selfcheck must precede fresh full milestone. No previous result becomes a complete current-source pass.

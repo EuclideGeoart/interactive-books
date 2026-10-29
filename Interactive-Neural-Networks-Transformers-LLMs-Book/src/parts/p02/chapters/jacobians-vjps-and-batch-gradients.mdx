@@ -250,12 +250,12 @@ Finally change only a target. The affine Jacobian and the general products $gJ,J
 
 The program stores $X,W,Y$ as dense arrays, performs `W.T.copy()`, and materializes the named bias broadcast. Short loops expose each multiplication and addition instead of hiding contractions behind a training framework. It saves `sample_dW` before reduction, then computes independent general VJP/JVP demonstrations from their own operands.
 
-The following blocks are the actual `code/python/p02/iv10.py` and its sibling `layer_reference.py`, imported directly as source. Keep the helper beside the lesson file for later execution. Defaults, a complete JSON argument and `-` for JSON stdin are supported. A supplied state replaces all fields; incomplete JSON state is rejected.
+The following blocks are the actual `code/python/p02/iv10.py` and its sibling `layer_reference.py`, imported directly as source. Keep the helper beside the lesson file. Defaults, a complete JSON argument and `-` for JSON stdin are supported. A supplied state replaces all fields; incomplete JSON state is rejected.
 
 <PythonSource source={python} />
 <PythonSource source={helpers} />
 
-Arithmetic uses binary64 values, never formatted display text. The exact fractions in this worked example express the hand derivation; arbitrary decimal edits can incur floating-point rounding. These sources, oracle comparisons and UI behavior remain unexecuted under the resource hold.
+Arithmetic uses binary64 values, never formatted display text. The exact fractions in this worked example express the hand derivation; arbitrary decimal edits can incur floating-point rounding.
 
 ## What to remember
 

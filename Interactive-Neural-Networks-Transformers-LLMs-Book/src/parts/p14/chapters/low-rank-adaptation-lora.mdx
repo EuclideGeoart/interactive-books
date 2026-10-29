@@ -17,7 +17,7 @@ Suppose a small model already has useful weights, but its new task asks for diff
 
 **Learning objective:** Derive $W_0+(\alpha/r)BA$ and compute gradients and trainable counts. Review <PrerequisiteLink id="IV-55" /> for the actual pretraining calculation and <PrerequisiteLink id="II.10" /> for matrix composition. These are the chapter's prerequisites.
 
-**Source checkpoint:** The lab and four complete Python source panels bind the actual IV56 implementation. The hand calculations explain its operations. SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED; no executed calculation, import or passing check is claimed.
+**Source checkpoint:** The lab and four complete Python source panels bind the actual IV56 implementation. The hand calculations explain its operations. The source panels and hand calculations are not execution or passing-check results.
 
 Start with the default case: identity-row $A$, zero $B$, one adapter update. The first four summaries show the final held-out loss, final training loss, factor trainable count and structural rank bound. They describe the whole experiment even when you inspect an earlier stage. The detailed walkthrough below explains the saved tables and controls.
 
@@ -490,7 +490,7 @@ Readout tables show all eight data rows, predictions and sample losses. Their ne
 
 The selected factor contraction table shows its two operand pairs, products and partials, followed by the completed contraction and post-contraction scaling. **Every A and B chain-rule operation, with both old-factor products** exposes all coordinates. If another update follows, both factor tables retain `old, gradient, delta, proposed, committed`, with one pair commit after both complete arrays exist. A committed column copies the later published proposal; no partially updated factor entered a gradient. The final stage explicitly has no proposal or next commit.
 
-Every table has a named keyboard-focusable scrolling region. The **Complete saved operation text fallback: every record in trace order** exposes all equations, explanations and operands. The house inspector exposes every scalar alias, text field, tensor axis, dtype, precision, provenance and full storage index from the same root. Rendering, keyboard behavior and accessibility remain unvalidated.
+Every table has a named keyboard-focusable scrolling region. The **Complete saved operation text fallback: every record in trace order** exposes all equations, explanations and operands. The house inspector exposes every scalar alias, text field, tensor axis, dtype, precision, provenance and full storage index from the same root. Rendering, keyboard behavior and accessibility require separate verification.
 
 ### Read WORD and VALUE without losing zero signs
 
@@ -607,7 +607,7 @@ A central finite difference perturbs one factor coordinate $\theta$ by $+h$ and 
 
 The signed prior exactness scope is only adapter **stage 0**, identity-row initialization, eta **positive $1/2$**, $h=2^{-12}$, and $(r,\alpha)=(1,1),(2,1),(2,2)$. A root requesting any $U$ from 0 to 3 can supply that initial stage. Every $A$ and $B$ coordinate is included. At an $A$ endpoint, the parameter words differ but $B$ remains zero, so the losses intentionally coincide. At a $B$ endpoint the selected effective entry moves by $\pm ch$, and the losses differ. Distinct losses are required only on that nonflat branch.
 
-The prior proof bounds the integer numerators for ordered endpoint loss operations below $2^{36}$ and those for factor-gradient operations below $2^{34}$. These need at most 36 and 34 significant bits respectively, within binary64's 53 significant bits. Those bounds depend on the prepared base, fixed data, selected scale, initialization and operation order. The actual complete central record and complete endpoint helper returns must be bound before any zero-error verdict. A matching pair of supplied scalar losses is insufficient. No such check has been executed here.
+The prior proof bounds the integer numerators for ordered endpoint loss operations below $2^{36}$ and those for factor-gradient operations below $2^{34}$. These need at most 36 and 34 significant bits respectively, within binary64's 53 significant bits. Those bounds depend on the prepared base, fixed data, selected scale, initialization and operation order. The actual complete central record and complete endpoint helper returns must be bound before any zero-error verdict. A matching pair of supplied scalar losses is insufficient. The proof alone does not establish such a check result.
 
 The case $r=1,\alpha=2$, both-zero initialization, other rates and later stages are outside that zero-error scope. Their rounded calculations still require complete evidence; the coordinate-wise quadratic observation does not grant them an exact numerical finite-difference verdict. The equations differentiate the underlying real expression. Computed gradients approximate that chain rule through separately rounded operations on saved intermediates; they are not derivatives of rounding or a promise of exact ideal-gradient words at arbitrary later states.
 
@@ -621,7 +621,7 @@ The held-out points test new magnitudes on the same authored rays. They do not e
 
 ## Python from the actual four-file project
 
-The following four panels display the **complete actual files**, including comments, metadata and check declarations, in dependency order: `transfer_reference.py`, `iv55.py`, `lora_reference.py`, `iv56.py`. Each panel imports the repository file as raw text. Nothing is replaced with pseudocode, omitted branches or an ellipsis. Keep all four files adjacent for later use. Python's standard library and NumPy are external runtime dependencies; they are not hidden fifth project files. No import, calculation, self-check, parity check or source-panel rendering has been executed for this checkpoint.
+The following four panels display the **complete actual files**, including comments, metadata and check declarations, in dependency order: `transfer_reference.py`, `iv55.py`, `lora_reference.py`, `iv56.py`. Each panel imports the repository file as raw text. Nothing is replaced with pseudocode, omitted branches or an ellipsis. Keep all four files adjacent for later use. Python's standard library and NumPy are external runtime dependencies; they are not hidden fifth project files. Displaying source alone does not establish import, calculation, self-check, parity or rendering results.
 
 NumPy stores shaped arrays, while explicit Python float products, additions, subtractions and divisions implement the declared arithmetic. A list is an ordered collection of values; a dictionary gives names to values. A slice such as `A[:]` copies a list. `deepcopy` also detaches nested lists and dictionaries, so changing one returned record cannot change another saved copy. `float` selects the floating arithmetic role; integer indices and counts stay integers. All numerical primitives round separately and check finiteness. The saved gradients therefore have the rounded-chain-rule meaning explained above.
 
@@ -671,21 +671,21 @@ Only known `NumericalFault` instances become `status, code, reason` unavailable 
 
 All project imports resolve adjacent paths from `__file__`. The actual chain is iv56 → lora_reference → iv55 → transfer_reference. The wrapper's `_legacy` is the same actual iv55 module as the helper's `_iv55`; `_reference._transfer` is that legacy module's mechanism. No cwd project-module shadow, TypeScript parser, independent authority or extra task experiment is part of the intended canonical closure.
 
-The stable zero-argument `run()` delegates to `run_query_cli(derive_iv56)`. With no command-line arguments, it selects the complete default. One JSON argument or `-` stdin supplies a **full replacement**, never a partial merge. These examples are source instructions for later authorized use from the Book IV root; **none has been run**:
+The stable zero-argument `run()` delegates to `run_query_cli(derive_iv56)`. With no command-line arguments, it selects the complete default. One JSON argument or `-` stdin supplies a **full replacement**, never a partial merge. These examples are source instructions for use from the Book IV root:
 
 ```sh
-# Complete default public record; UNRUN.
+# Complete default public record.
 python3 code/python/p14/iv56.py
 
-# Full replacement with no adapter transitions; UNRUN.
+# Full replacement with no adapter transitions.
 python3 code/python/p14/iv56.py '{"rank":2,"alpha":1,"initialization":0,"updates":0,"eta":0.5}'
 
-# Full replacement through stdin, retaining a negative-zero rate; UNRUN.
+# Full replacement through stdin, retaining a negative-zero rate.
 python3 code/python/p14/iv56.py - <<'JSON'
 {"rank":1,"alpha":1,"initialization":1,"updates":1,"eta":-0}
 JSON
 
-# Explicit nine-terminal checks only; UNRUN.
+# Explicit nine-terminal checks only.
 python3 code/python/p14/iv56.py --self-check
 ```
 
@@ -693,7 +693,7 @@ Defined and known-unavailable queries print JSON with exit status 0. Malformed/d
 
 The explicit `--self-check` branch occurs before all parsing/query catches and calls `source_self_check`, which requires assertions enabled. It directly calls exactly **nine** terminal functions in this order: `check_raw_guards`, `check_hand_anchors`, `check_helper_guards_and_words`, `check_same_old_factor_graph`, `check_controls_and_closure`, `check_cli_and_query_isolation`, `check_public_helpers`, `check_public_record`, `check_public_cli`. The literal inventory is still named `FIRST_CHECK_DECLARATIONS`, but it now lists all nine, not the earlier six. `_same_words` and `_expect_fault` are supporting functions, not additional terminal checks. Normal imports and queries call none of these checks.
 
-Those authored checks cover guard precedence, paper anchors, rounded-rank limits, old-factor contractions, control branches and copied history, query/check separation, public helper/root schemas and copies, and the actual zero-argument CLI plus file-relative module/declaration identities. The explicit-check isolation probe uses a sentinel replacement, so it does not recursively invoke the suite. A self-check failure escapes; a success message is printed only after the aggregator returns. The final guarded `__main__` dispatch occurs after all declarations exist. These are source facts and intended checks, **all UNRUN**, not nine passing results or an exact-FD verdict for arbitrary states.
+Those authored checks cover guard precedence, paper anchors, rounded-rank limits, old-factor contractions, control branches and copied history, query/check separation, public helper/root schemas and copies, and the actual zero-argument CLI plus file-relative module/declaration identities. The explicit-check isolation probe uses a sentinel replacement, so it does not recursively invoke the suite. A self-check failure escapes; a success message is printed only after the aggregator returns. The final guarded `__main__` dispatch occurs after all declarations exist. These are source facts and intended checks, not nine passing results or an exact-FD verdict for arbitrary states.
 
 <section aria-label="IV56 complete iv56.py public wrapper CLI and nine-terminal check source">
 <PythonSource source={iv56Source} />

@@ -555,7 +555,7 @@ Tensor order starts with Data and AdaptMask, then visits PRE, prepared ADAPT and
 
 ## Python from the same ordered operations
 
-The following panels display **both complete actual reference files**, helper first and wrapper second. They are imported as source text from the repository, including comments and explicit checks. The two adjacent files form the project-source closure; Python's standard library and NumPy are their dependencies. They import no earlier chapter mechanism or independent mathematical authority. No Python import, calculation, self-check, cross-language comparison or rendered-page validation was run for this source checkpoint.
+The following panels display **both complete actual reference files**, helper first and wrapper second. They are imported as source text from the repository, including comments and explicit checks. The two adjacent files form the project-source closure; Python's standard library and NumPy are their dependencies. They import no earlier chapter mechanism or independent mathematical authority. Displaying source does not establish Python execution, self-check, cross-language comparison or rendered-page validation results.
 
 ### First, storage and scalar mechanisms: transfer_reference.py
 
@@ -581,7 +581,7 @@ The public entry point is **`derive_iv55(value)`**. It returns the ordered five-
 
 `strict_json(source)` rejects duplicate object keys, nonstandard NaN/Infinity constants, malformed syntax and extra JSON content. Its integer parser preserves a literal JSON `-0` as negative floating zero. A syntactically valid exponent such as `1e999` instead reaches numeric validation and is unavailable as nonfinite. The zero-argument **`run()`** reads command-line arguments itself: no argument uses `dict(DEFAULT_IV55)`; one JSON argument completely replaces the raw state; `-` reads that replacement from standard input. Missing fields in `{}` are an error, not a request for defaults.
 
-The following are **unrun examples**, to use from the Book IV project root when executing the reference is appropriate. Keep both source files adjacent and provide NumPy in that Python environment.
+The following are examples to use from the Book IV project root. Keep both source files adjacent and provide NumPy in that Python environment.
 
 ```sh
 # Default whole result: P=2, U=1, scope=0, eta=0.5.
@@ -595,13 +595,13 @@ python3 code/python/p14/iv55.py - <<'JSON'
 {"preUpdates":0,"updates":1,"scope":0,"eta":-0}
 JSON
 
-# Explicit checks only; this command has NOT been run.
+# Explicit checks only.
 python3 code/python/p14/iv55.py --self-check
 ```
 
 Normal defined queries and known unavailable queries both print JSON and return exit status **0**. More than one argument prints usage to standard error and returns **2**. The single special argument `--self-check` deliberately calls `source_self_check()` outside the parse/query catches. The ordinary JSON-parsing catch surrounds only `strict_json` and catches only `ValueError`; it does not surround semantic evaluation, serialization or checks. Unexpected semantic failures, parser resource failures such as `OverflowError`/`RecursionError`, and assertion failures escape instead of being disguised as ordinary unavailable inputs.
 
-The explicit check aggregator requires assertions enabled and calls eight leaves in order: `check_raw_guards`, `check_hand_anchors`, `check_helper_guards_and_words`, `check_memorizer`, `check_controls_and_structure`, `check_public_record`, `check_query_check_isolation`, `check_cli_boundary`. The final two distinguish ordinary default/JSON/stdin queries from deliberate self-check execution. They are authored checks, all **UNRUN**. Their presence in the panel is source evidence, not a passing result.
+The explicit check aggregator requires assertions enabled and calls eight leaves in order: `check_raw_guards`, `check_hand_anchors`, `check_helper_guards_and_words`, `check_memorizer`, `check_controls_and_structure`, `check_public_record`, `check_query_check_isolation`, `check_cli_boundary`. The final two distinguish ordinary default/JSON/stdin queries from deliberate self-check execution. They are authored checks. Their presence in the panel is source evidence, not a passing result.
 
 <section aria-label="IV55 complete Python public wrapper and CLI source">
 <PythonSource source={iv55Source} />

@@ -19,7 +19,7 @@ Our fixed, author-written prompt is **“Suggest a short break”**. Response **
 
 Start with four log-probabilities equal to $-2$, label A, and comparison scale $1$. The policy and reference then have equal chosen-versus-rejected log-probability gaps. Their relative margin is zero, the pairwise preference probability is $1/2$, and the exact real loss is $\ln 2$. The policy's probability of A is instead $\exp(-2)$. Understanding why those two probabilities differ is our first goal.
 
-**Source checkpoint:** The lab below consumes the actual IV57 calculation, and the two Python panels later display its complete canonical reference files. **SOURCE-REVIEWED — RUNTIME VALIDATION DEFERRED.** No import, numerical check or rendered interaction has been executed for this checkpoint.
+**Source checkpoint:** The lab below consumes the actual IV57 calculation, and the two Python panels later display its complete canonical reference files. The source panels are not evidence of import, numerical-check or rendered-interaction results.
 
 <IV57Lab client:load />
 
@@ -242,7 +242,7 @@ A floating-point zero-error claim requires more. Verify the **whole central reco
 
 In the interval $[1/2,1)$, binary64 numbers lie on a grid of spacing $2^{-53}$. Since $h=2^{43}2^{-53}$, $u+h$ is exactly representable on that same grid. The favorable loss is $u$, the unfavorable loss $u+h$, their difference is exactly the appropriate signed $h$, and division by positive $2h$ gives exactly the appropriate signed half. At the center the exact exp-zero special case gives $t=1$, $D=2$, $q=1/2$ and the actual policy gradient word $-1/2$ or $+1/2$.
 
-Only after all those premises hold may truncation, rounding and residual be reported zero for this restricted check. If pair equality, enclosure or any complete-record condition fails, the strict check fails closed. The explanatory nonpaired bound $17\cdot2^{-44}$ is not a fallback tolerance. No zero-error claim extends to other states, reference or beta coordinates, or unobserved cross-language parity. None of these runtime premises has been executed here.
+Only after all those premises hold may truncation, rounding and residual be reported zero for this restricted check. If pair equality, enclosure or any complete-record condition fails, the strict check fails closed. The explanatory nonpaired bound $17\cdot2^{-44}$ is not a fallback tolerance. No zero-error claim extends to other states, reference or beta coordinates, or unobserved cross-language parity. The derivation alone does not establish these runtime premises.
 
 ## Find every number in the saved record
 
@@ -303,13 +303,13 @@ Each tensor has exactly `id,shape,axes,dtype,values,provenance,precision`. Mask 
 
 The 87 outputs consist of four leading summaries and 83 once-only aliases named from a frame ID and its output key, such as `pair_relative_delta`. Setup contributes 12 aliases, helper frames 41, and finish 30: $12+41+30+4=87$. A repeated mathematical value can appear in a tensor, summary and alias; “once-only” means one occurrence of each alias name. The 32 text entries retain the fixed prompt/responses, policies, coordinate/field names and actual native IDs/kinds. Open **Inspect all stored values, text metadata and tensor storage** to read every scalar alias, every text entry and each tensor's exact axes, dtype, precision, provenance and flat index.
 
-The named table regions include **Whole current root: six saved raw inputs**, **Both models: raw response probabilities, pair sums and remaining masses**, **Every saved stable-objective intermediate**, **Native calls: identity, kind, equation, actual argument and returned result**, and **All five derivative coordinates: formal partial, mask and effective selection**. Each custom table has a caption, row/column headings and a focusable horizontal scroll region. Together with the complete operation fallback and metadata inspector, these preserve numerical evidence as text. Responsive wrapping and reduced-motion rules are authored in the UI; keyboard, viewport, theme and accessibility behavior still await rendering checks.
+The named table regions include **Whole current root: six saved raw inputs**, **Both models: raw response probabilities, pair sums and remaining masses**, **Every saved stable-objective intermediate**, **Native calls: identity, kind, equation, actual argument and returned result**, and **All five derivative coordinates: formal partial, mask and effective selection**. Each custom table has a caption, row/column headings and a focusable horizontal scroll region. Together with the complete operation fallback and metadata inspector, these preserve numerical evidence as text. Responsive wrapping and reduced-motion rules are authored in the UI; keyboard, viewport, theme and accessibility behavior require rendering evidence.
 
 **Saved setup counts and complete work counts from finish** exposes the six setup counts and all 26 work counts. For example, it records five exp calls, one log1p call, two probability divisions, three gradient multiplications, five formal coordinate copies, five effective selections and zero optimizer steps. These counts describe the declared graph, including the raw probability displays. They do not measure time, hardware cost, snapshot storage or training.
 
 ## Follow both complete Python files
 
-The next two panels import the actual repository files as raw source text, in dependency order: **preference_reference.py**, then **iv57.py**. Both files are complete, including comments, guards, metadata, CLI and explicit check declarations. There is no copied numerical substitute, abbreviated implementation or omitted branch. For later authorized use, keep the two files adjacent. They are the entire canonical project-source closure; Python's standard library and NumPy are external dependencies. Neither file imports the independent authority, a TypeScript parser or an older chapter mechanism. No import or source-panel render has been executed here.
+The next two panels import the actual repository files as raw source text, in dependency order: **preference_reference.py**, then **iv57.py**. Both files are complete, including comments, guards, metadata, CLI and explicit check declarations. There is no copied numerical substitute, abbreviated implementation or omitted branch. Keep the two files adjacent. They are the entire canonical project-source closure; Python's standard library and NumPy are external dependencies. Neither file imports the independent authority, a TypeScript parser or an older chapter mechanism. Displaying these source files does not establish an import or rendering result.
 
 ### 1. preference_reference.py: scalar mathematics before public storage
 
@@ -352,7 +352,7 @@ The explicit `--self-check` branch occurs before parser/fault catches and calls 
 7. `check_public_faults_and_unknown_errors()` covers complete known fault roots and identity-preserving unknown errors.
 8. `check_cli_boundary_and_check_isolation()` covers complete queries, parsing, misuse, signed zero and isolation of explicit checks.
 
-The CLI check substitutes a local self-check callable before invoking `run()`, so it does not recursively enter the dispatcher. Its temporary patches and streams are restored in `finally`. The support functions `_same_words`, `_same_numeric_map`, `_expect_fault` and `_evaluate` belong to explicit checking, not ordinary queries. The numerical helper file has no check dispatcher. These declarations are meaningful check source, **all UNRUN**; they do not replace independent native admission, exact-RN authority or the restricted whole-record finite-difference proof. No executed self-check or passing CLI outcome is claimed.
+The CLI check substitutes a local self-check callable before invoking `run()`, so it does not recursively enter the dispatcher. Its temporary patches and streams are restored in `finally`. The support functions `_same_words`, `_same_numeric_map`, `_expect_fault` and `_evaluate` belong to explicit checking, not ordinary queries. The numerical helper file has no check dispatcher. These declarations are meaningful check source; they do not replace independent native admission, exact-RN authority or the restricted whole-record finite-difference proof. Source declarations alone do not establish a self-check or CLI result.
 
 <section aria-label="IV57 complete iv57.py public root CLI and explicit self-check source">
 

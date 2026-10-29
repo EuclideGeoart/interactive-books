@@ -149,7 +149,7 @@ $$
 
 This explains the shift control. It adds the same scalar to scores before the allowed maximum is taken; it is not a learned bias, a position-specific preference, or a mask sentinel. At c=+10000 or −10000, stable subtraction avoids directly exponentiating those enormous-magnitude logits.
 
-Binary64 stores a finite set of numbers. Adding a large common shift can round small score differences before subtraction. Subtracting the maximum cannot recover information already rounded away. Thus shifted and unshifted probabilities may differ slightly in stored arithmetic even though real softmax is shift invariant. A row sum may likewise differ slightly from one. The owner's deferred comparisons account for the shifted logits' magnitude; bit-for-bit equality with an unshifted real expression is not promised.
+Binary64 stores a finite set of numbers. Adding a large common shift can round small score differences before subtraction. Subtracting the maximum cannot recover information already rounded away. Thus shifted and unshifted probabilities may differ slightly in stored arithmetic even though real softmax is shift invariant. A row sum may likewise differ slightly from one. Comparisons should account for the shifted logits' magnitude; bit-for-bit equality with an unshifted real expression is not promised.
 
 There is another boundary: an allowed shifted logit can be so negative that its exponential **underflows**, rounding to zero. Score differences of roughly 745 or more in magnitude can reach this region, and the permitted inputs can create such differences. The real exponential is still positive. Stable softmax protects the denominator through a maximum term of one, but cannot represent every tiny real tail.
 
@@ -169,7 +169,7 @@ This statement assumes no preceding operation has already mixed future informati
 
 The chapter source composes projections, scores and normalization. In the helper, follow the allowed predicate before the row maximum, then the allowed shifted entries, all key terms, denominator and probabilities. The row trace's allowed inputs use numeric zero/one for finite scalar records; the allowed tensor exposes Boolean values. Both encode the same predicate.
 
-The full state adds mode, three flags and shift to IV-22's twenty-eight fields. Shift must be finite in $[-10000,10000]$, and inactive flags remain validated. The V projection is present for continuity, but IV-24 does not multiply P by V. No reference, numerical test or browser execution is claimed during the resource hold.
+The full state adds mode, three flags and shift to IV-22's twenty-eight fields. Shift must be finite in $[-10000,10000]$, and inactive flags remain validated. The V projection is present for continuity, but IV-24 does not multiply P by V.
 
 ## Five exercises matched to the lab
 
