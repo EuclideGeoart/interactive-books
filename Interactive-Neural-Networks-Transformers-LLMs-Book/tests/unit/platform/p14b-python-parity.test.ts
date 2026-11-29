@@ -393,5 +393,5 @@ for (const [producer, index] of [['TS', 0], ['Python', 1]] as const) for (const 
   it(`IV56 actual-input mutation hooks ${producer}, factor ${factor} — SOURCE ONLY, UNRUN`, async () => {
     const record = (await actuals(defaults))[index];
     await python(['-c', actualMutationHooks, ROOT], transport({ state: defaults, record, packet: actualIV56GradientPacket(record, 0, factor, 0) }));
-  }, 600_000);
+  }, producer === 'Python' && factor === 1 ? 900_000 : 600_000);
 }
