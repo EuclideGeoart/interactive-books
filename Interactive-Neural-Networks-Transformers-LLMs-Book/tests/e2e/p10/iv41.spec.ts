@@ -1,8 +1,9 @@
 import { test, expect } from '@playwright/test';
-import { deriveIV41 } from '../../../src/parts/p10/model/iv41';
+import { deriveIV41 as sourceIV41 } from '../../../src/parts/p10/model/iv41';
 import { exercisesIV41 } from '../../../src/parts/p10/IV41Lab';
 import { iv41Controls } from '../../../src/parts/p10/controls';
-import { controlsLifecycle, defaults41, edit, exact, exercises, inspector, keyboardAndSources, lifecycle, near, openLab, picker, projection, questions, records, reset, state, table, tensorValues, unavailable, values, view } from './a_support';
+import { admittedRecord, boundDerive, controlsLifecycle, defaults41, edit, exact, exercises, inspector, keyboardAndSources, lifecycle, near, openLab, picker, projection, questions, records, reset, state, table, tensorValues, unavailable, values, view } from './a_support';
+const deriveIV41 = boundDerive(sourceIV41);
 const slug = 'teacher-forcing-and-shifted-targets';
 const ids = ['teacher-input-not-argmax', 'shifted-default-rows', 'live-manual-mask', 'storage-topology-error', 'all-ignored-counterexample'];
 const answers = [1, 2, 1, 2, 0];
@@ -27,9 +28,9 @@ test('IV41 literal defaults, 35 complete frames/31 full tensors and actual teach
 
 test('IV41 all default answer options and masked live question options give exact corrective feedback — UNRUN', async ({ page }) => {
   const lab = await openLab(page, 'IV-41', slug);
-  await exercises(lab, exercisesIV41(deriveIV41(defaults41)), ids, answers, reasons);
+  await exercises(lab, exercisesIV41(await admittedRecord(lab, deriveIV41(defaults41))), ids, answers, reasons);
   await edit(lab, { m0: 0 });
-  await exercises(lab, exercisesIV41(deriveIV41({ ...defaults41, m0: 0 })), ids, answers, reasons);
+  await exercises(lab, exercisesIV41(await admittedRecord(lab, deriveIV41({ ...defaults41, m0: 0 }))), ids, answers, reasons);
   await expect(questions(lab).nth(2).locator('legend')).toContainText('Why is this still a computed row?');
 });
 

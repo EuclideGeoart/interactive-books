@@ -1,8 +1,9 @@
 import { test, expect } from '@playwright/test';
-import { deriveIV42 } from '../../../src/parts/p10/model/iv42';
+import { deriveIV42 as sourceIV42 } from '../../../src/parts/p10/model/iv42';
 import { exercisesIV42 } from '../../../src/parts/p10/IV42Lab';
 import { iv42Controls } from '../../../src/parts/p10/controls';
-import { controlsLifecycle, defaults42, edit, exact, exercises, keyboardAndSources, lifecycle, near, openLab, picker, projection, questions, records, reset, state, tensorValues, unavailable, values } from './a_support';
+import { admittedRecord, boundDerive, controlsLifecycle, defaults42, edit, exact, exercises, keyboardAndSources, lifecycle, near, openLab, picker, projection, questions, records, reset, state, tensorValues, unavailable, values } from './a_support';
+const deriveIV42 = boundDerive(sourceIV42);
 const slug = 'cross-entropy-nll-and-perplexity';
 const ids = ['nll-and-perplexity-units', 'default-factored-loss', 'live-logit-gradient', 'common-shift-transfer', 'one-active-target-counterexample'];
 const answers = [1, 0, 1, 2, 1];
@@ -26,11 +27,11 @@ test('IV42 literal defaults, all47 selected frames, all19 full tensors and nine 
 
 test('IV42 every default option, masked live branch and one-active/changed-indicator live branch — UNRUN', async ({ page }) => {
   const lab = await openLab(page, 'IV-42', slug);
-  await exercises(lab, exercisesIV42(deriveIV42(defaults42)), ids, answers, reasons);
-  await edit(lab, { m0: 0 }); await exercises(lab, exercisesIV42(deriveIV42({ ...defaults42, m0: 0 })), ids, answers, reasons);
+  await exercises(lab, exercisesIV42(await admittedRecord(lab, deriveIV42(defaults42))), ids, answers, reasons);
+  await edit(lab, { m0: 0 }); await exercises(lab, exercisesIV42(await admittedRecord(lab, deriveIV42({ ...defaults42, m0: 0 }))), ids, answers, reasons);
   await expect(questions(lab).nth(2).locator('legend')).toContainText('Why is the saved derivative exactly0?');
   await edit(lab, { m0: 1, m1: 0, m2: 0, y0: 98 });
-  await exercises(lab, exercisesIV42(deriveIV42({ ...defaults42, m1: 0, m2: 0, y0: 98 })), ids, answers, reasons);
+  await exercises(lab, exercisesIV42(await admittedRecord(lab, deriveIV42({ ...defaults42, m1: 0, m2: 0, y0: 98 }))), ids, answers, reasons);
   await expect(questions(lab).nth(2).locator('legend')).toContainText('target class=1, indicator=0, weight=1, effective count=1');
 });
 

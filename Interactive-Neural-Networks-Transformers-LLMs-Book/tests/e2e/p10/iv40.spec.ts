@@ -1,9 +1,10 @@
 import { test, expect } from '@playwright/test';
-import { deriveIV40 } from '../../../src/parts/p10/model/iv40';
+import { deriveIV40 as sourceIV40 } from '../../../src/parts/p10/model/iv40';
 import { exercisesIV40 } from '../../../src/parts/p10/IV40Lab';
 import { iv40Controls } from '../../../src/parts/p10/controls';
-import { controlsLifecycle, defaults40, edit, exact, exercises, frame, inspector, keyboardAndSources, lifecycle, near, openLab, picker, projection, questions, records, reset, state, tensorValues, unavailable, values, view } from './a_support';
+import { admittedRecord, boundDerive, controlsLifecycle, defaults40, edit, exact, exercises, frame, inspector, keyboardAndSources, lifecycle, near, openLab, picker, projection, questions, records, reset, state, tensorValues, unavailable, values, view } from './a_support';
 
+const deriveIV40 = boundDerive(sourceIV40);
 const slug = 'autoregressive-next-token-prediction';
 const ids = ['observed-current-token', 'compact-class-shapes', 'live-conditional-product', 'future-target-edit', 'one-token-counterexample'];
 const answers = [1, 2, 1, 0, 2];
@@ -34,9 +35,9 @@ test('IV40 literal defaults, all 45 selected frames and all 28 full tensors — 
 
 test('IV40 all fifteen default option choices and all fifteen T1 live-branch choices — UNRUN', async ({ page }) => {
   const lab = await openLab(page, 'IV-40', slug);
-  await exercises(lab, exercisesIV40(deriveIV40(defaults40)), ids, answers, reasons);
+  await exercises(lab, exercisesIV40(await admittedRecord(lab, deriveIV40(defaults40))), ids, answers, reasons);
   await edit(lab, { T: 1 }); const one = { ...defaults40, T: 1 };
-  await exercises(lab, exercisesIV40(deriveIV40(one)), ids, answers, reasons);
+  await exercises(lab, exercisesIV40(await admittedRecord(lab, deriveIV40(one))), ids, answers, reasons);
   await expect(questions(lab).nth(2).locator('legend')).toContainText('likelihood=1, conditionalNLL=0');
   await reset(lab, defaults40); await expect(questions(lab).getByRole('status')).toHaveCount(0);
 });

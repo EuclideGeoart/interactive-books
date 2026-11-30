@@ -1,5 +1,8 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { transport } from '../../unit/p13/float_support';
 import type { NumericControl, Exercise } from '../../../src/ui/LessonLab';
 import type { NumericalResult, StepRecord } from '../../../src/platform/numerics';
 import { exact, frame, nativeEnd, records } from '../p05/support';
@@ -30,7 +33,7 @@ export function near(actual: number, expected: number) {
 }
 export function numericRecord(actual: Record<string, number>, expected: Record<string, number>) {
   expect(Object.keys(actual)).toEqual(Object.keys(expected));
-  for (const key of Object.keys(expected)) exact(actual[key], expected[key]);
+  for (const key of Object.keys(expected)) expect(actual[key] === expected[key], `${key}: actual=${actual[key]}, expected=${expected[key]}`).toBe(true);
 }
 export async function open(details: Locator) {
   if (await details.getAttribute('open') === null) {
@@ -65,8 +68,81 @@ async function operation(row: Locator, step: StepRecord) {
   await expect(row.locator('td').nth(0).locator('div')).toHaveText(Object.entries(step.inputs).map(([key, value]) => `${key}=${String(value)}`));
   await expect(row.locator('td').nth(1).locator('div')).toHaveText(Object.entries(step.outputs).map(([key, value]) => `${key}=${String(value)}`));
 }
+// Bind the test-authored input separately from both derived runtime records.
+const requestedStates = new WeakMap<NumericalResult, Record<string, number>>();
+export function boundDerive(derive: (state: Record<string, number>) => NumericalResult) {
+  return (state: Record<string, number>): NumericalResult => {
+    const result = derive(state);
+    requestedStates.set(result, { ...state });
+    return result;
+  };
+}
+
+type RuntimeVNode = {
+  props?: { id?: string; derive?: unknown };
+  __k?: Array<RuntimeVNode | null>;
+  __c?: { __H?: { __?: Array<{ __?: unknown }> } };
+};
+
+async function capturedRecord(lab: Locator, chapter: number): Promise<NumericalResult> {
+  return lab.evaluate((element, lessonId) => {
+    const island = element.closest('astro-island') as (HTMLElement & { __k?: RuntimeVNode }) | null;
+    if (!island?.__k) throw new Error('Hydrated lesson island not found');
+    const stack: RuntimeVNode[] = [island.__k], matches: NumericalResult[] = [];
+    while (stack.length) {
+      const vnode = stack.pop()!;
+      if (vnode.props?.id === lessonId && typeof vnode.props.derive === 'function') {
+        for (const hook of vnode.__c?.__H?.__ ?? []) {
+          const candidate = hook.__ as NumericalResult | undefined;
+          if (candidate?.status === 'defined' && Array.isArray(candidate.steps) && Array.isArray(candidate.tensors)) matches.push(candidate);
+        }
+      }
+      for (const child of vnode.__k ?? []) if (child) stack.push(child);
+    }
+    if (matches.length !== 1) throw new Error(`Expected one live lesson record; found ${matches.length}`);
+    return matches[0];
+  }, `IV-${chapter}`);
+}
+
+export async function admittedRecord(lab: Locator, node: NumericalResult) {
+  const scenario = requestedStates.get(node);
+  if (!scenario) throw new Error('Projection requires a separately bound test scenario');
+  const chapter = Number((await lab.getAttribute('data-lesson'))!.slice(3));
+  await expect.poll(async () => {
+    try {
+      const live = defined(await capturedRecord(lab, chapter));
+      const actual = live.steps[0].inputs;
+      return Object.keys(actual).length === Object.keys(scenario).length && Object.keys(scenario).every(
+        key => Object.hasOwn(actual, key) && Object.is(actual[key], scenario[key]),
+      );
+    } catch { return false; }
+  }, { message: 'Wait for the live lesson record to match the independently authored scenario', timeout: 10_000 }).toBe(true);
+  const browser = defined(await capturedRecord(lab, chapter));
+  const checker = fileURLToPath(new URL('./admission/check.py', import.meta.url));
+  const run = spawnSync(process.env.BOOK_PYTHON || 'python3', ['-E', checker], {
+    cwd: process.cwd(), input: transport({ chapter, state: scenario, node, browser }), encoding: 'utf8', maxBuffer: 16 * 1024 * 1024,
+  });
+  if (run.error || run.status !== 0) throw new Error(`Independent runtime admission failed: ${run.error ?? run.stderr}`);
+  return browser;
+}
+
+// Shared by the production projection and deliberate stale-render controls.
+export async function assertTraceProjection(lab: Locator, step: StepRecord, outputs: Record<string, number>) {
+  numericRecord(await frame(lab, 'Inputs'), step.inputs); numericRecord(await frame(lab, 'Outputs'), step.outputs);
+  for (const [side, values] of [['Inputs', step.inputs], ['Outputs', step.outputs]] as const) {
+    const panel = lab.locator('.trace .operation-flow').getByRole('heading', { name: side, exact: true }).locator('..');
+    await expect(panel.locator('dl > div > dt')).toHaveText(Object.keys(values));
+    await expect(panel.locator('dl > div > dd')).toHaveText(Object.values(values).map(String));
+  }
+  const summarySpeech = Object.entries(outputs).slice(0, 4).map(([key, value]) => `${key} ${String(value)}`).join('. ');
+  const outputSpeech = Object.entries(step.outputs).map(([key, value]) => `${key} ${String(value)}`).join('. ');
+  await expect(traceSpeech(lab)).toHaveText(`${summarySpeech}. ${step.label}. ${step.explanation}. ${outputSpeech}`);
+  await expect(traceSpeech(lab)).toContainText(step.label); await expect(traceSpeech(lab)).toContainText(step.explanation);
+  for (const [key, value] of Object.entries(step.outputs)) await expect(traceSpeech(lab)).toContainText(`${key} ${String(value)}`);
+}
+
 export async function projection(lab: Locator, result: NumericalResult, everyFrame = true) {
-  const expected = defined(result), chapter = Number((await lab.getAttribute('data-lesson'))!.slice(3));
+  const expected = await admittedRecord(lab, result), chapter = Number((await lab.getAttribute('data-lesson'))!.slice(3));
   expect(Object.keys(expected)).toEqual(['status', 'outputs', 'steps', 'tensors']);
   const details = await inspector(lab);
   await expect(lab.getByRole('alert')).toHaveCount(0);
@@ -149,9 +225,7 @@ export async function projection(lab: Locator, result: NumericalResult, everyFra
     await expect(lab.locator('.trace > .equation')).toHaveText(step.equation);
     await expect(lab.locator('.trace > .equation')).toHaveAttribute('aria-label', `Equation: ${step.equation}`);
     await expect(lab.locator('.trace > p').nth(1)).toHaveText(step.explanation);
-    numericRecord(await frame(lab, 'Inputs'), step.inputs); numericRecord(await frame(lab, 'Outputs'), step.outputs);
-    await expect(traceSpeech(lab)).toContainText(step.label); await expect(traceSpeech(lab)).toContainText(step.explanation);
-    for (const [key, value] of Object.entries(step.outputs)) await expect(traceSpeech(lab)).toContainText(`${key} ${String(value)}`);
+    await assertTraceProjection(lab, step, expected.outputs);
     const rendered = view(lab).locator(`[data-step="${step.id}"]`);
     if (await rendered.count()) await expect(rendered).toHaveAttribute('aria-current', 'true');
     await expect(view(lab).locator('[data-step][aria-current="true"]')).toHaveCount(await rendered.count());
