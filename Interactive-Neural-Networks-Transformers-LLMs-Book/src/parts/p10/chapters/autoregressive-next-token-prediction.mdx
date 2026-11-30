@@ -80,11 +80,15 @@ Why subtract the maximum? Multiplying all numerator and denominator terms by exp
 
 The default has two observed transitions and a third distribution ready for an unknown next item:
 
+<div class="table-scroll" role="region" aria-label="Observed transitions and target probabilities" tabindex="0">
+
 | Row | Visible prefix | Actual input | Observed next target | Assigned target probability |
 | --- | --- | --- | --- | --- |
 | 0 | a | a | b | 1/Z |
 | 1 | ab | b | a | 1/Z |
 | 2 | aba | a | none | no observed-target score |
+
+</div>
 
 The last row still has a full distribution. Its **argmax** is selected using the highest computed logit, which has the highest probability in exact softmax arithmetic: here a with stored probability e/Z. Exact logit ties choose the lowest compact class: a before b before EOS. Argmax selects one class; it does not turn its probability into certainty or sample a generated continuation.
 
