@@ -15,7 +15,7 @@ test('IV22 edits real projections, exposes both operands, grades all five and re
   expect(await tensorValues(lab, 'K')).toEqual([1, 3, 0, 1, 1, 1]);
   expect(await tensorValues(lab, 'V')).toEqual([1, 3, 0, 1, 1, 1]);
   await projectionAlignment(lab, 0);
-  const live = lab.getByRole('group').nth(2);
+  const live = lab.getByRole('region', { name: 'Five graded exercises', exact: true }).getByRole('group').nth(2);
   await expect(live.locator('legend')).toContainText('(1 × 1) + (3 × 2)');
   await expect(live.getByRole('radio').nth(2).locator('..')).toHaveText('7');
   await live.getByRole('radio').nth(2).check(); await expect(live.getByRole('status')).toContainText('two products are 1 and 6; their sum is 7');

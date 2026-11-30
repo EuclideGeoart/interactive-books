@@ -195,7 +195,7 @@ test('IV38 explicit EOS placement changes only tails/counts on the default three
 
 test('IV38 32 actual bytes/33 EOS IDs, oversize removes every old stream/dictionary/question and recovery is fresh — UNRUN', async ({ page }) => {
   const lab = await openLab(page, 'IV-38', slug);
-  for (const [text, oversize, reason] of [['a'.repeat(32), 'a'.repeat(33), 'More than 32 UTF-16 units'], ['🦊'.repeat(8), '🦊'.repeat(8) + 'a', 'actual UTF-8 encoding exceeds 32 bytes']] as const) {
+  for (const [text, oversize, reason] of [['a'.repeat(32), 'a'.repeat(33), 'More than 32 UTF-16 units'], ['🦊'.repeat(8), '🦊'.repeat(8) + 'a', 'The actual UTF-8 encoding exceeds 32 bytes']] as const) {
     const next = { text, vocabLimit: 8, eos: 1 }; await edit(lab, next);
     const result = await projection(lab, deriveIV38(next), false);
     expect(result.outputs.byteCount).toBe(32); expect(result.outputs.byteTokens).toBe(33); expect(result.steps.length).toBeLessThanOrEqual(296);

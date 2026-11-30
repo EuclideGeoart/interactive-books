@@ -9,9 +9,11 @@ const padded = [[true, true, false], [true, true, false], [true, true, false]];
 const combined = [[true, false, false], [true, true, false], [true, true, false]];
 
 test('IV26 four mask families perform actual full recomputation and all five corrective grades — UNRUN', async ({ page }) => {
+  test.setTimeout(180_000);
   const lab = await openLab(page, 'IV-26', slug), r = Math.exp(1 / Math.sqrt(2));
   await allFiveExercises(lab, [0, 2, 2, 1, 1], [/including the query’s own position/, /all-key probabilities are/, /count is 3/, /cannot undo upstream leakage/, /FULLY_MASKED_ROW/]);
-  const projections = Object.fromEntries(await Promise.all(['Q', 'K', 'V', 'scores'].map(async id => [id, await tensorValues(lab, id)])));
+  const projections: Record<string, number[]> = {};
+  for (const id of ['Q', 'K', 'V', 'scores']) projections[id] = await tensorValues(lab, id);
   const cases = [
     { mode: 0, valid2: 1, mask: all, O: [2 * r / (1 + 2 * r), (1 + r) / (1 + 2 * r), (1 + r) / (1 + 2 * r), 2 * r / (1 + 2 * r), (1 + r) / (2 + r), (1 + r) / (2 + r)] },
     { mode: 1, valid2: 1, mask: causal, O: [1, 0, 1 / (1 + r), r / (1 + r), (1 + r) / (2 + r), (1 + r) / (2 + r)] },

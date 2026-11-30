@@ -104,7 +104,7 @@ for (const eos of [0, 1]) test(`IV37 empty EOS=${eos}: exact absence, no padding
 
 test('IV37 exact 32-byte boundary, oversize hides old views/grades, invalid UTF-16 and recovery — UNRUN', async ({ page }) => {
   const lab = await openLab(page, 'IV-37', slug);
-  for (const [text, oversize, reason] of [['a'.repeat(32), 'a'.repeat(33), 'More than 32 UTF-16 units'], ['🦊'.repeat(8), '🦊'.repeat(8) + 'a', 'actual UTF-8 encoding exceeds 32 bytes']] as const) {
+  for (const [text, oversize, reason] of [['a'.repeat(32), 'a'.repeat(33), 'More than 32 UTF-16 units'], ['🦊'.repeat(8), '🦊'.repeat(8) + 'a', 'The actual UTF-8 encoding exceeds 32 bytes']] as const) {
     await edit(lab, { text, eos: 1 }); const result = await projection(lab, deriveIV37({ text, eos: 1 }), false);
     expect(result.outputs.byteCount).toBe(32); expect(result.outputs.tokenCount).toBe(33);
     await lab.getByRole('button', { name: 'Next step', exact: true }).click(); await questions(lab).first().getByRole('radio').nth(0).check();

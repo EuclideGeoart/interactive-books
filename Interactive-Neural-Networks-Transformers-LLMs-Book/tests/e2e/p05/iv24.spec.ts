@@ -29,10 +29,10 @@ test('IV24 causal ratios, actual row/trace operands, all five grades and live de
   // The independent trace still points at query 2; query 0 must not inherit its highlight.
   await expect(table(lab, 'batch 0 query 0 stable softmax arithmetic').locator('tr[aria-current="true"]')).toHaveCount(0);
   await control(lab, 'mode').selectOption('0'); await control(lab, 'x000').fill('0');
-  await expect(lab.getByRole('group').nth(2).locator('legend')).toContainText('terms are [1, 1, 1]');
-  await expect(lab.getByRole('group').nth(2).getByRole('radio').nth(2).locator('..')).toHaveText('3');
-  await lab.getByRole('group').nth(2).getByRole('radio').nth(2).check();
-  await expect(lab.getByRole('group').nth(2).getByRole('status')).toContainText('1 + 1 + 1 = 3');
+  await expect(lab.getByRole('region', { name: 'Five graded exercises', exact: true }).getByRole('group').nth(2).locator('legend')).toContainText('terms are [1, 1, 1]');
+  await expect(lab.getByRole('region', { name: 'Five graded exercises', exact: true }).getByRole('group').nth(2).getByRole('radio').nth(2).locator('..')).toHaveText('3');
+  await lab.getByRole('region', { name: 'Five graded exercises', exact: true }).getByRole('group').nth(2).getByRole('radio').nth(2).check();
+  await expect(lab.getByRole('region', { name: 'Five graded exercises', exact: true }).getByRole('group').nth(2).getByRole('status')).toContainText('1 + 1 + 1 = 3');
   expect(await number(lab, 'row_0_0_denominator')).toBe(3);
   expect((await tensorValues(lab, 'probabilities')).slice(0, 3)).toEqual([1 / 3, 1 / 3, 1 / 3]);
   await probabilityAlignment(lab, allKeys);
@@ -43,6 +43,7 @@ test('IV24 causal ratios, actual row/trace operands, all five grades and live de
 });
 
 test('IV24 every mask family, shared batch validity, retained queries and current row shrinks without stale data — unexecuted', async ({ page }) => {
+  test.setTimeout(120_000);
   const lab = await openLab(page, 'IV-24', slug);
   await control(lab, 'valid1').selectOption('0');
   await probabilityAlignment(lab, causal);

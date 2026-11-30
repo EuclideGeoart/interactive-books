@@ -49,7 +49,7 @@ $$
 c=(h-\mathrm{D800})\,1024+(l-\mathrm{DC00})+65536.
 $$
 
-Here c names the scalar's decimal value; h and l name the two units, and hexadecimal constants are written without `U+` because these are storage units. For the fox, D83E−D800=55358−55296=62 and DD8A−DC00=56714−56320=394. Therefore c=62·1024+394+65536=63488+394+65536=129418. Going the other way, c−65536=63882=62·1024+394, recovering high 55296+62=55358=D83E and low 56320+394=56714=DD8A.
+Here c names the scalar's decimal value; h and l name the two units, and hexadecimal constants are written without `U+` because these are storage units. For the fox, D83E−D800=<wbr />55358−55296=62 and DD8A−DC00=<wbr />56714−56320=394. Therefore c=62·1024+394+65536=<wbr />63488+394+65536=129418. Going the other way, c−65536=63882=<wbr />62·1024+394, recovering high 55296+62=55358=D83E and low 56320+394=56714=DD8A.
 
 The scalar offsets are `[0,1,2]` and widths are `[1,1,2]`; the total is 1+1+2=4 UTF-16 units. A lone high or low surrogate has no scalar under this rule. The model rejects it instead of replacing it with a different character.
 

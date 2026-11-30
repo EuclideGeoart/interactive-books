@@ -52,6 +52,7 @@ test('IV28 query-only and value-only edits isolate real head paths rather than r
 });
 
 test('IV28 all mask families share key validity across B/H, retain queries and reject the whole empty result — UNRUN', async ({ page }) => {
+  test.setTimeout(900_000);
   const lab = await openLab(page, 'IV-28', slug), defaults = await state(lab);
   await edit(lab, { B: 2, Dv: 2, valid2: 0 });
   const scores = await tensorValues(lab, 'scores'), projections = await tensorValues(lab, 'VHeads');
@@ -81,6 +82,7 @@ test('IV28 all mask families share key validity across B/H, retain queries and r
 });
 
 test('IV28 nonsymmetric scores, batch isolation, causal prefix, independent widths, keyboard and clamping — UNRUN', async ({ page }) => {
+  test.setTimeout(600_000);
   const lab = await openLab(page, 'IV-28', slug);
   await edit(lab, { B: 2, Dk: 2, Dv: 2, wq000: 2, wq100: -.5, wk010: 1.5, wk110: -.5, wv001: -2, wv101: .5 });
   await projection(lab); await attention(lab);

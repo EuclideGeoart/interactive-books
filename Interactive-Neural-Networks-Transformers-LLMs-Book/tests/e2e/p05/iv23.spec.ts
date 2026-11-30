@@ -10,7 +10,7 @@ test('IV23 actual dot operands/scaling, nonsymmetric and asymmetric maps, live g
   await projectionAlignment(lab, 0); await scoreAlignment(lab, 0, 0);
   await allFiveExercises(lab, [1, 0, 1, 2, 0], [/corresponding key feature/, /Neither determines this divisor/, /Scaling is not probability normalization/, /identical products, sums and divisors/, /0×key=0/]);
   await control(lab, 'wq00').fill('2'); await clearedGrades(lab);
-  const live = lab.getByRole('group').nth(2), value = await number(lab, 'score000');
+  const live = lab.getByRole('region', { name: 'Five graded exercises', exact: true }).getByRole('group').nth(2), value = await number(lab, 'score000');
   await expect(live.locator('legend')).toContainText('raw=2');
   await expect(live.getByRole('radio').nth(1).locator('..')).toHaveText(String(value));
   await live.getByRole('radio').nth(1).check(); await expect(live.getByRole('status')).toContainText(`gives ${value}`);

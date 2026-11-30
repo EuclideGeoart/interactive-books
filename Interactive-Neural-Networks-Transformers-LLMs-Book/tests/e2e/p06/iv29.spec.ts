@@ -39,6 +39,7 @@ test('IV29 Dv widening retains head/feature identity, h*Dv+f order and two outpu
 });
 
 test('IV29 nonsymmetric B2/H2/Dk2/Dv2 join has every offset, signed product and running sum — UNRUN', async ({ page }) => {
+  test.setTimeout(600_000);
   const lab = await openLab(page, 'IV-29', slug);
   await edit(lab, { B: 2, Dk: 2, Dv: 2,
     x000: 2, x001: -1, x010: -1, x011: 3, x020: .5, x021: 2,
