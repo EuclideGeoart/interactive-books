@@ -7,6 +7,7 @@ lede: At a point where the gradient vanishes, second derivatives decide the shap
 description: "Hessian and curvature: exact second partials, symmetry, principal curvatures, the second-derivative test for minima, maxima and saddles, inconclusive degenerate cases, the quadratic model, Python and NumPy, five exercises."
 ---
 import Stage from '../../shell/Stage.astro';
+import Motion from '../../animations/Motion.astro';
 import CodeFile from '../../shell/CodeFile.astro';
 import HessianStage from '../../lessons/calculus/HessianStage';
 import Exercise from '../../lessons/calculus/CalculusExercise';
@@ -20,6 +21,8 @@ At the bottom of the bowl $x^2+y^2$ both principal curvatures are $2$ and the te
 ## Intuition: how the slope itself changes
 
 The gradient says which way is uphill. Second derivatives say how that slope changes as you move — how the surface **curves**. Along a direction $\mathbf u$, the curvature of the slice $t\mapsto f(p+t\mathbf u)$ at $t=0$ is a number; positive means the slice bends upward. A minimum curves upward in every direction, a maximum downward in every direction, and a saddle upward in some directions and downward in others.
+
+<Motion scene="hessian-curvature" title="Turn a slice through the saddle" observe="Watch the height profile as the blue direction turns from the x-axis through a diagonal to the y-axis." takeaway="The same saddle bends up along one axis, is flat along a diagonal, and bends down along the other axis." />
 
 ## Definition
 

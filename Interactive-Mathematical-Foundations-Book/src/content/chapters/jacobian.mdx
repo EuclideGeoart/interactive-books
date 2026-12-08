@@ -7,6 +7,7 @@ lede: Push a small square through a nonlinear map. Near a point the curved image
 description: "The Jacobian as a local linear map: input and output planes, columns and rows, shape semantics, exact prediction error against independent evaluation, singular and rectangular cases, Python and NumPy, five exercises."
 ---
 import Stage from '../../shell/Stage.astro';
+import Motion from '../../animations/Motion.astro';
 import CodeFile from '../../shell/CodeFile.astro';
 import JacobianStage from '../../lessons/calculus/JacobianStage';
 import Exercise from '../../lessons/calculus/CalculusExercise';
@@ -20,6 +21,8 @@ The complex-square map $F(x,y)=(x^2-y^2,\,2xy)$ bends the plane. Around $p=(1,\t
 ## Intuition: zoom until it is linear
 
 A differentiable function of one variable looks like a line when you zoom in. A differentiable map of the plane looks like a **linear transformation** when you zoom in: small grids become grids of parallelograms. That linear transformation is the Jacobian matrix. Its columns say where the two input step directions go; its determinant says how small areas are scaled.
+
+<Motion scene="jacobian" title="Zoom in on the Jacobian" observe="As the input square shrinks, compare its magnified image with the dashed Jacobian image." takeaway="With output magnification tied to the input size, the linear image stays fixed and the curved image approaches it." />
 
 ## Definition
 

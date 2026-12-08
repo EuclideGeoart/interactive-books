@@ -7,6 +7,7 @@ lede: Follow the actual maximum, shifted scores, exponentials, denominator and l
 description: Follow the actual maximum, shifted scores, exponentials, denominator and log probabilities. Compare naive overflow, probability underflow and explicit domain policies.
 ---
 import Stage from '../../shell/Stage.astro';
+import Motion from '../../animations/Motion.astro';
 import CodeFile from '../../shell/CodeFile.astro';
 import Xref from '../../shell/Xref.astro';
 import LogitStage from '../../lessons/information-theory/LogitStage';
@@ -35,6 +36,13 @@ Factor out $e^m$ from the exponential sum. Taking log yields $m+\log\sum_i e^{z_
 ## Worked examples
 
 At (1000,999,998), m=1000, shifted scores (0,−1,−2), shifted exponentials $(1,e^{-1},e^{-2})$, denominator approximately 1.503215 and LSE approximately 1000.407606. At (1000,0,−1000), final binary64 probabilities are (1,0,0), but stable log probabilities remain (0,−1000,−2000). At two equal scores near $10^{308}$, the rounded LSE equals the common score; the centered log probabilities still equal $-\log2$.
+
+<Motion
+  scene="stable-logsumexp"
+  title="Same probabilities across a common shift"
+  observe="Track the highest of three scores as all three move together. Watch the direct exponential sum and compare the probabilities after centering."
+  takeaway="The direct sum can round to zero or overflow. Subtracting the maximum leaves the same centered scores (0, −1, −2) throughout this example."
+/>
 
 <Stage caption="Replay actual scores, normalization, log probabilities and the selected result."><LogitStage chapter="stability" worked client:load /></Stage>
 

@@ -7,6 +7,7 @@ lede: Move a matrix column and watch its image collapse from a plane to a line o
 description: "Rank and invertibility: exact models, live mathematical traces, exceptional systems, accessible interaction, executable Python and NumPy, and five graded exercises."
 ---
 import Stage from '../../shell/Stage.astro';
+import Motion from '../../animations/Motion.astro';
 import CodeFile from '../../shell/CodeFile.astro';
 import EliminationStage from '../../lessons/linear-algebra/EliminationStage';
 import Exercise from '../../lessons/linear-algebra/CompletionExercise';
@@ -54,6 +55,8 @@ A nonzero pivot row adds a constraint not implied by earlier rows. Zero rows are
 ## Worked examples
 
 For $A=\begin{bmatrix}1&2\\2&4\end{bmatrix}$, the second column is twice the first. Elimination leaves one pivot; rank is $1$, nullity is $1$, and $z=(-2,1)$ satisfies $Az=0$. Any $x$ and $x+tz$ have the same image. Replay **Repeated columns** and reconstruct its displayed null direction by substitution.
+
+<Motion scene="rank-invertibility" title="Move the input without moving its image" observe="The input travels parallel to the null vector. Compare it with the fixed point in the output space." takeaway="Adding any multiple of a null vector leaves the output unchanged, so this matrix has many inputs for the same output." />
 
 For $A=\begin{bmatrix}0&1&2\\0&2&4\end{bmatrix}$, only the middle column has a pivot. Rank is $1$ and nullity is $2$, with basis $(1,0,0)$ and $(0,-2,1)$. The skipped first column and repeated third column explain the two missing directions in different ways.
 

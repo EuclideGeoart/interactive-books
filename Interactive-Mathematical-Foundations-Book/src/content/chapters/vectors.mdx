@@ -7,6 +7,7 @@ lede: A vector is a displacement, and two numbers describe it. From those number
 description: Vectors as displacements in the plane. Components, magnitude from Pythagoras, direction with atan2 rather than atan, the difference between points and vectors, executable Python and NumPy, and exercises with feedback.
 ---
 import Stage from '../../shell/Stage.astro';
+import Motion from '../../animations/Motion.astro';
 import Callout from '../../shell/Callout.astro';
 import Xref from '../../shell/Xref.astro';
 import CodeFile from '../../shell/CodeFile.astro';
@@ -89,6 +90,8 @@ Pythagoras' theorem says the *areas* of the squares on the legs add up to the ar
 </Stage>
 
 Notice what the inspector says for $(3,2)$: the square on the arrow has area $13$, exactly, so the side is $\sqrt{13}$ exactly, and $\sqrt{13}\approx 3.605551$ is only a *rounding*. For $(3,4)$ the area is $25$ and the length is exactly $5$. The book writes $=$ for the first kind of statement and $\approx$ for the second, and never mixes them.
+
+<Motion scene="vectors" title="Rearrange four right triangles" observe="Compare the open area before and after the pieces slide. Change the vertical leg to try the same rearrangement with a different right triangle." takeaway="The outer square and the triangles keep their areas, so the one open square and the two open squares have the same total area." />
 
 Two properties follow at once from the formula. The length is never negative, and it is $0$ only for the zero vector, because a sum of squares is $0$ only when both squares are. And $\lVert -\mathbf v\rVert=\lVert\mathbf v\rVert$, since squaring erases signs: reversing a move does not change how long it is.
 

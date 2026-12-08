@@ -7,6 +7,7 @@ lede: Let the upper limit of an integral move. The accumulated quantity becomes 
 description: "The accumulation function F(x) = ∫ f and the fundamental theorem: linked graphs of f and F, exact strips and slopes, sign changes, moving lower limits, a jump that makes a corner, Python and NumPy, five exercises."
 ---
 import Stage from '../../shell/Stage.astro';
+import Motion from '../../animations/Motion.astro';
 import CodeFile from '../../shell/CodeFile.astro';
 import AccumulationStage from '../../lessons/calculus/AccumulationStage';
 import Exercise from '../../lessons/calculus/CalculusExercise';
@@ -20,6 +21,8 @@ Start at $x=1$ with $a=-2$: the accumulated signed area is $F(1)=9/16$. The oran
 ## Intuition: the accumulator's speedometer
 
 Imagine a tank that fills at rate $f(t)$ (negative means draining). The amount in the tank since time $a$ is $F(x)=\int_a^x f(t)\,dt$. How fast is the amount changing at time $x$? Exactly at the current rate, $f(x)$. Integration accumulates a rate; differentiation recovers it.
+
+<Motion scene="fundamental-theorem" title="Follow a changing total" observe="Move the upper limit across both sign changes and compare the integrand’s height with the slope of the total below." takeaway="Positive rates make the total rise and negative rates make it fall. Here the total turns wherever the integrand changes sign." />
 
 ## Definition
 

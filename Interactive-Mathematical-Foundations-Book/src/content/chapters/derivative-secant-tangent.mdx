@@ -7,6 +7,7 @@ lede: Two points make a secant. Slide the second point toward the first and watc
 description: "Derivative as the limit of secant slopes: a live secant/tangent explorer, exact difference quotients, corners and vertical tangents, Python and NumPy, and five graded exercises."
 ---
 import Stage from '../../shell/Stage.astro';
+import Motion from '../../animations/Motion.astro';
 import CodeFile from '../../shell/CodeFile.astro';
 import SecantStage from '../../lessons/calculus/SecantStage';
 import Exercise from '../../lessons/calculus/CalculusExercise';
@@ -22,6 +23,8 @@ Start with the smooth cubic and drag $Q$ toward $P$. The orange secant pivots an
 A secant is the straight line through two points of a graph, $P=(x,f(x))$ and $Q=(x+h,f(x+h))$. Its slope is an ordinary average rate of change: rise over run. When $h$ is small, $Q$ is close to $P$ and the secant hugs the graph near $P$. For a smooth function the secant slopes approach one number. That number is the slope of the graph **at** $P$.
 
 The important word is *approach*. The secant formula is never evaluated with $h=0$; the tangent slope is what the secant slopes tend to as $h$ shrinks through nonzero values.
+
+<Motion scene="derivative-secant-tangent" title="Two secants, one tangent slope" observe="Follow the blue and green secants, then track their slope markers on the number line." takeaway="For the cubic at x = 1, both secant slopes approach −1/2. The tangent keeps that slope when the secants disappear at h = 0." />
 
 ## Definition
 
