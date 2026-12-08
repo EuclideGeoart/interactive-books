@@ -1,18 +1,26 @@
 import { dot, line, plane, progress, text } from '../drawing';
 import type { Scene } from '../types';
 
+const distance = { id: 'total', tex: String.raw`\|\mathbf v-t\mathbf u\|^2`, role: 'caution' } as const;
+const perpendicular = { id: 'perpendicular', tex: String.raw`\|\mathbf v-\mathbf u\|^2`, role: 'derived' } as const;
+const parallel = { id: 'parallel', tex: String.raw`\|(1-t)\mathbf u\|^2`, role: 'x' } as const;
+const plus = { id: 'plus', tex: '+' };
+const equals = { id: 'equals', tex: '=' };
+
 const scene: Scene = {
-  duration: 10,
+  duration: 11,
   checkpoints: [
-    { at: 0, label: 'Try the origin', note: 'The two legs of the right triangle contribute equally to the squared distance from the origin to v.', tex: '\\|\\mathbf v-0\\mathbf u\\|^2=5+5=10' },
-    { at: 4.5, label: 'Reach the closest point', note: 'At the projection, the leg along the line shrinks to zero. Only the perpendicular distance remains.', tex: '\\|\\mathbf v-\\mathbf u\\|^2=5' },
-    { at: 9, label: 'Go past the projection', note: 'The along-line leg grows on the other side. Its square adds the same penalty at equal distances from the projection.', tex: '\\|\\mathbf v-2\\mathbf u\\|^2=5+5=10' },
+    { at: 0, label: 'Split the squared distance', note: 'The violet leg from the foot to v is fixed. The blue leg from the trial point t u to the foot slides along the line. The right angle lets their squares add to the squared gap.', terms: [distance, equals, perpendicular, plus, parallel] },
+    { at: 3, label: 'Substitute the two lengths', note: 'The fixed leg has squared length 5. The moving leg is a multiple of u, whose squared length is also 5. Only the blue term depends on t.', terms: [{ ...distance, tex: 'E(t)' }, equals, { ...perpendicular, tex: '5' }, plus, { ...parallel, tex: '5(1-t)^2' }] },
+    { at: 4.5, label: 'Make the penalty zero', note: 'At t = 1 the trial point reaches the foot. The whole blue term is zero and can leave the equation.', terms: [{ ...distance, tex: 'E(1)' }, equals, { ...perpendicular, tex: '5' }, plus, { ...parallel, tex: '0', cancel: true }] },
+    { at: 6, label: 'Read the minimum', note: 'The squared perpendicular distance remains. Any other point adds a positive squared penalty.', terms: [{ ...distance, tex: 'E(1)' }, equals, { ...perpendicular, tex: '5' }] },
+    { at: 9, label: 'Compare the other side', note: 'The along-line leg now points the opposite way and has its original length. Squaring gives the same penalty at equal distances from the foot.', terms: [{ ...distance, tex: 'E(2)' }, equals, { ...perpendicular, tex: '5' }, plus, { ...parallel, tex: '5' }, { id: 'extra-equals', tex: '=' }, { id: 'substituted-total', tex: '10', role: 'caution' }] },
   ],
   draw(frame) {
     const { ctx, palette, time } = frame;
     const { point } = plane(frame, -0.9, 5, -0.85, 3.85);
     // The worked example has u = (2,1), v = (1,3), and projection p = u.
-    const t = 2 * progress(time, 1, 8);
+    const t = progress(time, 1, 4.5) + progress(time, 6.5, 9);
     const candidate = point(2 * t, t);
     const foot = point(2, 1);
     const target = point(1, 3);

@@ -7,6 +7,7 @@ lede: Read the derivative as a velocity, then use the tangent line to predict a 
 description: "Derivative as rate and local linear model: tangent prediction, exact model error, average versus instantaneous rate, why linearization is local, Python and NumPy, five graded exercises."
 ---
 import Stage from '../../shell/Stage.astro';
+import Motion from '../../animations/Motion.astro';
 import CodeFile from '../../shell/CodeFile.astro';
 import LinearModelStage from '../../lessons/calculus/LinearModelStage';
 import Exercise from '../../lessons/calculus/CalculusExercise';
@@ -53,7 +54,11 @@ $$
 \begin{aligned}f(x_0+\Delta x)={}&f(x_0)+f'(x_0)\Delta x\\ &+\tfrac12f''(x_0)\Delta x^2+\cdots\end{aligned}
 $$
 
-so the error starts with $\tfrac12f''(x_0)\Delta x^2$. Dividing by $\Delta x$ leaves $\tfrac12f''(x_0)\Delta x+\cdots$, which tends to $0$. Halving $\Delta x$ therefore roughly quarters the error when $f''(x_0)\ne0$. When $f''(x_0)=0$ (an inflection) the error is even smaller, of order $\Delta x^3$. Far from $x_0$ the higher terms dominate and nothing keeps the error small.
+so the error starts with $\tfrac12f''(x_0)\Delta x^2$. Dividing by $\Delta x$ leaves $\tfrac12f''(x_0)\Delta x+\cdots$, which tends to $0$. Halving $\Delta x$ therefore roughly quarters the error when $f''(x_0)\ne0$. At the cubic’s inflection point $x_0=0$, the quadratic term vanishes and the error is exactly $\Delta x^3/6$. Far from $x_0$ the higher terms dominate and nothing keeps the error small.
+
+In the animation, read the same cubic as a position $s(t)=t^3/6-t$ measured in metres, with time in seconds. The elapsed time $h$ takes the place of $\Delta x$.
+
+<Motion scene="derivative-rate-linear-model" title="From constant velocity to the Taylor error" observe="Follow the violet tangent prediction. The green quadratic and amber cubic rises stack above it to reach the true position." takeaway="Subtracting the tangent prediction leaves h²/2 + h³/6. Halving the time quarters the quadratic contribution and cuts the cubic contribution to one eighth." />
 
 ## Worked example
 

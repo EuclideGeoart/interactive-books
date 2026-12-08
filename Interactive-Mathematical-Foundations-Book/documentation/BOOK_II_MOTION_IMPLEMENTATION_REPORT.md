@@ -27,6 +27,21 @@ The screenshot bundle includes 25 PNG files and the reference, scene, and produc
 
 The next implementation adds the determinant column swap, SVD truncation, joint-table mixing with fixed marginals, and index reuse in broadcasting. This brings coverage to 29 embedded scenes. Chromium rendered each new checkpoint, with keyboard seeking at 320, 390, or 1440 px depending on the lesson. The broadcasting check exercised both bounds of the new index control. The scoped TypeScript compile and subpath build passed.
 
+## Visual derivation pass
+
+The branch now contains **35 motion scenes in 33 chapters**. This pass reviews the original 25 scenes and the four later additions, then adds six scenes and enhances ten. The [coverage ledger](BOOK_II_MOTION_COVERAGE.md#visual-derivation-pass) identifies the change for each scene and the captured reasoning step.
+
+- **Six new scenes** cover Taylor coefficients and velocity, the product rule, the power rule, coordinate partial derivatives, signed and geometric accumulation, and integration by parts. The by-parts derivation sits in the existing fundamental theorem lesson as a worked application of the product rule and definite FTC.
+- **Ten enhanced scenes** add progressive derivations to the secant quotient, chain rule, gradient projection, Jacobian area, Hessian curvature, FTC strip argument, Pythagoras, projection error, determinant sign, and Bayes update.
+- The player puts the equation and its checkpoint note immediately below the canvas. Stable term identities preserve continuity during substitutions and rearrangements. A cancellation mark draws through an individual factor before it leaves. Semantic colors tie terms to a geometric object or quantity, and checkpoint notes explain the algebra for learners reading the text. Reduced motion keeps the same seekable steps and presents the terms without movement.
+- The cube-side control changes the surviving face areas while keeping the reasoning step fixed. The Taylor scene treats the worked cubic as position, relates its tangent to velocity, and obtains the higher coefficients by matching derivatives at the initial time. The Jacobian uses the same rescaled unit in both panes when comparing areas 4 and 20.
+
+### Focused implementation checks
+
+The scoped TypeScript compile passed. A source-level check rendered every term with strict KaTeX across all 100 derivation checkpoints. It also checked chronological checkpoints and unique term keys. Chromium captured one final step in each of the 16 derivation scenes at widths of 320, 390, or 1440 px. The shared player check confirmed DOM term reuse, transitions, cancellations, and reduced-motion behavior. The power rule parameter redrew the cube at both bounds and left the product-rule player on the same chapter independent.
+
+The static root and subpath builds each rendered 101 pages and emitted 35 lazy scene targets. At both mounts, Chromium loaded and scrubbed the matrix lesson and kept the blue face term through the power-rule substitution from 3x²h to 3x². The focused probe passed with out-of-mount assets blocked. The derivation evidence bundle contains the 16 final captures and the source, preview, and production check results.
+
 ## Formal validation
 
 Formal acceptance awaits authorization. The [validation plan](BOOK_II_MOTION_VALIDATION_PLAN.md) orders the shared build, mathematical anchors, browser interactions, accessibility checks, and existing regressions around reusable artifacts. Formal root and cross-browser runs, screen-reader use, and physical-device performance remain pending. A local static mirror can load the bundled animation and fonts without internet. Browser-managed first-visit offline playback would require a service worker, which Book II does not currently ship.

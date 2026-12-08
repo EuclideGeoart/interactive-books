@@ -28,6 +28,12 @@ import Motion from '../../animations/Motion.astro';
 - Import the lesson's model for evaluated results or tie a fixed example directly to documented chapter semantics. Preserve column-vector conventions, dimensions, and exact versus rounded notation. A geometric path may be an actual family of mathematical states, as in the shear. Where a path only transports a graphic between discrete states, label the endpoints and describe what the movement represents. Keep exercises and grading independent of the scene.
 - Optional parameters are bounded number ranges with stable IDs, labels, increments, and initial values. Choose domains that preserve the example's claim. A checkpoint equation should remain true across the parameter range or explicitly identify the fixed case it describes.
 
+## Write a visual derivation
+
+Give the relevant checkpoints `terms` with an `id`, a complete KaTeX fragment in `tex`, and an optional semantic `role`. Short fragments wrap at term boundaries. Keep the ID of a term as it moves or its value is substituted. Mark a term with `cancel: true` in the step where cancellation is justified, then remove it on the next step. The checkpoint note should state the condition that makes the operation valid.
+
+Use the same role for a formula term and the corresponding geometry. A difference quotient can keep the blue denominator while its green numerator expands, then show the matching nonzero factors before cancelling them. Time each replacement to a pose where the canvas supports the statement. In reduced motion the equation moves directly to the checkpoint state. The adjacent canvas and text still show the same reasoning.
+
 ## Check the result
 
 Open the existing lesson in the local preview. Check the first and last states and every mathematical claim introduced by motion. Seek directly to the checkpoints with the keyboard. Inspect a narrow plot with labels and a dark theme. For a parameterized scene, check the endpoints of its input range. With reduced motion enabled, the canvas holds checkpoint frames, including during playback. Keep description text meaningful at those frames.

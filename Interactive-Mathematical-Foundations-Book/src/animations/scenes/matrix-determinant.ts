@@ -7,16 +7,31 @@ const first = [2, 0] as const;
 const second = [1, 1] as const;
 const original = toNumber(determinant2(matrix([[first[0], second[0]], [first[1], second[1]]])));
 
+const determinant = { id: 'determinant', tex: String.raw`\det A(t)` };
+const equals = { id: 'equals', tex: '=' };
+const constant = { id: 'constant', tex: '2' };
+const exchange = { id: 'exchange', tex: '-4t', role: 'derived' } as const;
+const positiveSquare = { id: 'positive-square', tex: '+t^2', role: 'derived' } as const;
+const negativeSquare = { ...positiveSquare, id: 'negative-square', tex: '-t^2' };
+const expanded = [determinant, equals, constant, { id: 'cross-first', tex: '-3t', role: 'x' } as const, positiveSquare, { id: 'cross-second', tex: '-t', role: 'y' } as const, negativeSquare];
+
 const scene: Scene = {
-  duration: 10,
+  duration: 11,
   checkpoints: [
-    { at: 0, label: 'Preserved orientation', note: 'Follow the blue edge first and the green edge second. The ordered path goes counterclockwise and the signed area is 2.', tex: '\\det[\\mathbf a_1\\;\\mathbf a_2]=2' },
-    { at: 4, label: 'The tile collapses', note: 'Halfway through the exchange, both columns equal their average. The tile is a line segment and its area is zero.', tex: '\\det A(1/2)=0' },
-    { at: 8, label: 'Reversed orientation', note: 'The columns traded places. The outline returns to the original parallelogram, and the same color order now traces it clockwise.', tex: '\\det[\\mathbf a_2\\;\\mathbf a_1]=-2,\\quad |\\det|=2' },
+    { at: 0, label: 'Preserved orientation', note: 'Follow the blue edge first and the green edge second. The ordered path goes counterclockwise and the signed area is 2.', terms: [{ ...determinant, tex: String.raw`\det A(0)` }, equals, constant] },
+    { at: 2, label: 'Substitute the moving columns', note: 'The blue column moves from (2, 0) to (1, 1) while the green column moves the other way. Multiply blue x by green y, then subtract blue y times green x.', terms: [
+      determinant, equals,
+      { id: 'blue-x', tex: '(2-t)', role: 'x' }, { id: 'green-y', tex: '(1-t)', role: 'y' },
+      { id: 'difference', tex: '-' }, { id: 'blue-y', tex: 't', role: 'x' }, { id: 'green-x', tex: '(1+t)', role: 'y' },
+    ] },
+    { at: 4, label: 'Expand at the collapse', note: 'At the halfway pose both columns equal their average, so the tile is a line segment. Expanding the cross-products shows two opposite squared terms.', terms: expanded },
+    { at: 5.5, label: 'Cancel the two squares', note: 'The squared terms cancel for every value of t. The two remaining terms in t combine into −4t.', terms: expanded.map(term => term === positiveSquare || term === negativeSquare ? { ...term, cancel: true } : term) },
+    { at: 6.5, label: 'Read the signed area', note: 'Only a linear dependence on t remains. At t = 1/2, the expression gives exactly zero and the tile has zero area.', terms: [determinant, equals, constant, exchange] },
+    { at: 9, label: 'Reversed orientation', note: 'At the completed swap the outline returns to the original parallelogram, and the same color order now traces it clockwise. The ordinary area is still 2.', terms: [{ ...determinant, tex: String.raw`\det A(1)` }, equals, { ...constant, tex: '2' }, { ...exchange, tex: '-4' }, { id: 'final-equals', tex: '=' }, { id: 'signed-area', tex: '-2', role: 'derived' }] },
   ],
   draw(frame) {
     const { ctx, width, height, time, palette } = frame;
-    const t = (progress(time, 1, 4) + progress(time, 5, 8)) / 2;
+    const t = (progress(time, 1, 4) + progress(time, 7, 9)) / 2;
     const { point } = plane({ ...frame, height: height - 66 }, -0.5, 3.5, -0.7, 1.65);
     const origin = point(0, 0);
     const tip = point(first[0] + second[0], first[1] + second[1]);

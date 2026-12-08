@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { FormulaScroll } from '../ui/FormulaScroll';
 import { loadScene } from './registry';
 import type { Scene } from './types';
 import { MotionCanvas } from './MotionCanvas';
+import { MotionDerivation } from './MotionDerivation';
 
 const speeds = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
@@ -20,6 +21,10 @@ function Player({ scene, title }: { scene: Scene; title: string }) {
   const current = scene.checkpoints.findLastIndex(checkpoint => checkpoint.at <= time);
   const checkpoint = scene.checkpoints[current];
   const frameTime = reduced && !ended ? checkpoint?.at ?? 0 : time;
+  const hasDerivation = scene.checkpoints.some(stop => stop.terms?.length);
+  const equation = useMemo(() => checkpoint?.terms?.length
+    ? <MotionDerivation terms={checkpoint.terms} reduced={reduced} />
+    : checkpoint?.tex && <FormulaScroll label="Checkpoint equation" tex={checkpoint.tex} />, [checkpoint, reduced]);
 
   useEffect(() => {
     const preference = matchMedia('(prefers-reduced-motion: reduce)');
@@ -67,9 +72,17 @@ function Player({ scene, title }: { scene: Scene; title: string }) {
     }
   }
 
+  const caption = checkpoint && (
+    <div class="motion-caption" aria-live="polite" data-motion-checkpoint={checkpoint.label}>
+      <p>{checkpoint.note}</p>
+      {equation}
+    </div>
+  );
+
   return (
     <>
       <MotionCanvas title={title} scene={scene} time={frameTime} parameters={parameters} onVisibility={setVisible} />
+      {hasDerivation && <div class="motion-reasoning">{caption}</div>}
       <div class="motion-controls">
         <div class="motion-transport" role="group" aria-label="Playback controls">
           <button type="button" class="motion-play" onClick={toggle}>{playing ? 'Pause' : ended ? 'Replay' : 'Play'}</button>
@@ -94,12 +107,7 @@ function Player({ scene, title }: { scene: Scene; title: string }) {
             ))}
           </div>
         )}
-        {checkpoint && (
-          <div class="motion-caption" aria-live="polite" data-motion-checkpoint={checkpoint.label}>
-            <p>{checkpoint.note}</p>
-            {checkpoint.tex && <FormulaScroll label="Checkpoint equation" tex={checkpoint.tex} />}
-          </div>
-        )}
+        {!hasDerivation && caption}
         {!!scene.parameters?.length && (
           <div class="motion-parameters" role="group" aria-label="Scene parameters">
             {scene.parameters.map(parameter => (

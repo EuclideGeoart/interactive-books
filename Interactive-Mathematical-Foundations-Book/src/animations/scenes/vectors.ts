@@ -9,17 +9,30 @@ const cases = Array.from({ length: verticalLeg.max - verticalLeg.min + 1 }, (_, 
   deriveVector2({ x: 3, y: verticalLeg.min + index }),
 );
 
+const c = { id: 'hypotenuse-area', tex: 'c^2', role: 'primary' } as const;
+const a = { id: 'horizontal-area', tex: 'a^2', role: 'x' } as const;
+const b = { id: 'vertical-area', tex: 'b^2', role: 'y' } as const;
+const board = { id: 'whole-board', tex: '(a+b)^2', role: 'derived' } as const;
+const leftTriangles = { id: 'left-triangles', tex: String.raw`4\cdot\tfrac{ab}{2}` };
+const rightTriangles = { ...leftTriangles, id: 'right-triangles' };
+const leftPlus = { id: 'left-plus', tex: '+' };
+const rightPlus = { id: 'right-plus', tex: '+' };
+const betweenSquares = { id: 'between-squares', tex: '+' };
+const equals = { id: 'equals', tex: '=' };
+
 const scene: Scene = {
-  duration: 10,
+  duration: 14,
   parameters: [verticalLeg],
   checkpoints: [
-    { at: 0, label: 'One open square', note: 'Four copies of the right triangle surround a square. Each side of the opening is a hypotenuse.', tex: String.raw`\text{open area}=\lVert\mathbf v\rVert^2` },
-    { at: 3, label: 'Move the triangles', note: 'Three triangles slide to new positions. Each triangle keeps its shape and area.' },
-    { at: 8, label: 'Two open squares', note: 'The same board and four triangles now leave one square with side 3 and another with the selected vertical leg as its side.', tex: String.raw`\lVert\mathbf v\rVert^2=x^2+y^2` },
+    { at: 0, label: 'One open square', note: 'Call the leg lengths a and b and the hypotenuse c. The board contains a c by c opening and four triangles of area ab/2 each.', terms: [c, leftPlus, leftTriangles, equals, board] },
+    { at: 3, label: 'Move the triangles', note: 'Three triangles slide to new positions. The board and the four triangle areas are conserved. Compare the two completed tilings.', terms: [c, leftPlus, leftTriangles, equals, board] },
+    { at: 8, label: 'Two open squares', note: 'The same board now contains two leg squares. Substitute their combined area and the same four triangle areas for the area of the board.', terms: [c, leftPlus, leftTriangles, equals, a, betweenSquares, b, rightPlus, rightTriangles] },
+    { at: 10, label: 'Remove the equal triangle areas', note: 'Take the same four triangle areas away from both sides. The opening areas must be equal.', terms: [c, leftPlus, { ...leftTriangles, cancel: true }, equals, a, betweenSquares, b, rightPlus, { ...rightTriangles, cancel: true }] },
+    { at: 12, label: 'Read the area identity', note: 'The area of the hypotenuse square equals the sum of the two leg-square areas. The argument works as you change the vertical leg.', terms: [c, equals, a, betweenSquares, b] },
   ],
   draw(frame) {
     const { ctx, palette, time, parameters } = frame;
-    const { x: a, y: b, xSquared, ySquared, magnitudeSquared } = cases[parameters.b! - verticalLeg.min]!;
+    const { x: a, y: b, xSquared, ySquared } = cases[parameters.b! - verticalLeg.min]!;
     const side = a + b;
     const triangles: readonly { vertices: readonly Point[]; move: Point }[] = [
       { vertices: [[0, 0], [a, 0], [0, b]], move: [0, a] },
@@ -52,7 +65,7 @@ const scene: Scene = {
 
     if (time < 3) {
       polygon([[a, 0], [side, a], [b, side], [0, b]], palette.primary, 0.15);
-      text(ctx, `‖v‖² = ${magnitudeSquared}`, ...point(side / 2, side / 2), palette.primary, { align: 'center', math: true, size: 16 });
+      text(ctx, 'c²', ...point(side / 2, side / 2), palette.primary, { align: 'center', math: true, size: 16 });
     }
     if (time >= 7.5) {
       polygon([[0, 0], [a, 0], [a, a], [0, a]], palette.x, 0.15);

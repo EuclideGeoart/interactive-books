@@ -22,7 +22,7 @@ Start at $x=1$ with $a=-2$: the accumulated signed area is $F(1)=9/16$. The oran
 
 Imagine a tank that fills at rate $f(t)$ (negative means draining). The amount in the tank since time $a$ is $F(x)=\int_a^x f(t)\,dt$. How fast is the amount changing at time $x$? Exactly at the current rate, $f(x)$. Integration accumulates a rate; differentiation recovers it.
 
-<Motion scene="fundamental-theorem" title="Follow a changing total" observe="Move the upper limit across both sign changes and compare the integrand’s height with the slope of the total below." takeaway="Positive rates make the total rise and negative rates make it fall. Here the total turns wherever the integrand changes sign." />
+<Motion scene="fundamental-theorem" title="Follow a changing total" observe="Watch the total turn at both sign changes. Then hold the upper limit fixed and compare the added strip above with the secant below as the strip narrows." takeaway="The strip area divided by its width is an average height and a secant slope. At a point where the integrand is continuous, both tend to the integrand’s height." />
 
 ## Definition
 
@@ -49,6 +49,16 @@ $$
 $$
 
 the **average** of $f$ over the strip. If $f$ is continuous at $x$, every value of $f$ on a short enough strip is within any chosen tolerance of $f(x)$, so the average is too. Letting $\Delta x\to0$ (from either side) gives $F'(x)=f(x)$. If $f$ jumps at $x$, the averages from the left and right approach the two different one-sided values of $f$, and $F$ has a corner.
+
+The definite form of the theorem gives **integration by parts** when applied to a product. For continuously differentiable $u$ and $v$ on $[a,b]$, the product rule gives $(uv)'=vu'+uv'$. Integrate and use the theorem on the left to get $[uv]_a^b=\int_a^b vu'\,dx+\int_a^b uv'\,dx$, where $[uv]_a^b=u(b)v(b)-u(a)v(a)$. Subtract the first integral to obtain
+
+$$
+\int_a^b u v'\,dx=[uv]_a^b-\int_a^b v u'\,dx .
+$$
+
+For the rectangle picture, take $u=x$ and $v=x^2$ on $[0,1]$. Both sides are nonnegative and increase from zero, so the path $(u,v)$ runs from the lower left to the upper right of the unit square. With $u$ horizontal and $v$ vertical, vertical strips of area $v\,du$ sweep below the curve from left to right. Horizontal strips of area $u\,dv$ sweep above it from bottom to top. Along this increasing path both contributions are positive: $\int_0^1 x^2\,dx=1/3$ and $\int_0^1 2x^2\,dx=2/3$. The algebraic identity also applies when the increments are signed.
+
+<Motion scene="integration-by-parts" title="Split the change in a product" observe="Grow the two sides together, let the corner shrink, then follow the two families of strips as they sweep the unit square." takeaway="The product rule splits the rectangle’s growth into two strip rates. The definite fundamental theorem turns the integral of their sum into the endpoint change in the product." />
 
 ## Worked example
 
