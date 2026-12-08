@@ -7,6 +7,7 @@ lede: Move probability mass between cells, sum away one coordinate, then restric
 description: Exact joint tables, normalized marginals and conditional distributions, independence by factorization, empty conditioning events, executable Python and NumPy, and five graded exercises.
 ---
 import Stage from '../../shell/Stage.astro';
+import Motion from '../../animations/Motion.astro';
 import Callout from '../../shell/Callout.astro';
 import CodeFile from '../../shell/CodeFile.astro';
 import JointStage from '../../lessons/probability/JointStage';
@@ -93,6 +94,8 @@ Conditioning on the middle row instead gives $[1/4,1/2,1/4]$, which happens to m
 <Stage caption="Recover corner mass 1/8 and top-row conditional masses [1/2,1/2,0]. Compare the independent product table, whose marginals stay [1/4,1/2,1/4]."><JointStage chapter="joint" worked client:load /></Stage>
 
 In the independent example the corner mass becomes $1/16$ and the center mass remains $1/4$. Every positive row now has conditional distribution $[1/4,1/2,1/4]$. Changing dependence need not change either marginal.
+
+<Motion scene="joint-distributions" title="Change dependence with fixed marginals" observe="Each square’s area shows its joint mass. Follow the top row’s conditional bars as they approach the violet markers for the unconditional distribution." takeaway="Different joint distributions can have the same marginals. Mixing these tables changes the conditionals while preserving every row and column total." />
 
 ## Executable reference code
 

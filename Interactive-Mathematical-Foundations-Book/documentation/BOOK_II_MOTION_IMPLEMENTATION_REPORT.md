@@ -2,15 +2,15 @@
 
 8 December 2026 · `codex/book-ii-mathematical-motion` · base `498cec15427375085590229e264d49e4cea27928`
 
-## Source implementation
+## Initial implementation
 
-Book II has 25 new browser-rendered scenes across all eight Parts. The [coverage ledger](BOOK_II_MOTION_COVERAGE.md) maps the 97 published chapters and records why 72 keep their existing visual treatment. The new scenes sit alongside the existing explanations and labs. The tracked changes are inside Book II. Lesson math, grading, the curriculum catalog, and the navigation are unchanged.
+The initial implementation added 25 browser-rendered scenes across all eight Parts. The [coverage ledger](BOOK_II_MOTION_COVERAGE.md) maps the 97 published chapters and records why 72 keep their existing visual treatment. The new scenes sit alongside the existing explanations and labs. The tracked changes are inside Book II. Lesson math, grading, the curriculum catalog, and the navigation are unchanged.
 
 The first wave established the chapter embed with a continuous shear, a comparison of three directions under one matrix, and two secants approaching the same tangent. The same interface now supports scenes such as Jacobian magnification, exact finite-sample CDFs, repeated confidence intervals, projected optimization, FP16 spacing, and CSR traversal. Scene drawings take a time and parameter values. Preact owns transport, viewport visibility, accessibility, and resource lifecycle. Existing KaTeX renders the checkpoint equations. The [authoring guide](BOOK_II_MOTION_AUTHORING.md) documents the contract, visual conventions, technology evaluation, and license details.
 
 Canvas Commons core supplies easing for the continuous beats. Canvas 2D supports all 25 selected scenes. A pinned core dependency avoids tying Book II's static build to the Canvas Commons project plugin. The stock embed registered in the isolated spike. The project/plugin combination was outside the supported Vite peer range, and Book II required seek and pacing controls the stock embed does not expose.
 
-## Implementation review
+## Initial implementation review
 
 | Check | Result |
 | --- | --- |
@@ -22,6 +22,10 @@ Canvas Commons core supplies easing for the continuous beats. Canvas 2D supports
 | Reference playback cadence | The production shear recorded 90 consecutive Chromium animation intervals during playback. Median and 95th percentile were 16.7 ms on the review machine. This is a local cadence sample. |
 
 The screenshot bundle includes 25 PNG files and the reference, scene, and production check results. Three mobile captures were repeated with the sticky book header hidden during capture so the screenshot shows the whole embed. The FP16, projected-step, and CSR captures were refreshed from the final subpath build after scene refinements. The production isolation check keys on exact generated scene imports. An initial filename match also picked up Book II's existing `vectors` mathematics chunk.
+
+## Four additional scenes
+
+The next implementation adds the determinant column swap, SVD truncation, joint-table mixing with fixed marginals, and index reuse in broadcasting. This brings coverage to 29 embedded scenes. Chromium rendered each new checkpoint, with keyboard seeking at 320, 390, or 1440 px depending on the lesson. The broadcasting check exercised both bounds of the new index control. The scoped TypeScript compile and subpath build passed.
 
 ## Formal validation
 

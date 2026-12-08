@@ -7,6 +7,7 @@ lede: Drag the image columns and watch the unit square become a parallelogram. I
 description: The 2D determinant as signed area and orientation, zero determinant and dependence, reflections and singular transformations, higher-dimensional volume interpretation, Python, NumPy, and exercises.
 ---
 import Stage from '../../shell/Stage.astro';
+import Motion from '../../animations/Motion.astro';
 import Callout from '../../shell/Callout.astro';
 import CodeFile from '../../shell/CodeFile.astro';
 import MatrixStage from '../../lessons/linear-algebra/MatrixStage';
@@ -90,6 +91,8 @@ $$
 the determinant is $2$. The transformed unit square is a parallelogram of area $2$ with preserved orientation. Swapping its columns gives determinant $-2$ and the same ordinary area.
 
 <Stage caption="Transform the unit square, compute signed area, then separate magnitude from orientation."><MatrixWorkedStage chapter="determinant" client:load /></Stage>
+
+<Motion scene="matrix-determinant" title="Swap the columns through zero area" observe="Follow the blue edge and then the green edge. Compare the direction of that path and the signed area before, during, and after the exchange." takeaway="Exchanging columns returns the same outline with opposite orientation. Halfway through this exchange, the columns coincide and the signed area is zero." />
 
 For $\begin{bmatrix}1&2\\2&4\end{bmatrix}$, the determinant is zero. The second column is twice the first, so the square collapses onto a line—exactly the dependence witnessed in II.7.
 

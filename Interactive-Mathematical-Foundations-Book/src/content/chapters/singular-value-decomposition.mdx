@@ -7,6 +7,7 @@ lede: Turn the input, scale perpendicular axes, then turn the output. Inspect fo
 description: "Interactive 2×2 SVD with exact rank, checked numerical factors, semantic replay, rank-one approximation, pseudoinverse, independent Python and NumPy, and five graded exercises."
 ---
 import Stage from '../../shell/Stage.astro';
+import Motion from '../../animations/Motion.astro';
 import CodeFile from '../../shell/CodeFile.astro';
 import SVDStage from '../../lessons/linear-algebra/SVDStage';
 import Exercise from '../../lessons/linear-algebra/CompletionExercise';
@@ -90,6 +91,8 @@ A=\sigma_1u_1v_1^T+\sigma_2u_2v_2^T,
 $$
 
 The Frobenius norm is $\|B\|_F=\sqrt{\sum_{ij}B_{ij}^2}$. A unit-vector outer product has Frobenius norm one, so here $\|A-A_1\|_F=\sigma_2$. This is a best approximation of rank **at most** one in that norm; for the zero map it still has rank zero.
+
+<Motion scene="singular-value-decomposition" title="Remove the weaker singular direction" observe="Watch the minor radius shrink and follow the two marked outputs. The dashed curve shows the original image of the unit circle." takeaway="Dropping the weaker term preserves the strong direction and sends inputs with the same strong component to the same output." />
 
 To see why no rank-one competitor $B$ can do better, choose a unit vector in $\ker B$. Then $\|(A-B)v\|=\|Av\|\geq\sigma_2$, and the Frobenius norm bounds the length of the action on any unit vector. The truncated SVD attains that bound. For a general matrix, dropping all but the first $k$ terms gives Frobenius error $\sqrt{\sum_{j>k}\sigma_j^2}$. Equal singular values can make the best approximation nonunique.
 
