@@ -7,6 +7,7 @@ lede: Generate actual iid normal samples, keep the true mean fixed, and see whic
 description: Generate actual iid normal samples, keep the true mean fixed, and see which computed intervals cover it. Compare nominal confidence with realized finite-run coverage.
 ---
 import Stage from '../../shell/Stage.astro';
+import Motion from '../../animations/Motion.astro';
 import CodeFile from '../../shell/CodeFile.astro';
 import IntervalStage from '../../lessons/statistics/IntervalStage';
 import Exercise from '../../lessons/statistics/UncertaintyExercise';
@@ -36,6 +37,8 @@ Normality gives $Z=(\bar X-\mu)/(\sigma/\sqrt n)\sim N(0,1)$ for every positive 
 At 95% confidence, $z\approx1.959963984540054$. Known $\sigma=1.5$ and $n=8$ give half-width approximately 1.03943, so an observed mean of 2 gives endpoints approximately 0.960572 and 3.03943. If the mean instead equals 4, the interval approximately [2.96057,5.03943] misses the fixed true mean 2. The simulation calculates its actual means without replacing them by either example.
 
 <Stage caption="Inspect the actual mathematical steps and replay their immutable states."><IntervalStage worked client:load /></Stage>
+
+<Motion scene="confidence-intervals" title="Follow a hit and a miss" observe="Watch each seeded sample mean appear above its confidence interval. Compare its position in the shaded band with whether the interval reaches the fixed population mean." takeaway="Each realized interval covers or misses the fixed mean. The confidence level describes the repeated procedure." />
 
 ## Executable reference code
 

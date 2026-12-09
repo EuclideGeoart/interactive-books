@@ -7,6 +7,7 @@ lede: Edit actual weighted pairs and inspect their exact covariance matrix, prin
 description: Edit actual weighted pairs and inspect their exact covariance matrix, principal variances and descriptive ellipse, including singular and repeated-eigenvalue cases.
 ---
 import Stage from '../../shell/Stage.astro';
+import Motion from '../../animations/Motion.astro';
 import CodeFile from '../../shell/CodeFile.astro';
 import ScatterStage from '../../lessons/statistics/ScatterStage';
 import Exercise from '../../lessons/statistics/UncertaintyExercise';
@@ -36,6 +37,8 @@ For any vector u, $u^{\mathsf T}\Sigma u=\sum_i p_i[u^{\mathsf T}(z_i-\mu)]^2\ge
 The canonical equally weighted pairs have mean (0,1). Their covariance is $\begin{bmatrix}4&14/5\\14/5&2\end{bmatrix}$ with determinant $4/25$. For diagonal covariance $\operatorname{diag}(4,1)$, the coordinate axes are principal directions and ellipse radii are 2 and 1. For equal diagonal entries and zero covariance, the shape is a circle with no unique orientation.
 
 <Stage caption="Inspect the actual mathematical steps and replay their immutable states."><ScatterStage chapter="covariance" worked client:load /></Stage>
+
+<Motion scene="covariance-matrices" title="Rotate the direction and measure spread" observe="Follow the centered observations onto the rotating line. The thick segment shows the projection of the descriptive ellipse." takeaway="The squared half-length of the projected ellipse is the directional variance. Its largest and smallest values occur along the principal directions." />
 
 ## Executable reference code
 

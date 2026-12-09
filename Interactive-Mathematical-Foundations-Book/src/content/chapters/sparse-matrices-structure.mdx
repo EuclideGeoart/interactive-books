@@ -7,6 +7,7 @@ lede: Edit a small matrix, inspect exact zero structure and compare dense storag
 description: "Edit a small matrix, inspect exact zero structure and compare dense storage with canonical COO and CSR. Follow sparse multiplication through its real column indices, products and row accumulators."
 ---
 import Stage from '../../shell/Stage.astro';
+import Motion from '../../animations/Motion.astro';
 import Callout from '../../shell/Callout.astro';
 import Xref from '../../shell/Xref.astro';
 import CodeFile from '../../shell/CodeFile.astro';
@@ -65,6 +66,13 @@ The ideal costs are 72 dense bytes, 48 COO bytes and 52 CSR bytes. CSR pays four
 Remove the middle diagonal entry. The middle output becomes zero and CSR indptr becomes [0,1,1,2]. The repeated one correctly describes row 1 as empty. It does not mean column 1 is absent from every other row.
 
 The duplicate-cancellation preset has raw (0,0,2), (0,0,−2), (1,2,3) and an explicit zero. The first pair sums to exact zero. Only coordinate (1,2) survives, giving result (0,9,0) and row pointers [0,0,1,1].
+
+<Motion
+  scene="sparse-matrices-structure"
+  title="Follow the CSR row pointers"
+  observe="Track each half-open slot range through its column index to the input vector. Watch what happens to the middle row when its pointers coincide."
+  takeaway="The two 1s delimit an empty row. It writes zero without a coefficient product, while the other rows use x[0] and x[2]."
+/>
 
 <Stage caption="Select the recorded intermediate values. Previous, next and direct replay navigation preserve immutable numerical history."><StructureStage chapter="sparse" worked client:load /></Stage>
 

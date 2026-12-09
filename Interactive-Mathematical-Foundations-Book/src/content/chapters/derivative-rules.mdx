@@ -7,6 +7,7 @@ lede: Grow a rectangle whose sides are two changing quantities and see the produ
 description: "Derivative rules derived, not memorised: linearity, the product rule as area growth, the quotient rule and its domain, exact independent checks, Python and NumPy, and five graded exercises."
 ---
 import Stage from '../../shell/Stage.astro';
+import Motion from '../../animations/Motion.astro';
 import CodeFile from '../../shell/CodeFile.astro';
 import RulesStage from '../../lessons/calculus/RulesStage';
 import Exercise from '../../lessons/calculus/CalculusExercise';
@@ -45,6 +46,8 @@ The factors have rational coefficients, so every value is exact. The **rule** ro
 
 ## Derivation: the product rule from area
 
+<Motion scene="derivative-rules" title="Two strips survive the limit" observe="Grow the right strip, then the top strip and corner. After dividing by the input step, watch the three rates as the step shrinks." takeaway="Each strip keeps the old length of the other side. The corner’s rate tends to zero." />
+
 Let $\Delta u=u(x+\Delta x)-u(x)$ and $\Delta v=v(x+\Delta x)-v(x)$. Then exactly
 
 $$
@@ -66,6 +69,10 @@ q'=\frac{u'-qv'}{v}=\frac{u'v-uv'}{v^2}.
 $$
 
 This derivation divides by $v$; it is meaningless where $v=0$.
+
+## Derivation: the power rule from a growing cube
+
+<Motion scene="power-rule" title="A growing cube reveals the power rule" observe="Match the blue face slabs, green edge prisms and amber corner to their terms. Follow what remains after dividing by the step and shrinking it. Vary the cube side to compare the surviving faces." takeaway="A term survives when exactly one factor contributes the increment. For n factors, there are n choices." />
 
 ## Worked example
 

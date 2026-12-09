@@ -7,6 +7,7 @@ lede: Edit a sign, exponent or fraction bit and inspect the value it creates. Co
 description: "Edit a sign, exponent or fraction bit and inspect the value it creates. Compare four binary formats through exact stored rationals, neighbors and spacing before using their rounded displays."
 ---
 import Stage from '../../shell/Stage.astro';
+import Motion from '../../animations/Motion.astro';
 import Callout from '../../shell/Callout.astro';
 import Xref from '../../shell/Xref.astro';
 import CodeFile from '../../shell/CodeFile.astro';
@@ -59,6 +60,13 @@ Incrementing F within one normal binade increases x by
 $$\operatorname{ulp}(x)=2^{E-b-p}.$$
 
 At an exact power of two, the previous binade has half the forward spacing. The neighbor table therefore shows the actual neighbors rather than assuming symmetric gaps. All subnormals have constant spacing $2^{1-b-p}$. Their relative precision declines as they approach zero.
+
+<Motion
+  scene="floating-point-representation"
+  title="The FP16 ruler at 1"
+  observe="Step through consecutive FP16 values around 1 on a fixed scale. Compare the last gap below 1 with the first gap above it."
+  takeaway="The left gap is 2⁻¹¹ and the right gap is 2⁻¹⁰. The start of a new exponent range doubles the spacing."
+/>
 
 Direct conversion first represents the intended decimal as a rational, locates the binary scale, then rounds its scaled significand to the nearest integer. If the exact value is halfway, choose the even integer. A carry can reach the next binade, turn the largest subnormal into the smallest normal, or overflow the finite range. No binary64 or binary32 intermediate is used to decide a low-precision conversion.
 

@@ -7,6 +7,7 @@ lede: Change a fictional quality model's prior and flag likelihoods. Watch both 
 description: Bayes as prior-times-likelihood normalization, fictional quality flags, base rates, positive and negative evidence, exact expected counts, impossible evidence, Python, NumPy, and exercises.
 ---
 import Stage from '../../shell/Stage.astro';
+import Motion from '../../animations/Motion.astro';
 import Callout from '../../shell/Callout.astro';
 import CodeFile from '../../shell/CodeFile.astro';
 import BayesStage from '../../lessons/probability/BayesStage';
@@ -80,6 +81,8 @@ $$
 <Stage caption="Raise the prior from 1% to 10% while keeping flag likelihoods at 90% and 5%. Compare the posterior before and after, then restore the worked model and switch to no-flag evidence."><BayesStage worked client:load /></Stage>
 
 With no flag, the defective share is $10/(10+9405)=2/1883\approx0.001062$. It is not $1-2/13$; that complement is the nondefective share **among flagged items**. Raising the prior to $1/10$ with the same positive likelihoods changes the posterior to $(9/100)/(9/100+9/200)=2/3$. Base rates matter even when the flag mechanism does not change.
+
+<Motion scene="bayes-theorem" title="Zoom in on the flagged items" observe="Follow the same two flag groups as the bar narrows to flagged items and zooms to a new reference total." takeaway="The 90 expected defective flags are now 90 out of 585, or 2/13." />
 
 ## Executable reference code
 

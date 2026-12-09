@@ -7,6 +7,7 @@ lede: Inspect signed KL terms, reverse the source and prediction, and connect th
 description: Inspect signed KL terms, reverse the source and prediction, and connect the divergence to excess cross entropy over source entropy.
 ---
 import Stage from '../../shell/Stage.astro';
+import Motion from '../../animations/Motion.astro';
 import CodeFile from '../../shell/CodeFile.astro';
 import Xref from '../../shell/Xref.astro';
 import ComparisonStage from '../../lessons/information-theory/ComparisonStage';
@@ -35,6 +36,13 @@ Expand the log ratio: $\sum_i p_i\log(p_i/q_i)=\sum_i p_i\log p_i-\sum_i p_i\log
 ## Worked examples
 
 For P=(1/2,1/4,1/4), Q=(1/4,1/2,1/4), signed bit terms are (1/2,−1/4,0), totaling 1/4 bit; cross entropy 7/4 minus entropy 3/2 agrees. For P=(1,0), Q=(1/2,1/2), forward KL is 1 bit and reverse is infinite. With Bernoulli P=(.1,.9), Q=(.2,.8), R=(.3,.7), $D(P\|R)\approx.116322$ exceeds $D(P\|Q)+D(Q\|R)\approx.062423$ nats, violating the triangle inequality.
+
+<Motion
+  scene="kl-divergence"
+  title="The extra quarter bit"
+  observe="Compare the cost of using the source probabilities and the cost of using the prediction probabilities on the same ruler."
+  takeaway="The excess of 1.75 bits over the 1.50-bit source entropy is 0.25 bit of forward KL divergence."
+/>
 
 <Stage caption="Replay the named distributions, actual contribution terms and summed loss."><ComparisonStage chapter="kl" worked client:load /></Stage>
 

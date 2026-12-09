@@ -7,6 +7,7 @@ lede: Keep an unconstrained gradient proposal visible before projecting it into 
 description: Box and unit-disk projection, explicit feasible initialization, proposal versus correction and displacement, L2 objective and curvature changes, independent Python and NumPy checks, and five graded exercises.
 ---
 import Stage from '../../shell/Stage.astro';
+import Motion from '../../animations/Motion.astro';
 import Xref from '../../shell/Xref.astro';
 import Callout from '../../shell/Callout.astro';
 import CodeFile from '../../shell/CodeFile.astro';
@@ -125,6 +126,13 @@ $$
 q_0=(1,-1)-(2,-3)=(-1,2),\qquad
 d_0=(1,-1)-(0,1)=(1,-2).
 $$
+
+<Motion
+  scene="constraints-regularization"
+  title="One projected step"
+  observe="Follow three arrows from a feasible start. First the gradient proposes an outside point, then projection corrects it, and finally the accepted displacement connects the two feasible iterates."
+  takeaway="The next iterate is (1, −1). The projection correction starts at the proposal, while the actual displacement starts at (0, 1)."
+/>
 
 <Stage caption="Replay the canonical box step: loss 4, gradient (−2,4), proposal (2,−3), projected point (1,−1), correction (−1,2), displacement (1,−2), and next base loss 5/2."><OptimizationStage chapter="constraints" worked client:load /></Stage>
 

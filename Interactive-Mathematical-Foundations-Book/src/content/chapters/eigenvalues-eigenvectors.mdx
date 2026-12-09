@@ -7,6 +7,7 @@ lede: Drag a nonzero vector and compare it with its image. Discover stretching, 
 description: "Eigenvalues and eigenvectors: live geometry, exact classification, numerical companions, semantic traces, independent Python and NumPy, and five graded exercises."
 ---
 import Stage from '../../shell/Stage.astro';
+import Motion from '../../animations/Motion.astro';
 import CodeFile from '../../shell/CodeFile.astro';
 import EigenStage from '../../lessons/linear-algebra/EigenStage';
 import Exercise from '../../lessons/linear-algebra/CompletionExercise';
@@ -34,6 +35,8 @@ $$
 The scalar $\lambda$ is its eigenvalue. Positive $\lambda$ preserves its orientation, negative $\lambda$ reverses it, and $\lambda=0$ collapses the direction into the origin. The zero vector satisfies the equation for every scalar but is excluded: it identifies no direction.
 
 All vectors associated with one eigenvalue, together with zero, form its eigenspace $\ker(A-\lambda I)$. A basis of that space counts independent eigen-directions; scaling an eigenvector does not create a new independent direction.
+
+<Motion scene="eigenvalues-eigenvectors" title="Test three directions with one matrix" observe="Compare the image of each axis vector with the image of their sum." takeaway="An eigenvector can reverse and still stay on its original line. A sum of eigenvectors with different gains can leave its original line." />
 
 ## Mechanics: test a vector, then inspect the spectrum
 

@@ -7,6 +7,7 @@ lede: Slice an interval into panels, multiply each height by its width, and add.
 description: "Integrals as accumulation: an interactive Riemann and trapezoid sum explorer with exact sums, signed versus geometric area, reversed limits, convergence under refinement, Python and NumPy, five exercises."
 ---
 import Stage from '../../shell/Stage.astro';
+import Motion from '../../animations/Motion.astro';
 import CodeFile from '../../shell/CodeFile.astro';
 import RiemannStage from '../../lessons/calculus/RiemannStage';
 import Exercise from '../../lessons/calculus/CalculusExercise';
@@ -54,6 +55,8 @@ $$
 $$
 
 For $x^3/4-x$ on $[-2,3]$ the roots are $-2$, $0$ and $2$: the area above is $1+25/16=41/16$, the area below is $1$, so the integral is $25/16$ and the geometric area $57/16$.
+
+<Motion scene="integrals-accumulation" title="From signed panels to area" observe="Follow one left-endpoint panel into the sum, then refine the panels. Watch what happens to the region below the axis when you take the absolute value." takeaway="Refining the signed sum gives the integral. Reflecting the region below the axis gives the geometric area." />
 
 ## Worked example
 

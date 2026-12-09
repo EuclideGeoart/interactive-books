@@ -1,0 +1,24 @@
+---
+import MotionPlayer from './MotionPlayer';
+import { hasScene } from './registry';
+import './motion.css';
+
+interface Props {
+  scene: string;
+  title: string;
+  observe: string;
+  takeaway: string;
+}
+
+const { scene, title, observe, takeaway } = Astro.props;
+if (!hasScene(scene)) throw new Error(`Unknown Book II motion scene: ${scene}`);
+---
+<section class="motion stage-block" aria-label={title} data-motion-scene={scene}>
+  <header class="motion-heading">
+    <h3>{title}</h3>
+    <p>{observe}</p>
+  </header>
+  <MotionPlayer sceneId={scene} title={title} client:visible={{ rootMargin: '160px' }} />
+  <noscript><p class="motion-heading">Enable JavaScript to play the animation.</p></noscript>
+  <p class="motion-takeaway"><strong>Takeaway.</strong> {takeaway}</p>
+</section>

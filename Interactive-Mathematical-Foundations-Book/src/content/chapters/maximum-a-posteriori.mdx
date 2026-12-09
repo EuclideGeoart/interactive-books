@@ -7,6 +7,7 @@ lede: Combine a transparent Beta prior with actual Bernoulli data, normalize the
 description: Combine a transparent Beta prior with actual Bernoulli data, normalize the posterior analytically, and compare MAP with MLE while exposing every boundary and nonunique mode.
 ---
 import Stage from '../../shell/Stage.astro';
+import Motion from '../../animations/Motion.astro';
 import CodeFile from '../../shell/CodeFile.astro';
 import LikelihoodStage from '../../lessons/statistics/LikelihoodStage';
 import Exercise from '../../lessons/statistics/LikelihoodExercise';
@@ -36,6 +37,8 @@ Adding exponents gives $p(\theta)L(\theta)\propto\theta^{a-1}(1-\theta)^{b-1}$. 
 Prior Beta(2,2) and data [1,0,1,1,0] give Beta(5,4). MAP is 4/7, MLE is 3/5, and posterior mean is 5/9. Since $B(5,4)=1/280$ and $B(2,2)=1/6$, evidence is 3/140. At θ=1/2 the normalized posterior density is 35/16, which can exceed 1 because it is a density, not point probability.
 
 <Stage caption="Replay the observed data, log evaluation and valid optimizing or mode rule."><LikelihoodStage chapter="map" worked client:load /></Stage>
+
+<Motion scene="maximum-a-posteriori" title="Update the Beta posterior one observation at a time" observe="Follow the normalized density and its mode as each observation is revealed. The dashed curve shows the previous density." takeaway="Successes and failures increase different Beta shapes. The final posterior mode is 4/7, while the likelihood is maximized at 3/5." />
 
 ## Executable reference code
 

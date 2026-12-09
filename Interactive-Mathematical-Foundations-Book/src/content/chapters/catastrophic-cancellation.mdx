@@ -7,6 +7,7 @@ lede: Subtract nearby square roots, then evaluate the same mathematical result t
 description: "Subtract nearby square roots, then evaluate the same mathematical result through rationalization. Inspect actual binary64 intermediates and a live rational enclosure of the true real answer."
 ---
 import Stage from '../../shell/Stage.astro';
+import Motion from '../../animations/Motion.astro';
 import Callout from '../../shell/Callout.astro';
 import Xref from '../../shell/Xref.astro';
 import CodeFile from '../../shell/CodeFile.astro';
@@ -54,6 +55,13 @@ If $a_l\le\sqrt{x+1}\le a_u$ and $b_l\le\sqrt x\le b_u$, positivity reverses the
 $$\frac1{a_u+b_u}\le f(x)\le\frac1{a_l+b_l}.$$
 
 For a computed rational q, subtract the upper and lower reference endpoints to get a signed error enclosure. This makes the measurement honest even though f(x) is generally irrational.
+
+<Motion
+  scene="catastrophic-cancellation"
+  title="Two distinct roots round to one value"
+  observe="Here x = 8,100,000,000,000,000 and x + 1 survives binary64 addition. Inspect the root gap relative to the rounding midpoint."
+  takeaway="The true second root lies below the midpoint and rounds to the first root. Subtraction gives zero, while rationalization retains a result near 5.56 × 10⁻⁹."
+/>
 
 ## Worked example: x = 10000000000000000
 

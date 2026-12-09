@@ -7,6 +7,7 @@ lede: Place a point on a contour map and aim a direction. The gradient gives the
 description: "Gradient and directional derivatives on a contour map: draggable point and direction, steepest ascent, perpendicularity to level curves, stationary points and zero directions, Python and NumPy, five exercises."
 ---
 import Stage from '../../shell/Stage.astro';
+import Motion from '../../animations/Motion.astro';
 import CodeFile from '../../shell/CodeFile.astro';
 import GradientStage from '../../lessons/calculus/GradientStage';
 import Exercise from '../../lessons/calculus/CalculusExercise';
@@ -20,6 +21,8 @@ At $(1,\tfrac12)$ on the valley $x^2/2+2y^2$, the gradient is $(1,2)$. In the di
 ## Intuition: one vector answers every direction
 
 Walking from a point in a direction $\mathbf u$, the height changes at some rate. You might expect a different calculation for every direction. For a differentiable function there is a single vector — the gradient — and the rate in direction $\mathbf u$ is just its component along $\mathbf u$. The profile plot shows the consequence: as the direction turns, the rate traces a cosine wave.
+
+<Motion scene="gradient-directional-derivatives" title="From a short step to a signed projection" observe="Split a step into its blue x and green y components. Then watch the violet projection as the unit direction turns." takeaway="The two coordinate contributions add to the dot product with the gradient, whose signed projection is the rate per unit distance." />
 
 ## Definition
 

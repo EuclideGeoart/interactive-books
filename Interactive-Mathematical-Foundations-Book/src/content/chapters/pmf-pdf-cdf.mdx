@@ -7,6 +7,7 @@ lede: Link a mass or density view to its cumulative distribution. Discrete jumps
 description: Linked PMF, PDF, and right-continuous CDF views, endpoint-inclusive intervals, density units, exact references, Gaussian error budgets, and five graded exercises.
 ---
 import Stage from '../../shell/Stage.astro';
+import Motion from '../../animations/Motion.astro';
 import Callout from '../../shell/Callout.astro';
 import CodeFile from '../../shell/CodeFile.astro';
 import DistributionStage from '../../lessons/probability/DistributionStage';
@@ -39,6 +40,8 @@ It is nondecreasing and right-continuous, approaching $0$ and $1$ at the two inf
 The stage offers discrete, uniform, and normal modes. Move interval bounds and compare highlighted masses or density area with the CDF endpoints, inspector, equation, and trace. The default discrete mode is $\operatorname{Binomial}(2,1/2)$, with interval bounds $0$ and $1$ inclusive.
 
 At a discrete jump, distinguish the value at the endpoint from its left limit. $F(1)=3/4$ includes the mass at $1$; $F(1^-)=1/4$ excludes it. Just to the right of $1$, the CDF remains $3/4$. Read endpoint markers and labels alongside the curve to recognize right-continuity.
+
+<Motion scene="pmf-pdf-cdf" title="Watch a cutoff build the CDF" observe="Follow the cutoff through the binomial masses and then through a uniform density. Notice when the lower graph jumps and when it rises continuously." takeaway="A CDF adds full point masses as the cutoff reaches them and accumulates density as area." />
 
 ## Derivation: choose the correct subtraction
 
