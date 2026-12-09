@@ -1,0 +1,17 @@
+/* Motion layer: shared scene chrome (Book II tokens). Hues keep the book's colour grammar: x blue, y green, primary orange, derived purple. */
+.hero-scene { font-family:var(--font-ui); color:var(--ink); }
+.hero-step { margin:0; font-size:.78rem; letter-spacing:.06em; text-transform:uppercase; color:var(--c-primary-text); }
+.hero-caption { margin:0; min-height:5.2em; font:1.25rem/1.45 var(--font-text); max-width:62ch; }
+.hero-provenance { margin:.8rem 0 0; font-size:.78rem; color:var(--ink-3); }
+.hero-controls { display:flex; flex-wrap:wrap; align-items:end; gap:.75rem 1.25rem; margin-top:1rem; padding-top:1rem; border-top:1px solid var(--rule); }
+.hero-controls button { min-height:44px; padding:.35rem .9rem; border:1px solid var(--rule-strong); border-radius:var(--radius); background:var(--sheet); color:var(--ink); font:inherit; font-size:.9rem; cursor:pointer; }
+.hero-scene .hero-play { min-width:9.5rem; background:var(--ink); color:var(--sheet); border-color:var(--ink); font-weight:600; }
+.hero-scene .hero-play:hover:not(:disabled):not([aria-disabled=true]) { background:color-mix(in srgb, var(--ink) 86%, var(--paper)); }
+.hero-scene .hero-play:disabled, .hero-scene .hero-play[aria-disabled=true] { opacity:.5; cursor:default; }
+.hero-scrub { display:flex; flex-direction:column; gap:.15rem; font-size:.8rem; color:var(--ink-2); flex:1 1 12rem; min-width:0; }
+.hero-scrub input { width:100%; min-height:44px; padding:0; border:0; background:none; accent-color:var(--c-primary); }
+.hero-chips { list-style:none; display:flex; flex-wrap:wrap; gap:.4rem; margin:0; padding:0; flex-basis:100%; }
+.hero-scene .hero-chips button { min-height:36px; padding:.2rem .7rem; font-size:.8rem; border-radius:999px; color:var(--ink-2); }
+.hero-scene .hero-chips button[aria-current=step] { color:var(--c-primary-text); background:color-mix(in srgb, var(--c-primary) 10%, var(--sheet)); border-color:var(--c-primary); font-weight:600; }
+@media(pointer:coarse) { .hero-scene .hero-chips button { min-height:44px; } }
+@media(max-width:820px) { .hero-caption { min-height:0; font-size:1.1rem; } }

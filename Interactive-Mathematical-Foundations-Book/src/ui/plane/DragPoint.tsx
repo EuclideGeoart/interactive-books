@@ -111,7 +111,8 @@ export function DragPoint({ value, xSpec, ySpec, grid, label, hintId, role = 'pr
     event.preventDefault();
     const spec = arrow.axis === 'x' ? xSpec : ySpec;
     const stepped = stepValue(latest.current[arrow.axis], arrow.direction, spec, grid, event.shiftKey);
-    onCommit?.(apply({ ...latest.current, [arrow.axis]: stepped }, 'keyboard'), 'keyboard');
+    const committed = apply({ ...latest.current, [arrow.axis]: stepped }, 'keyboard'); // outside onCommit?.(…), which skips its arguments
+    onCommit?.(committed, 'keyboard');
   };
 
   return (
@@ -119,7 +120,7 @@ export function DragPoint({ value, xSpec, ySpec, grid, label, hintId, role = 'pr
         class={`drag-point role-${role}${dragging ? ' is-dragging' : ''}`}
         transform={`translate(${screen.x} ${screen.y})`}
         role="button"
-        tabIndex={0}
+        tabindex={0} // lowercase: Preact sets SVG attributes verbatim, and a client-created <g tabIndex> is not focusable
         aria-roledescription="draggable point"
         aria-label={label}
         aria-describedby={hintId}

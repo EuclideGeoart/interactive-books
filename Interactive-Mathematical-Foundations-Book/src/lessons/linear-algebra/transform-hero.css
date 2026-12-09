@@ -1,0 +1,21 @@
+.th-grid-layout { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); gap:1.5rem; align-items:start; margin-top:.6rem; }
+.th-plane { min-width:0; }
+.th-grid { stroke:var(--role); stroke-width:1.4; opacity:.72; }
+.th-grid.is-axis { stroke-width:2.4; opacity:1; }
+.th-guess-mark { fill:none; stroke:var(--c-derived); stroke-width:2.5; stroke-dasharray:3 3; }
+.th-board { min-width:0; display:flex; flex-direction:column; gap:.9rem; padding:1rem; border:1px solid var(--rule); border-radius:var(--radius); background:var(--sheet-2); }
+.th-board .role-x,.th-board .role-y,.th-board .role-primary { color:var(--role-text); }
+.th-row { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem 1rem; }
+.th-tag { font-weight:700; font-family:var(--font-text); }
+.th-equation { font:1.15rem/1.6 var(--font-text); display:flex; flex-wrap:wrap; align-items:center; gap:.25rem .35rem; transition:transform .3s; }
+.th-equation .role-primary { font-weight:700; }
+.th-board.is-highlight .th-equation { transform:scale(1.04); transform-origin:left center; }
+.th-board.is-highlight { border-color:var(--c-primary); }
+.th-result { padding:0 .2rem; border-bottom:2px solid var(--c-primary); }
+.th-note { margin:0; font-size:.8rem; color:var(--ink-3); }
+@media(max-width:820px) { .th-grid-layout { grid-template-columns:1fr; gap:1rem; } }
+@media(prefers-reduced-motion:reduce) { .th-equation { transition:none; } }
+/* stage.css pins every drag point to --c-primary; in this scene a column handle wears its column's colour. */
+.th-scene .drag-point.role-x { --role: var(--c-x); }
+.th-scene .drag-point.role-y { --role: var(--c-y); }
+.th-scene .drag-point.role-derived { --role: var(--c-derived); }
