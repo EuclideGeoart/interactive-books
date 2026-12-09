@@ -1,0 +1,11 @@
+/* Motion layer: shared scene chrome. Colour meanings follow book.css: data blue, prediction orange, residual purple, update green. */
+.hero-scene { --scene-ink:var(--ink); font-family:var(--sans); color:var(--ink); }
+.hero-controls { display:flex; flex-wrap:wrap; align-items:end; gap:.75rem 1.25rem; margin-top:1rem; padding-top:1rem; border-top:1px solid var(--rule); }
+.hero-play { min-width:9.5rem; background:var(--ink); color:var(--surface); border-color:var(--ink); font-weight:600; }
+.hero-play:hover:not(:disabled) { background:var(--prediction); border-color:var(--prediction); color:var(--surface); }
+.hero-scrub,.hero-angle { display:flex; flex-direction:column; gap:.15rem; font-size:.8rem; color:var(--muted); flex:1 1 12rem; min-width:0; }
+.hero-scrub input,.hero-angle input { width:100%; min-height:44px; padding:0; border:0; background:none; accent-color:var(--prediction); }
+.hero-chips { list-style:none; display:flex; flex-wrap:wrap; gap:.4rem; margin:0; padding:0; flex-basis:100%; }
+.hero-chips button { min-height:36px; padding:.2rem .7rem; font-size:.8rem; border-radius:999px; color:var(--muted); }
+.hero-chips button[aria-current=step] { color:var(--surface); background:var(--prediction); border-color:var(--prediction); }
+@media(pointer:coarse) { .hero-chips button { min-height:44px; } }
