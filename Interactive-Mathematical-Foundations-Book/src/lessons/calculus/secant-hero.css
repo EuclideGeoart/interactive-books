@@ -1,0 +1,18 @@
+.sh-layout { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); align-items:start; gap:1.25rem; margin-top:.6rem; }
+.sh-layout > * { min-width:0; }
+.sh-board { display:grid; align-content:start; gap:.9rem; padding:1rem; border:1px solid var(--rule); border-radius:var(--radius); background:var(--sheet-2); }
+.sh-board p { margin:0; font-size:.875rem; }
+.sh-board .role-x, .sh-board .role-primary, .sh-board .role-derived { color:var(--role-text); }
+.sh-given { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem 1.25rem; }
+.sh-slopes { display:grid; gap:.35rem; }
+.sh-quotient { display:inline-flex; align-items:center; gap:.15rem; }
+.sh-limit { font-size:1.15rem; }
+.sh-guess { display:grid; gap:.3rem; font-size:.875rem; }
+.sh-guess input { width:100%; min-height:44px; margin:0; accent-color:var(--c-derived); }
+.sh-scene svg { overflow:hidden; }
+.sh-scene[data-at-rest="false"] .tick-label { visibility:hidden; }
+.sh-scene .drag-point.role-x { --role:var(--c-x); }
+.sh-scene [data-part="secant"], .sh-scene [data-part="secant-left"] { opacity:.62; }
+@media (max-width:820px) {
+  .sh-layout { grid-template-columns:minmax(0,1fr); gap:.75rem; }
+}

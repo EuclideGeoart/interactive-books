@@ -1,0 +1,17 @@
+.ph-layout { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); align-items:start; gap:1.25rem; margin-top:.6rem; }
+.ph-layout > * { min-width:0; }
+.ph-board { display:grid; align-content:start; gap:.9rem; padding:1rem; border:1px solid var(--rule); border-radius:var(--radius); background:var(--sheet-2); }
+.ph-board p { margin:0; font-size:.875rem; }
+.ph-board .role-x, .ph-board .role-primary, .ph-board .role-derived { color:var(--role-text); }
+.ph-given { display:flex; flex-wrap:wrap; gap:1rem; }
+.ph-board .ph-dot { font-size:1rem; }
+.ph-equation { font-size:1.2rem; display:flex; flex-wrap:wrap; align-items:center; gap:.15rem; }
+.ph-result { border-bottom:2px solid var(--c-derived); padding:.15rem; }
+.ph-scene [data-part="direction-line"] { opacity:.42; }
+.ph-scene svg { overflow:hidden; }
+.ph-scene[data-at-rest="false"] .tick-label { visibility:hidden; }
+.ph-scene .drag-point.role-x { --role:var(--c-x); }
+.ph-scene .drag-point.role-derived { --role:var(--c-derived); }
+@media (max-width:820px) {
+  .ph-layout { grid-template-columns:minmax(0,1fr); gap:.75rem; }
+}
