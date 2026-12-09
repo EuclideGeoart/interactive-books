@@ -16,15 +16,23 @@ test('reduced motion: steps through every beat to the finished curve', async ({ 
   await page.waitForTimeout(600);
   await expect(scene).toHaveAttribute('data-scene-time', ROC_TIMELINE.end('threshold').toFixed(3));
   await expect(scene.locator('[data-counts]')).toHaveAttribute('data-counts', JSON.stringify({ tp: 0, fp: 0, tn: 10, fn: 10 }));
+  await expect(scene.locator('[data-sr-order]')).toHaveText(/^Scores from highest to lowest: /);
+  await expect(scene).not.toHaveAttribute('data-auc', /.+/);
   const next = scene.locator('[data-hero-next]');
   for (const beat of ROC_BEATS.slice(2)) {
     await next.click();
     await expect(scene).toHaveAttribute('data-beat', beat.id);
-    await expect(scene.locator('[data-hero-caption]')).toContainText(beat.caption.slice(0, 25));
+    // The last beat's end is the explore view, which narrates the reader's turn.
+    await expect(scene.locator('[data-hero-caption]')).toContainText(beat.id === 'separate' ? 'Your turn' : beat.caption.slice(0, 25));
     if (beat.id === 'area') await expect(scene.locator('[data-auc-shown]')).toHaveText(`AUC = ${AUC.toFixed(2)}`);
-    if (beat.id === 'ranking') await expect(scene.locator('[data-rank-total]')).toHaveAttribute('data-rank-total', String(Math.round(AUC * 200) / 2));
+    if (beat.id === 'ranking') {
+      await expect(scene.locator('[data-rank-total]')).toHaveAttribute('data-rank-total', String(Math.round(AUC * 200) / 2));
+      await expect(scene.locator('[data-sr-ranks]')).toHaveText(/^Positives outscoring each negative/);
+    }
   }
   await expect(next).toBeDisabled();
+  await expect(scene.locator('[data-counts]')).toBeVisible();
+  await expect(scene.locator('[data-roc-dot]')).toBeVisible();
 });
 
 test('a keyboard AUC guess is compared with the real AUC', async ({ page }) => {
