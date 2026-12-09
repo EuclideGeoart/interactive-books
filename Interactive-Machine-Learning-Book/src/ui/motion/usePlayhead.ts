@@ -33,7 +33,11 @@ export function usePlayhead(total: number, opts: { holds?: readonly number[]; au
   /** The reader has taken control: autoplay never rewinds the scene afterwards. */
   const claim = useCallback(() => { started.current = true; }, []);
   // A seek while playing just continues from the new time; scrubbers pause first.
-  const seek = useCallback((next: number) => { started.current = true; time.current = Math.min(total, Math.max(0, next)); setT(time.current); }, [total]);
+  // Seeking back before a hold re-arms it, so revisiting a prediction pauses there again.
+  const seek = useCallback((next: number) => {
+    started.current = true; time.current = Math.min(total, Math.max(0, next)); setT(time.current);
+    for (const h of [...consumed.current]) if (h > time.current) consumed.current.delete(h);
+  }, [total]);
   const play = useCallback(() => {
     if (time.current >= total) { consumed.current.clear(); seek(0); }
     started.current = true; setPlaying(true);
