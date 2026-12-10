@@ -1,0 +1,33 @@
+/* Hero scenes. light-dark() follows the color-scheme that global.css sets for every theme branch.
+   Roles: a blue, b green, c gold (three inputs) · result orange · guess purple · ink neutral. */
+.hero-scene { --h-a:light-dark(#0b6fb5,#62b6ee); --h-b:light-dark(#00805d,#3dd6a5); --h-c:light-dark(#8c5f00,#f3c24f); --h-result:light-dark(#b8410e,#ff9f77); --h-guess:light-dark(#873c8b,#e3aae6);
+  font:1rem/1.6 system-ui,sans-serif; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-top:3px solid var(--h-result); padding:clamp(1rem,3vw,2rem); margin:2rem 0; }
+.hero-scene .role-a { --role:var(--h-a); } .hero-scene .role-b { --role:var(--h-b); } .hero-scene .role-c { --role:var(--h-c); }
+.hero-scene .role-result { --role:var(--h-result); } .hero-scene .role-guess { --role:var(--h-guess); } .hero-scene .role-ink { --role:var(--ink); }
+.hero-step { margin:0; font-size:.78rem; letter-spacing:.06em; text-transform:uppercase; color:var(--h-result); }
+.hero-caption { margin:.2rem 0 0; min-height:4.4em; font:1.25rem/1.45 Georgia,'Times New Roman',serif; max-width:62ch; }
+.hero-layout { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); gap:1.5rem; align-items:start; margin-top:.6rem; }
+.hero-layout > * { min-width:0; }
+.hero-board { display:flex; flex-direction:column; gap:.8rem; padding:1rem; border:1px solid var(--line); background:var(--paper); }
+.hero-board p { margin:0; } .hero-board [class*=role-] { color:var(--role); }
+.hero-board .hero-note { font-size:.8rem; color:var(--muted); }
+.hero-result { font-weight:700; border-bottom:2px solid var(--h-result); }
+.hero-provenance { margin:.9rem 0 0; font-size:.78rem; color:var(--muted); }
+.hero-controls { display:flex; flex-wrap:wrap; align-items:end; gap:.75rem 1.25rem; margin-top:1rem; padding-top:1rem; border-top:1px solid var(--line); }
+.hero-scene .hero-play { min-width:10rem; background:var(--ink); color:var(--surface); border-color:var(--ink); }
+.hero-scene .hero-play[aria-disabled=true] { background:var(--soft); color:var(--muted); border-color:var(--line); cursor:default; }
+.hero-scrub { display:flex; flex-direction:column; flex:1 1 12rem; min-width:0; font-size:.8rem; color:var(--muted); }
+.hero-scene input[type=range] { width:100%; min-height:44px; padding:0; border:0; background:none; accent-color:var(--h-result); }
+.hero-chips { list-style:none; display:flex; flex-wrap:wrap; gap:.4rem; margin:0; padding:0; flex-basis:100%; }
+.hero-chips button { min-height:36px; padding:.2rem .7rem; font-size:.8rem; font-weight:500; border-radius:999px; color:var(--muted); }
+.hero-chips button[aria-current=step] { color:var(--h-result); border-color:var(--h-result); font-weight:650; }
+.hero-plane { display:block; width:100%; height:auto; background:var(--paper); border:1px solid var(--line); user-select:none; -webkit-user-select:none; }
+.hp-grid { stroke:var(--line); stroke-width:1; opacity:.55; } .hp-axis { stroke:var(--muted); stroke-width:1.4; }
+.hp-tick { font:12px system-ui,sans-serif; fill:var(--muted); } .hp-name { font:italic 15px Georgia,serif; fill:var(--ink); }
+.hp-stroke { stroke:var(--role); fill:none; stroke-linecap:round; } .hp-fill { fill:var(--role); }
+.hp-label { font:650 16px system-ui,sans-serif; fill:var(--role); paint-order:stroke; stroke:var(--paper); stroke-width:5px; stroke-linejoin:round; }
+.hp-handle { cursor:grab; touch-action:none; outline:none; } .hp-handle.is-dragging { cursor:grabbing; }
+.hp-hit { fill:transparent; } .hp-halo { fill:var(--role); opacity:.22; } .hp-ring { fill:var(--surface); stroke:var(--role); stroke-width:4; }
+.hp-focus { fill:none; stroke:var(--focus); stroke-width:3; opacity:0; } .hp-handle:focus-visible .hp-focus { opacity:1; }
+@media(pointer:coarse) { .hero-chips button { min-height:44px; } }
+@media(max-width:820px) { .hero-caption { min-height:0; font-size:1.1rem; } .hero-layout { grid-template-columns:minmax(0,1fr); gap:1rem; } }

@@ -5,12 +5,15 @@ description: "Follow every projection, score, mask, softmax term and weighted-va
 prerequisites: [IV-22, IV-23, IV-24]
 ---
 
+import AttentionHero from '../hero/AttentionHero';
 import IV25Lab from '../IV25Lab';
 import PythonSource from '../../../ui/PythonSource.astro';
 import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
 import python from '../../../../code/python/p05/iv25.py?raw';
 import attentionSource from '../../../../code/python/p05/attention_reference.py?raw';
 import valueSource from '../../../../code/python/p05/value_reference.py?raw';
+
+<AttentionHero client:load />
 
 Suppose each position in a sequence holds a small numerical message. We have already calculated how strongly each position weights the available messages. Now we use those weights to combine the messages themselves. This final step completes one **self-attention head**: one set of query, key and value projections followed by one weighted combination per query.
 
