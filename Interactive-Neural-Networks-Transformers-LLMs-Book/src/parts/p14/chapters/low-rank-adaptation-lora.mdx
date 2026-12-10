@@ -7,11 +7,14 @@ prerequisites: [IV-55, II.10]
 
 import PrerequisiteLink from "../../../ui/PrerequisiteLink.astro";
 import IV56Lab from "../IV56Lab";
+import LoraHero from "../hero/LoraHero";
 import PythonSource from "../../../ui/PythonSource.astro";
 import transferSource from "../../../../code/python/p14/transfer_reference.py?raw";
 import iv55Source from "../../../../code/python/p14/iv55.py?raw";
 import loraSource from "../../../../code/python/p14/lora_reference.py?raw";
 import iv56Source from "../../../../code/python/p14/iv56.py?raw";
+
+<LoraHero client:load />
 
 Suppose a small model already has useful weights, but its new task asks for different answers. We could change every weight, as in the previous chapter. Another choice is to keep those weights and learn an addition made from two smaller matrices. We will calculate that addition, its first update, and the resulting predictions by hand.
 
