@@ -2,18 +2,22 @@ import { useId, useMemo, useState } from 'preact/hooks';
 import { HeroShell, useHero } from '../../../ui/hero/HeroShell';
 import { shown } from '../../../ui/hero/format';
 import { clamp, lerp } from '../../../ui/hero/timeline';
-import { COOL, EXPLORE_START, FAVOURITE, INITIAL, MAIN, STOPS, TL, TOKENS, samplingFrame, samplingRow, share, type Explore } from './sampling-hero';
+import { BATCH_SIZE, COOL, EXPLORE_START, FAVOURITE, INITIAL, MAIN, STOPS, TL, TOKENS, drawBatch, samplingFrame, samplingRow, share, type Explore } from './sampling-hero';
 import './sampling-hero.css';
 
 const ROLES = ['a', 'b', 'ink', 'c'] as const;
 const decimal = (n: number) => `${shown(n).sign} ${shown(n).text}`;
-const tokenName = (token: number) => token === 2 ? 'EOS' : `“${TOKENS[token]}”`;
+const tokenName = (token: number) => `“${TOKENS[token]}”`;
 const X = 14, WHOLE = 316;
 const position = (v: number) => X + WHOLE * clamp(v);
 const barY = (rank: number) => 50 + rank * 30;
 const describePick = (row: typeof MAIN) => `Draw u ${decimal(row.draw)} selects ${tokenName(row.picked)}, token ID ${row.pickedID}.`;
 
-function Picture({ f, guess }: { f: ReturnType<typeof samplingFrame>; guess: number | null }) {
+type Batch = ReturnType<typeof drawBatch>;
+const describeBatch = ({ counts }: Batch) =>
+  `Out of ${BATCH_SIZE} draws, ${counts.map((count, i) => `${tokenName(i)} came up ${count} times`).join(', ')}.`;
+
+function Picture({ f, guess, batch }: { f: ReturnType<typeof samplingFrame>; guess: number | null; batch: Batch | null }) {
   const title = useId(), description = useId();
   const { row, atRest, ranked, intervals, threshold, final, reorder, lift, landing, stripArrival, picked } = f;
   const stripY = lerp(216, 184, final), stripH = 26;
@@ -25,10 +29,10 @@ function Picture({ f, guess }: { f: ReturnType<typeof samplingFrame>; guess: num
   const kept = thresholdReady ? `Threshold p ${decimal(row.topP)} keeps ${row.kept.map(tokenName).join(', ')}.` : '';
   const finalOrder = reorder === 1 ? 'token ID order' : 'score order';
   const cdf = final === 1 ? `Final shares in ${finalOrder}: ${(reorder === 1 ? row.cdf : row.kept).map(token => `${tokenName(token)} ${share(row.finalP[token]!)}`).join(', ')}.` : '';
-  return <svg class="sh-picture" viewBox="0 0 344 305" role="img" aria-labelledby={title} aria-describedby={description}>
+  return <svg class="sh-picture" viewBox="0 0 344 334" role="img" aria-labelledby={title} aria-describedby={description}>
     <title id={title}>How the tokens share one whole</title>
     <desc id={description}>{atRest
-      ? `Temperature ${f.temperature}. In score order: ${order}. ${kept} ${cdf} ${picked !== null ? describePick(row) : ''}`
+      ? `Temperature ${f.temperature}. In score order: ${order}. ${kept} ${cdf} ${batch ? describeBatch(batch) : picked !== null ? describePick(row) : ''}`
       : 'The picture is moving.'}</desc>
 
     <text class="sh-heading" x="14" y="24">{f.refill === 1 ? 'Refilled shares' : 'Token shares'} · score order</text>
@@ -62,7 +66,7 @@ function Picture({ f, guess }: { f: ReturnType<typeof samplingFrame>; guess: num
       const y = lerp(barY(i) - 9, stripY, stripArrival);
       const width = lerp(165 * f.bars[token]!, position(to) - position(from), stripArrival);
       const center = left + width / 2;
-      const labelFits = width >= 25 && (marker === null || Math.abs(center - position(marker)) >= 15);
+      const labelFits = width >= (token === 2 ? 31 : 25) && (marker === null || Math.abs(center - position(marker)) >= 15);
       return <g key={token} class={`role-${ROLES[token]}`}>
         <rect class={tail ? 'sh-fill sh-tail' : 'sh-fill'} x={left} y={y} width={width} height={lerp(18, stripH, stripArrival)} />
         {atRest && !tail && labelFits && <text class="sh-piece-name" x={center} y={y + 17} text-anchor="middle">{TOKENS[token]}</text>}
@@ -86,11 +90,19 @@ function Picture({ f, guess }: { f: ReturnType<typeof samplingFrame>; guess: num
         const y = 252 - (rankFrom > from ? 30 * lift : 0);
         return <g key={token} class={`role-${ROLES[token]}`}>
           <rect class="sh-fill" x={left} y={y} width={stretched} height={stripH} />
-          {atRest && width >= 25 && <text class="sh-piece-name" x={left + width / 2} y={y + 17} text-anchor="middle">{TOKENS[token]}</text>}
-          {picked === token && <rect class="sh-picked" x={position(from)} y="252" width={width} height={stripH} />}
+          {atRest && !batch && width >= 25 && <text class="sh-piece-name" x={left + width / 2} y={y + 17} text-anchor="middle">{TOKENS[token]}</text>}
+          {!batch && picked === token && <rect class="sh-picked" x={position(from)} y="252" width={width} height={stripH} />}
         </g>;
       })}
-      {landing > 0 && <g class="sh-draw" transform={`translate(${position(row.draw)} ${lerp(227, 252, landing)})`}>
+      {batch && <>
+        {batch.draws.map((draw, i) => <circle key={draw.seed} class="sh-batch-mark" data-batch-mark={draw.pickedID}
+          cx={position(draw.draw)} cy={256 + (i % 5) * 4.5} r="2.7" style={{ animationDelay: `${i * 34}ms` }} />)}
+        {TOKENS.map((token, i) => <g key={token} class={`role-${ROLES[i]}`} data-batch-count={batch.counts[i]}>
+          <text class="sh-token" x={X + i * 81} y="311">{token} {share(row.finalP[i]!)}</text>
+          <text class="sh-value" x={X + i * 81} y="325">{batch.counts[i]}/{BATCH_SIZE} draws</text>
+        </g>)}
+      </>}
+      {!batch && landing > 0 && <g class="sh-draw" transform={`translate(${position(row.draw)} ${lerp(227, 252, landing)})`}>
         <path d="M0 0l-7 -10h14z" />
       </g>}
     </g>}
@@ -101,17 +113,27 @@ export default function SamplingHero() {
   const hero = useHero(TL, 'guess');
   const [guess, setGuess] = useState<number | null>(null);
   const [explore, setExplore] = useState(EXPLORE_START);
+  const [batch, setBatch] = useState<Batch | null>(null);
   const f = useMemo(() => samplingFrame(hero.t, explore), [hero.t, explore]);
   const { row, atRest, picked } = f;
-  const update = (patch: Partial<Explore>) => setExplore(current => ({ ...current, ...patch }));
+  const update = (patch: Partial<Explore>) => {
+    setExplore(current => ({ ...current, ...patch }));
+    setBatch(null);
+  };
+  const runBatch = () => {
+    const next = drawBatch(row);
+    setExplore(current => ({ ...current, seed: next.last.seed }));
+    setBatch(next);
+    hero.say(describeBatch(next));
+  };
   const announce = (patch: Partial<Explore>) => hero.say(describePick(samplingRow({ ...explore, ...patch })));
   const gap = guess === null ? null : shown(100 * Math.abs(guess - COOL.base[FAVOURITE]!), 1);
 
   return <HeroShell hero={hero} name="sampling" title="Watch first: how a model picks the next token"
     caption={f.caption} stops={STOPS} atRest={atRest} guessed={guess !== null}
-    provenance={<>Uses <code>deriveIV46</code>, the calculation in the lab below, with hand-set scores ({[INITIAL.z0, INITIAL.z1, INITIAL.z2, INITIAL.z3].join(', ')}) for a, b, EOS and ab.</>}>
+    provenance={<>Uses <code>deriveIV46</code>, the calculation in the lab below, with hand-set scores ({[INITIAL.z0, INITIAL.z1, INITIAL.z2, INITIAL.z3].join(', ')}) for a, b, stop and ab. The chapter calls the stop token EOS.</>}>
     <div class="sh-stage">
-      <Picture f={f} guess={guess} />
+      <Picture f={f} guess={guess} batch={f.explorable ? batch : null} />
       <div class="sh-reading" data-sampling-reading>
         {f.guessable && <label class="sh-control sh-prediction">
           <span>Your guess <strong>{share(guess ?? .5)}</strong></span>
@@ -123,22 +145,23 @@ export default function SamplingHero() {
         {f.id === 'shares' && <p>{atRest && <><strong class="role-c">{tokenName(FAVOURITE)} {share(row.base[FAVOURITE]!)}</strong><br /></>}The longest bar is the most likely token.</p>}
         {(f.id === 'cool' || f.id === 'warm') && <>
           {atRest && <p>Favourite’s share <strong class="role-c">{share(f.bars[FAVOURITE]!)}</strong></p>}
-          <p class="sh-equation">scaled score = score ÷ temperature<br />weight = exp(scaled score − max)<br />share = weight ÷ total weight</p>
+          <p class="sh-equation">scaled score = score ÷ temperature</p>
           {atRest && f.id === 'cool' && gap && <p class="sh-guess-text">Your guess was {gap.sign === '≈' ? 'about ' : ''}{gap.text} percentage points away.</p>}
         </>}
         {f.id === 'top-k' && <>
           {atRest && <p><strong>Keep the first {row.topK}</strong><br />{tokenName(row.rank[2]!)} (ID {row.ids[2]}) comes before {tokenName(row.rank[3]!)} (ID {row.ids[3]}).</p>}
-          <p class="sh-equation">{atRest && f.refill === 0 ? `Kept mass ${decimal(row.topKMass)}` : 'new share = old share ÷ kept mass'}</p>
+          <p class="sh-equation">{atRest && f.refill === 0 ? `Kept share ${share(row.topKMass)}` : 'new share = old share ÷ kept share'}</p>
         </>}
         {f.id === 'nucleus' && <>
           {atRest && <p><strong>Keep {row.kept.map(tokenName).join(' and ')}</strong><br />The line falls inside {tokenName(row.kept.at(-1)!)}. Its whole piece stays.</p>}
-          {(!atRest || f.final === 1) && <p class="sh-equation">final share = refilled share ÷ kept mass</p>}
+          {(!atRest || f.final === 1) && <p class="sh-equation">final share = refilled share ÷ kept share</p>}
         </>}
         {f.id === 'draw' && !atRest && <p class="sh-equation">The same seed gives the same draw.</p>}
-        {atRest && picked !== null && <p class="sh-result" data-picked={row.pickedID}>
+        {atRest && picked !== null && (!f.explorable || !batch) && <p class="sh-result" data-picked={row.pickedID}>
           <span>Draw u {decimal(row.draw)}</span> <strong>Next token {tokenName(picked)}</strong>
         </p>}
         {f.explorable && <>
+          {batch && <p class="sh-result">Samples can differ from shares.</p>}
           <div class="sh-explore-controls">
             <label class="sh-control">
               <span>Temperature <strong>{row.temperature}</strong></span>
@@ -153,7 +176,10 @@ export default function SamplingHero() {
                 onChange={event => announce({ topP: event.currentTarget.valueAsNumber })} />
             </label>
           </div>
-          <button type="button" onClick={() => { update({ seed: row.nextSeed }); announce({ seed: row.nextSeed }); }}>Next draw</button>
+          <div class="sh-actions">
+            <button type="button" onClick={() => { update({ seed: row.nextSeed }); announce({ seed: row.nextSeed }); }}>Next draw</button>
+            <button type="button" onClick={runBatch}>Draw {BATCH_SIZE} times</button>
+          </div>
         </>}
       </div>
     </div>

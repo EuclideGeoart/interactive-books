@@ -59,3 +59,16 @@
   .sh-result strong { margin-inline-start: .4rem; }
   .sh-reading { min-height: 10.3rem; padding: .6rem .8rem; gap: .25rem; border-inline-start: 0; border-top: 1px solid var(--line); }
 }
+.sh-actions { display: flex; flex-wrap: wrap; gap: .45rem; }
+.sh-batch-mark {
+  fill: var(--h-result);
+  stroke: var(--ink);
+  stroke-width: .8;
+  animation: sh-drop .22s ease-out both;
+}
+@keyframes sh-drop {
+  from { transform: translateY(-17px); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sh-batch-mark { animation: none; }
+}

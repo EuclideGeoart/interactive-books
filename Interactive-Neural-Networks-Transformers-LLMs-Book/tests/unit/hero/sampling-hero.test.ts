@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { render } from 'preact-render-to-string';
 import SamplingHero from '../../../src/parts/p11/hero/SamplingHero';
-import { COOL, CUT_STOP, EXPLORE_START, FAVOURITE, MAIN, NUCLEUS_STOP, STOPS, TL, WARM, samplingFrame, samplingRow, share } from '../../../src/parts/p11/hero/sampling-hero';
+import { COOL, CUT_STOP, EXPLORE_START, FAVOURITE, MAIN, NUCLEUS_STOP, STOPS, TL, WARM, drawBatch, samplingFrame, samplingRow, share } from '../../../src/parts/p11/hero/sampling-hero';
 
 describe('IV-46 hero sampling', () => {
   it('uses the hand-calculated shares at each temperature and keeps one whole as they move', () => {
@@ -66,5 +66,26 @@ describe('IV-46 hero sampling', () => {
     expect(html).not.toContain(share(COOL.base[FAVOURITE]!));
     expect(html).not.toContain('data-picked');
     expect(html).not.toContain('Final shares');
+  });
+});
+
+describe('IV-46 draw batch', () => {
+  it('uses the twenty consecutive LCG states after the displayed draw', () => {
+    const { draws, counts, last } = drawBatch(MAIN);
+    const modulus = 2n ** 32n;
+    let state = 1013904223n;
+    const aShare = 1 / (1 + Math.exp(.5));
+    let aDraws = 0;
+    expect(draws).toHaveLength(20);
+    for (const draw of draws) {
+      expect(draw.seed).toBe(Number(state));
+      state = (1664525n * state + 1013904223n) % modulus;
+      expect(draw.draw).toBe(Number(state) / Number(modulus));
+      const picksA = draw.draw < aShare;
+      expect(draw.pickedID).toBe(picksA ? 97 : 256);
+      if (picksA) aDraws++;
+    }
+    expect(last.nextSeed).toBe(Number(state));
+    expect(counts).toEqual([aDraws, 0, 0, 20 - aDraws]);
   });
 });

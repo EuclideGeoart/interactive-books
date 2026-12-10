@@ -1,0 +1,54 @@
+[data-hero-scene="kv-cache"] .hero-caption { min-height: 3em; }
+.kv-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+  margin-top: .75rem;
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+.kv-picture { display: block; width: 100%; height: auto; max-height: 26rem; }
+.kv-picture text { font: 11px system-ui, sans-serif; fill: var(--ink); }
+.kv-picture .kv-heading { font-size: 15px; font-weight: 700; }
+.kv-picture .kv-token { font-size: 15px; font-weight: 750; fill: var(--role); }
+.kv-picture .kv-tile-label { font-size: 10px; font-weight: 700; }
+.kv-picture .kv-total { font-weight: 650; }
+.kv-picture .kv-chance-label { font-size: 10px; fill: var(--muted); }
+.kv-slot { fill: none; stroke: var(--line); stroke-dasharray: 4 4; }
+.kv-card { fill: var(--surface); stroke: var(--role); stroke-width: 1.25; }
+.kv-tile { fill: color-mix(in srgb, var(--role) 11%, var(--surface)); }
+.kv-axis { stroke: var(--line); stroke-width: 1; }
+.kv-vector { fill: none; stroke: var(--role); stroke-width: 2; stroke-linecap: round; }
+.kv-feed, .kv-divider { fill: none; stroke: var(--muted); stroke-width: 1; }
+.kv-divider { stroke: var(--line); }
+.kv-shelf path { stroke: var(--ink); stroke-width: 3; stroke-linecap: round; }
+.kv-shelf-focus path { stroke: var(--h-result); stroke-width: 5; }
+.kv-work { fill: var(--h-result); }
+.kv-probability { fill: var(--role); }
+.kv-pulse { fill: color-mix(in srgb, var(--h-result) 13%, transparent); stroke: var(--h-result); stroke-width: 3; }
+.kv-strike { fill: none; stroke: var(--h-result); stroke-width: 3; }
+.kv-reading {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: .45rem;
+  padding: clamp(.85rem, 2vw, 1.3rem);
+  background: var(--surface);
+  border-inline-start: 1px solid var(--line);
+  font-size: .94rem;
+}
+.kv-reading p { margin: 0; }
+.kv-result strong { color: var(--h-result); }
+.kv-guess-feedback, .kv-prediction legend { color: var(--h-guess); }
+.kv-prediction { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.kv-prediction legend { padding: 0; font-weight: 700; }
+.kv-prediction label { display: flex; align-items: center; gap: .5rem; min-height: 44px; }
+.kv-prediction input[type=radio] { accent-color: var(--h-guess); }
+.kv-control { display: flex; align-items: center; justify-content: space-between; gap: .35rem; flex-wrap: wrap; }
+.kv-control input { margin: 0; }
+.kv-control select { min-width: 4.25rem; }
+@media (max-width: 690px) {
+  [data-hero-scene="kv-cache"] .hero-caption { min-height: 5.8em; }
+  .kv-stage { grid-template-columns: minmax(0, 1fr); }
+  .kv-reading { min-height: 12.6rem; padding: .6rem .8rem; border-inline-start: 0; border-top: 1px solid var(--line); }
+}

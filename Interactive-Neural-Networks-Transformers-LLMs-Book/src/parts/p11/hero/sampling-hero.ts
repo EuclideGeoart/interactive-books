@@ -2,7 +2,7 @@ import { shown } from '../../../ui/hero/format';
 import { Timeline, easeInOutCubic as ease, lerp, window01 } from '../../../ui/hero/timeline';
 import { DEFAULT_IV46, deriveIV46 } from '../model/iv46';
 
-export const TOKENS = ['a', 'b', 'EOS', 'ab'] as const;
+export const TOKENS = ['a', 'b', 'stop', 'ab'] as const;
 export interface Explore { temperature: number; topP: number; seed: number }
 export const EXPLORE_START: Explore = { temperature: 1, topP: .8, seed: DEFAULT_IV46.seed };
 export const INITIAL = { ...DEFAULT_IV46, V: TOKENS.length, z3: 1.5 };
@@ -21,6 +21,18 @@ export function samplingRow({ temperature, topP, seed }: Explore) {
     draw: o.uniform!, nextSeed: o.nextSeed!, picked: o.sampledRow!, pickedID: o.sampledID!,
   };
 }
+export const BATCH_SIZE = 20;
+export function drawBatch(current: ReturnType<typeof samplingRow>) {
+  const { temperature, topP } = current;
+  const counts = TOKENS.map(() => 0);
+  const draws = Array.from({ length: BATCH_SIZE }, () => {
+    current = samplingRow({ temperature, topP, seed: current.nextSeed });
+    counts[current.picked]!++;
+    return current;
+  });
+  return { draws, counts, last: current };
+}
+
 export const MAIN = samplingRow(EXPLORE_START);
 export const COOL = samplingRow({ ...EXPLORE_START, temperature: .25 });
 export const WARM = samplingRow({ ...EXPLORE_START, temperature: 4 });
@@ -35,11 +47,11 @@ export const TL = new Timeline<BeatId>([
   { id: 'shares', label: 'Share one whole', duration: 4, caption: 'Each bar shows one token’s chance of coming next. Put the pieces end to end and they fill one whole.' },
   { id: 'guess', label: 'Predict', duration: 3, caption: `Turn the temperature from ${MAIN.temperature} down to ${COOL.temperature}. What share will the favourite, “${TOKENS[FAVOURITE]}”, take?` },
   { id: 'cool', label: 'Cool it', duration: 5, caption: 'Watch the favourite take space from the other tokens as the temperature falls.' },
-  { id: 'warm', label: 'Warm it', duration: 6, caption: 'Turn the temperature up. The smaller shares catch up and the favourite gives back space.' },
+  { id: 'warm', label: 'Warm it', duration: 6, caption: 'Turn the temperature up. Low temperature makes the next token more predictable, while high temperature gives more varied draws.' },
   { id: 'top-k', label: 'Cut by rank', duration: 6, caption: 'Top-k draws a line after a fixed number of tokens. The shares above the line stretch to fill the whole.' },
   { id: 'nucleus', label: 'Cut by share', duration: 6, caption: 'Top-p starts at the left of the refilled strip. Keep the entire piece that reaches the line, then refill again.' },
   { id: 'draw', label: 'Land the draw', duration: 5, caption: 'Lay the final shares out in token ID order. A draw lands on the strip to pick the next token.' },
-  { id: 'explore', label: 'Explore', duration: 3, caption: 'Change temperature or the top-p line. Move to the next recorded draw to see where it lands.' },
+  { id: 'explore', label: 'Explore', duration: 3, caption: 'Change temperature or the top-p line. Try a single draw or draw twenty times.' },
 ]);
 export const WARM_STOP = TL.start('warm') + 2.5;
 export const CUT_STOP = TL.start('top-k') + 2.5;
@@ -89,7 +101,7 @@ export function samplingFrame(t: number, explore: Explore = EXPLORE_START) {
     cutoff = ease(window01(elapsed, 0, 1.6));
     refill = ease(window01(elapsed, 3, 4.7));
     atRest = cutoff === 1 && (refill === 0 || refill === 1);
-    if (atRest && refill === 0) caption = 'The tied scores for “b” and EOS straddle the cut. The smaller token ID goes first.';
+    if (atRest && refill === 0) caption = 'The tied scores for “b” and “stop” straddle the cut. The smaller token ID goes first.';
   }
   if (t > TL.end('warm')) {
     const cut = row.base.map((v, token) => row.rank.indexOf(token) < row.topK ? v : v * (1 - cutoff));

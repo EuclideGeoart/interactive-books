@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { EXPLORE_START, STOPS, TL, samplingRow } from '../../../src/parts/p11/hero/sampling-hero';
+import { EXPLORE_START, STOPS, TL, drawBatch, samplingRow } from '../../../src/parts/p11/hero/sampling-hero';
 
 async function open(page: Page) {
   await page.goto('chapters/temperature-top-k-and-nucleus-sampling/');
@@ -52,6 +52,23 @@ test.describe('reduced motion', () => {
       await expect(picked).toHaveAttribute('data-picked', String(samplingRow(state).pickedID));
     }
     await expect(picked).toHaveAttribute('data-picked', '256');
+  });
+
+  test('drops twenty draws, tallies each token and continues the seed chain', async ({ page }) => {
+    const scene = await open(page);
+    await scene.locator('[data-hero-chip="explore"]').click();
+    const expected = drawBatch(samplingRow(EXPLORE_START));
+    const stage = scene.locator('.sh-stage');
+    const before = (await stage.boundingBox())!.height;
+    await scene.getByRole('button', { name: 'Draw 20 times' }).click();
+    await expect(scene.locator('[data-batch-mark]')).toHaveCount(20);
+    expect(await scene.locator('[data-batch-count]').evaluateAll(nodes => nodes.map(node => Number(node.getAttribute('data-batch-count'))))).toEqual(expected.counts);
+    await expect(scene.locator('[data-hero-said]')).toContainText('Out of 20 draws');
+    expect((await stage.boundingBox())!.height).toBe(before);
+    await scene.getByRole('button', { name: 'Next draw' }).click();
+    await expect(scene.locator('[data-batch-mark]')).toHaveCount(0);
+    const continued = samplingRow({ ...EXPLORE_START, seed: expected.last.nextSeed });
+    await expect(scene.locator('[data-picked]')).toHaveAttribute('data-picked', String(continued.pickedID));
   });
 
   test('passes axe and stays in view at the prediction, filters and explore extremes', async ({ page }) => {
