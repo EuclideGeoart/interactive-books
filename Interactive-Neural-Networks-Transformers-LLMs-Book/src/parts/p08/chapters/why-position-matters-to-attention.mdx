@@ -6,6 +6,7 @@ prerequisites: [IV-25, IV-33]
 ---
 
 import IV34Lab from '../IV34Lab';
+import PositionHero from '../hero/PositionHero';
 import PythonSource from '../../../ui/PythonSource.astro';
 import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
 import python from '../../../../code/python/p08/iv34.py?raw';
@@ -13,6 +14,8 @@ import positionSource from '../../../../code/python/p08/position_reference.py?ra
 import attentionWrapper from '../../../../code/python/p05/iv25.py?raw';
 import attentionSource from '../../../../code/python/p05/attention_reference.py?raw';
 import valueSource from '../../../../code/python/p05/value_reference.py?raw';
+
+<PositionHero client:load />
 
 “Dog bites person” and “Person bites dog” contain the same words but describe different events. An operation that receives only word features needs some way to distinguish their positions. Attention compares feature vectors; the array's row number does not automatically become an input feature. We will separate moving a token's output with that token from producing the same output at an unchanged row number.
 
