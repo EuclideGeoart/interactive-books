@@ -1,0 +1,53 @@
+[data-hero-scene="loss"] .hero-caption { min-height: 3em; }
+.lh-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr);
+  margin-top: .75rem;
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+.lh-picture { width: 100%; height: auto; max-height: 29rem; display: block; }
+.lh-picture text { font: 11px system-ui, sans-serif; fill: var(--ink); }
+.lh-picture .lh-title { font-size: 13px; font-weight: 700; }
+.lh-picture .lh-token { font-size: 12px; font-weight: 750; fill: var(--role); }
+.lh-picture .lh-axis-label { fill: var(--muted); }
+.lh-picture .lh-number, .lh-picture .lh-result { font-variant-numeric: tabular-nums; }
+.lh-picture .lh-result { fill: var(--h-result); font-weight: 750; }
+.lh-track { fill: var(--soft); }
+.lh-fill { fill: var(--role); }
+.lh-other { opacity: .63; }
+.lh-axis { fill: none; stroke: var(--muted); stroke-width: 1; }
+.lh-grid { fill: none; stroke: var(--line); stroke-width: 1; }
+.lh-link { stroke: var(--h-result); stroke-width: 1.6; stroke-dasharray: 4 3; }
+.lh-curve { fill: none; stroke: var(--ink); stroke-width: 2; }
+.lh-dot { fill: var(--h-result); stroke: var(--surface); stroke-width: 1.5; }
+.lh-mean { stroke: var(--h-result); stroke-width: 1.4; stroke-dasharray: 4 3; }
+.lh-token-card { fill: var(--surface); stroke: var(--line); }
+.lh-selected { stroke: var(--h-result); stroke-width: 1.8; }
+.lh-reading {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: .45rem;
+  padding: clamp(.85rem, 2vw, 1.3rem);
+  background: var(--surface);
+  border-inline-start: 1px solid var(--line);
+  font-size: .94rem;
+}
+.lh-reading p { margin: 0; }
+.lh-reading [class^="role-"] { color: var(--role); }
+.lh-prediction { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.lh-prediction legend { color: var(--h-guess); font-weight: 700; padding: 0; }
+.lh-prediction label { display: flex; align-items: center; gap: .55rem; min-height: 44px; }
+.lh-prediction input[type=radio] { accent-color: var(--h-guess); }
+.lh-feedback { color: var(--h-guess); }
+.lh-select, .lh-control span { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; justify-content: space-between; }
+.lh-control input { display: block; margin: .35rem 0 0; }
+.lh-limit-note { color: var(--muted); font-size: .83rem; }
+@media (max-width: 690px) {
+  [data-hero-scene="loss"] .hero-caption { min-height: 5.8em; }
+  .lh-stage { grid-template-columns: minmax(0, 1fr); }
+  .lh-reading { min-height: 15.8rem; border-inline-start: 0; border-top: 1px solid var(--line); padding: .6rem .8rem; }
+}
+.lh-scale { fill: none; stroke: var(--ink); stroke-width: 1.4; }
