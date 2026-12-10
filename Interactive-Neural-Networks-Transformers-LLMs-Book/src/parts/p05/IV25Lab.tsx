@@ -1,10 +1,12 @@
 import LessonLab, { type Exercise } from '../../ui/LessonLab';
+import AttentionQuick from './AttentionQuick';
 import ValueView from './ValueView';
 import { attentionControls } from './controls';
 import { DEFAULT_IV25, deriveIV25 } from './model/iv25';
 
 export default function IV25Lab() {
-  return <LessonLab id="IV-25" title="Self-attention: complete numerical trace" initial={{ ...DEFAULT_IV25 }} controls={attentionControls} derive={deriveIV25}
+  return <LessonLab id="IV-25" title="Who listens to whom?" initial={{ ...DEFAULT_IV25 }} controls={attentionControls} derive={deriveIV25}
+    quick={(result, state, patchInputs) => <AttentionQuick result={result} state={state} patchInputs={patchInputs} />}
     projection={(result, step, _state, patchInputs) => <ValueView result={result} lesson="IV-25" selectedStep={step} patchInputs={patchInputs} />}
     exercises={(result): Exercise[] => {
       if (result.status !== 'defined') return [];

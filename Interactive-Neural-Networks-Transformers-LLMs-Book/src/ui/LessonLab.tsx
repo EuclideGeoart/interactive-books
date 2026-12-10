@@ -9,10 +9,12 @@ interface Props {
   derive: (state: Record<string, number>) => NumericalResult;
   exercises: (result: NumericalResult, state: Record<string, number>) => Exercise[];
   projection?: (result: Extract<NumericalResult,{status:'defined'}>, step: StepRecord | undefined, state: Record<string,number>, patchInputs: (values: Record<string,number>) => void) => ComponentChildren;
+  /** Optional short version shown first. With it, the full calculation starts closed behind one disclosure; exercises stay visible. */
+  quick?: (result: Extract<NumericalResult,{status:'defined'}> | undefined, state: Record<string,number>, patchInputs: (values: Record<string,number>) => void) => ComponentChildren;
   children?: ComponentChildren;
 }
 const draftsFrom = (state: Record<string, number>) => Object.fromEntries(Object.entries(state).map(([k,v]) => [k,String(v)]));
-export function LessonLab({id,title,initial,controls,derive,exercises,projection,children}: Props) {
+export function LessonLab({id,title,initial,controls,derive,exercises,projection,quick,children}: Props) {
   const [state,setState] = useState(() => snapshot(initial));
   const [drafts,setDrafts] = useState(() => draftsFrom(initial));
   const [invalid,setInvalid] = useState('');
@@ -59,8 +61,7 @@ export function LessonLab({id,title,initial,controls,derive,exercises,projection
       {control.label}{control.choices ? <select id={`${id}-${control.key}`} name={control.key} value={drafts[control.key]} onChange={event => edit(control.key,event.currentTarget.value)} aria-invalid={!!errorDescription} aria-describedby={errorDescription}>{control.choices.map(choice=><option key={choice.value} value={choice.value}>{choice.label}</option>)}</select> : <input id={`${id}-${control.key}`} name={control.key} type="number" min={control.min} max={control.max} step={control.step ?? 'any'} value={drafts[control.key]} onInput={event => edit(control.key,event.currentTarget.value)} aria-invalid={!!errorDescription} aria-describedby={errorDescription}/>}
     </label>);
   }
-  return <section class="lesson-lab" aria-labelledby={`${id}-lab-title`} data-lesson={id}>
-    <header class="lab-heading"><div><span class="eyebrow">Compute it yourself</span><h2 id={`${id}-lab-title`}>{title}</h2></div><button type="button" onClick={reset}>Reset example</button></header>
+  const full = <>
     <p>These controls recompute the actual example. Trace navigation shows saved calculation steps; editing starts a new trace from the displayed inputs.</p>
     {defined && <>
       <h3>Complete results from this trace’s starting inputs</h3>{showsUpdatedState && <p>The controls show the selected saved state. The results below summarize the complete calculation from its starting inputs; edit a control to begin a new calculation from the displayed state.</p>}<details class="trace-start"><summary>Starting inputs for these results</summary><dl>{Object.entries(state).map(([key,value]) => <div key={key}><dt>{key}</dt><dd>{String(value)}</dd></div>)}</dl></details><div class="numeric-summary" aria-label="Complete results from starting inputs">{Object.entries(defined.outputs).slice(0,4).map(([key,value]) => <div key={key}><span>{key}</span><output data-output={key}>{String(value)}</output></div>)}</div>
@@ -81,6 +82,10 @@ export function LessonLab({id,title,initial,controls,derive,exercises,projection
       <details class="tensor-inspector"><summary>Inspect tensor shapes and full precision</summary><h3>All computed outputs</h3><dl>{Object.entries(defined.outputs).map(([key,value]) => <div key={key}><dt>{key}</dt><dd>{String(value)}</dd></div>)}</dl><p>Values below are stored binary64 numbers, shown without display rounding. Axes specify what each dimension counts; flattened storage is in row-major order.</p>{defined.tensors.map(t => <div key={t.id} class="tensor"><h3>{t.id}</h3><p>{t.axes.map((axis,i) => `${axis}=${t.shape[i]}`).join(' × ')} · {t.dtype} · display precision {t.precision} · {t.provenance}</p><div class="table-scroll" tabIndex={0} role="region" aria-label={`${t.id} numerical values`}><table><thead><tr><th scope="col">Storage index</th><th scope="col">Value</th></tr></thead><tbody>{t.values.map((v,i) => <tr key={i}><th scope="row">{i}</th><td>{String(v)}</td></tr>)}</tbody></table></div></div>)}</details>
     </>}
     {children}
+  </>;
+  return <section class="lesson-lab" aria-labelledby={`${id}-lab-title`} data-lesson={id}>
+    <header class="lab-heading"><div><span class="eyebrow">{quick ? 'Try it yourself' : 'Compute it yourself'}</span><h2 id={`${id}-lab-title`}>{title}</h2></div><button type="button" onClick={reset}>Reset example</button></header>
+    {quick ? <>{quick(defined,state,patchInputs)}<details class="full-calculation" data-full-calculation><summary>Open the full calculation</summary>{full}</details></> : full}
     {showsUpdatedState && <p>Return to the first step to answer exercises about this trace’s starting inputs. <button type="button" onClick={() => seek(0)}>Return to starting inputs</button></p>}
     {!showsUpdatedState && questions.length > 0 && <section class="exercises" aria-label="Five graded exercises"><h2>Check your understanding</h2><p>Work from the starting inputs shown above. Each answer includes the reasoning; editing the example resets your answers.</p>{questions.map((q,i) => <fieldset key={q.id}><legend>{i+1}. {q.prompt}</legend>{q.options.map((option,index) => <label class="answer-option" key={index}><input type="radio" name={`${id}-${q.id}`} checked={answers[q.id] === index} onChange={() => setAnswers({...answers,[q.id]:index})}/>{option}</label>)}{answers[q.id] !== undefined && <p role="status"><strong>{answers[q.id] === q.answer ? 'Correct. ' : 'Try again. '}</strong>{q.explanation}</p>}</fieldset>)}</section>}
   </section>;

@@ -1,8 +1,13 @@
-import { test, expect } from '@playwright/test';
-import { allFiveExercises, clearedGrades, close, control, frame, inspector, nativeEnd, openLab, preset, probabilityAlignment, projectionAlignment, records, resetDefaults, responsiveTables, scoreAlignment, tensorValues, traceSpeech, uniqueOutputSelectors, view } from './support';
+import { test, expect, type Locator } from '@playwright/test';
+import { allFiveExercises, clearedGrades, close, control, frame, inspector, nativeEnd, openLab as openShort, preset, probabilityAlignment, projectionAlignment, records, resetDefaults, responsiveTables, scoreAlignment, tensorValues, uniqueOutputSelectors, view } from './support';
 import { contributions, outputSelection, resetB, valueView, weightedAlignment, weightedTrace } from './b_support';
 
 const slug = 'self-attention-complete-numerical-trace';
+// These checks cover the full calculation, which starts closed behind the short version.
+async function openLab(...args: Parameters<typeof openShort>) {
+  const lab = await openShort(...args); await lab.getByText('Open the full calculation', { exact: true }).click(); return lab;
+}
+const traceSpeech = (lab: Locator) => lab.locator(':scope > [data-full-calculation] > p[role="status"][aria-live="polite"]');
 const causal = [[true, false, false], [true, true, false], [true, true, true]];
 
 test('IV25 default full reference, every output coordinate and ten-way trace/record projections — UNRUN', async ({ page }) => {

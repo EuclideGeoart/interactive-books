@@ -1,9 +1,9 @@
 /* Hero scenes. light-dark() follows the color-scheme that global.css sets for every theme branch.
    Roles: a blue, b green, c gold (three inputs) · result orange · guess purple · ink neutral. */
-.hero-scene { --h-a:light-dark(#0b6fb5,#62b6ee); --h-b:light-dark(#007555,#3dd6a5); --h-c:light-dark(#8c5f00,#f3c24f); --h-result:light-dark(#b8410e,#ff9f77); --h-guess:light-dark(#873c8b,#e3aae6);
-  font:1rem/1.6 system-ui,sans-serif; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-top:3px solid var(--h-result); padding:clamp(1rem,3vw,2rem); margin:2rem 0; }
-.hero-scene .role-a { --role:var(--h-a); } .hero-scene .role-b { --role:var(--h-b); } .hero-scene .role-c { --role:var(--h-c); }
-.hero-scene .role-result { --role:var(--h-result); } .hero-scene .role-guess { --role:var(--h-guess); } .hero-scene .role-ink { --role:var(--ink); }
+.hero-scene, .quick-lab { --h-a:light-dark(#0b6fb5,#62b6ee); --h-b:light-dark(#007555,#3dd6a5); --h-c:light-dark(#8c5f00,#f3c24f); --h-result:light-dark(#b8410e,#ff9f77); --h-guess:light-dark(#873c8b,#e3aae6); }
+.hero-scene { font:1rem/1.6 system-ui,sans-serif; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-top:3px solid var(--h-result); padding:clamp(1rem,3vw,2rem); margin:2rem 0; }
+:is(.hero-scene,.quick-lab) .role-a { --role:var(--h-a); } :is(.hero-scene,.quick-lab) .role-b { --role:var(--h-b); } :is(.hero-scene,.quick-lab) .role-c { --role:var(--h-c); }
+:is(.hero-scene,.quick-lab) .role-result { --role:var(--h-result); } .hero-scene .role-guess { --role:var(--h-guess); } .hero-scene .role-ink { --role:var(--ink); }
 .hero-step { margin:0; font-size:.78rem; letter-spacing:.06em; text-transform:uppercase; color:var(--h-result); }
 .hero-caption { margin:.2rem 0 0; min-height:4.4em; font:1.25rem/1.45 Georgia,'Times New Roman',serif; max-width:62ch; }
 .hero-layout { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); gap:1.5rem; align-items:start; margin-top:.6rem; }
