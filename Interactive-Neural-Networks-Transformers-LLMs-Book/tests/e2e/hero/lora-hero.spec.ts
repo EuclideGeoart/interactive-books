@@ -58,6 +58,7 @@ test.describe('reduced motion', () => {
   });
 
   test('fits and passes axe in each still', async ({ page }) => {
+    test.setTimeout(120_000); // Axe needs 2–3 s per step here: the lab below has over 40,000 elements.
     const scene = await open(page);
     const axePage = page as unknown as ConstructorParameters<typeof AxeBuilder>[0]['page'];
     await scene.locator('[data-hero-chip="setup"]').click();
