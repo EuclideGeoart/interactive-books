@@ -5,7 +5,7 @@ export const ACTIVATIONS = { tanh: 'Tanh', sigmoid: 'Sigmoid', relu: 'ReLU' } as
 export type Activation = keyof typeof ACTIVATIONS;
 export const INPUT = { min: -3, max: 3, step: .125 };
 export interface Explore { activation: Activation; z: number }
-export const EXPLORE_START: Explore = { activation: 'tanh', z: DEFAULT_IV03.z };
+export const EXPLORE_START: Explore = { activation: 'tanh', z: .875 };
 
 export function activationRow(activation: Activation, z: number) {
   const result = deriveIV03({ ...DEFAULT_IV03, z });
@@ -21,7 +21,7 @@ export const CURVES = (Object.keys(ACTIVATIONS) as Activation[]).map(activation 
 }));
 export const RIGHT = activationRow('tanh', INPUT.max);
 export const TL = new Timeline([
-  { id: 'curve', label: 'Follow the curve', duration: 4, caption: 'The dot shows the neuron’s output. The little line tilts with the curve at the dot.' },
+  { id: 'curve', label: 'Follow the curve', duration: 4, caption: 'During training, a message travels back through the neuron to guide how much to change. The slope decides how much of that message gets through.' },
   { id: 'guess', label: 'Predict', duration: 2.5, caption: 'Imagine the dot far to the right. How much of the backward signal will get through?' },
   { id: 'slide', label: 'Into the tail', duration: 6, caption: 'Watch the dot climb as the little line flattens. Its slope sets how much of the backward signal gets through.' },
   { id: 'read', label: 'Read the signal', duration: 4, caption: 'The neuron’s output is high and the backward signal is tiny. A flat stretch of a squashing curve is called saturation.' },

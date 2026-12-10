@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { INPUT, STOPS, TL, activationFrame } from '../../../src/parts/p01/hero/activation-hero';
+import { EXPLORE_START, INPUT, STOPS, TL, activationFrame } from '../../../src/parts/p01/hero/activation-hero';
 import { shown } from '../../../src/ui/hero/format';
 
 async function open(page: Page) {
@@ -27,21 +27,29 @@ test.describe('reduced motion', () => {
     await expect(next).toHaveAttribute('aria-disabled', 'true');
   });
 
-  test('announces a guess and measures it at the tail', async ({ page }) => {
+  test('starts with three unselected buttons and answers the chosen guess', async ({ page }) => {
     const scene = await open(page);
-    await scene.getByRole('slider', { name: /How much signal gets through/ }).press('ArrowRight');
-    await expect(scene.locator('[data-hero-said]')).toHaveText('Guess set at 51 percent.');
+    const guesses = scene.getByRole('group', { name: /Predict how much/ });
+    await expect(guesses.getByRole('button', { pressed: false })).toHaveCount(3);
+    const half = guesses.getByRole('button', { name: 'About half' });
+    await half.press('Space');
+    await expect(half).toHaveAttribute('aria-pressed', 'true');
+    await expect(scene.locator('[data-hero-said]')).toHaveText('You picked about half.');
     await scene.locator('[data-hero-chip="read"]').click();
-    await expect(scene.locator('[data-board]')).toContainText('50.01 percentage points away.');
+    await expect(scene.locator('[data-board]')).toContainText('You picked about half. The thin pipe shows that almost none gets through.');
   });
 
   test('explores either side of the ReLU kink', async ({ page }) => {
     const scene = await open(page), board = scene.locator('[data-board]');
     await scene.locator('[data-hero-chip="explore"]').click();
+    const input = scene.getByRole('slider', { name: /Input z/ });
+    await expect(input).toHaveValue(String(EXPLORE_START.z));
+    await input.press('ArrowRight');
+    await expect(input).toHaveValue(String(EXPLORE_START.z + INPUT.step));
+    await input.fill('0');
     await scene.getByLabel('Activation', { exact: true }).selectOption('relu');
     await expect(scene.locator('[data-hero-said]')).toContainText('No unique tangent.');
     await expect(board).toHaveAttribute('data-signal', '0');
-    const input = scene.getByRole('slider', { name: /Input z/ });
     await input.press('ArrowRight');
     await expect(input).toHaveValue(String(INPUT.step));
     await expect(board).toHaveAttribute('data-signal', '1');

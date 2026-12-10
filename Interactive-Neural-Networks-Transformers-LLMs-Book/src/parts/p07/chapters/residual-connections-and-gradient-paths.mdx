@@ -6,10 +6,13 @@ prerequisites: [IV-29, IV-09]
 ---
 
 import IV30Lab from '../IV30Lab';
+import ResidualHero from '../hero/ResidualHero';
 import PythonSource from '../../../ui/PythonSource.astro';
 import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
 import python from '../../../../code/python/p07/iv30.py?raw';
 import componentSource from '../../../../code/python/p07/component_reference.py?raw';
+
+<ResidualHero client:load />
 
 Suppose a token already has two useful feature coordinates. A new branch calculates a change to those coordinates, but we would also like a direct path for the original values. A **residual connection**, also called a skip connection, adds the original input to the branch output. This chapter follows that addition forward and then follows both paths backward, including a case where their gradients cancel completely.
 

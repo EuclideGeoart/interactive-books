@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { render } from 'preact-render-to-string';
 import ActivationHero from '../../../src/parts/p01/hero/ActivationHero';
-import { INPUT, RIGHT, SIGMOID_STOP, STOPS, TL, activationFrame, activationRow } from '../../../src/parts/p01/hero/activation-hero';
+import { EXPLORE_START, INPUT, RIGHT, SIGMOID_STOP, STOPS, TL, activationFrame, activationRow } from '../../../src/parts/p01/hero/activation-hero';
 
 const exp = Math.exp(6);
 const tanh = (exp - 1) / (exp + 1);
@@ -43,10 +43,17 @@ describe('IV-03 hero: local slope scales the backward signal', () => {
     expect(moving.picture.slope).toBeGreaterThan(RIGHT.slope);
   });
 
+  it('starts Explore on the shoulder where either direction changes the slope', () => {
+    const { z, activation } = EXPLORE_START, middle = activationFrame(TL.total).row!.slope;
+    expect(middle).toBeGreaterThan(activationRow(activation, z + INPUT.step).slope);
+    expect(middle).toBeLessThan(activationRow(activation, z - INPUT.step).slope);
+  });
+
   it('starts on the prediction hold with only the origin values', () => {
     const html = render(h(ActivationHero, {}));
     expect(html).toContain('data-beat="guess"');
     expect(html).toContain('data-signal="1"');
+    expect(html.match(/aria-pressed="false"/g)).toHaveLength(3);
     expect(html).not.toContain('0.995');
     expect(html).not.toContain('0.99%');
   });

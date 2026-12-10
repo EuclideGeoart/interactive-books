@@ -1,7 +1,7 @@
 import { useId, useState } from 'preact/hooks';
 import { HeroShell, useHero } from '../../../ui/hero/HeroShell';
 import { shown } from '../../../ui/hero/format';
-import { ACTIVATIONS, CURVES, EXPLORE_START, INPUT, RIGHT, STOPS, TL, activationFrame, activationRow, type Activation, type Explore } from './activation-hero';
+import { ACTIVATIONS, CURVES, EXPLORE_START, INPUT, STOPS, TL, activationFrame, activationRow, type Activation, type Explore } from './activation-hero';
 import './activation-hero.css';
 
 const X = (z: number) => 205 + 47 * z;
@@ -14,6 +14,8 @@ const spoken = (value: number) => `${shown(value).sign === '≈' ? 'about ' : ''
 const kinkSides = `Left slope ${n(activationRow('relu', -INPUT.step).slope)}. Right slope ${n(activationRow('relu', INPUT.step).slope)}.`;
 const description = (row: ReturnType<typeof activationRow>) =>
   `${ACTIVATIONS[row.activation]} at input ${n(row.z)}. Output ${spoken(row.output)}. ${row.kink ? `${kinkSides} No unique tangent. Backward rule selects ${n(row.slope)}.` : `Slope ${spoken(row.slope)}.`} ${percentLabel(row.slope)} of a unit backward signal gets through.`;
+const GUESSES = ['All of it', 'About half', 'Almost none'] as const;
+type Guess = typeof GUESSES[number];
 const PATHS = Object.fromEntries(CURVES.map(({ activation, points }) => [activation,
   points.map(({ z, output }, i) => `${i === 0 ? 'M' : 'L'}${X(z)} ${Y(output)}`).join(' '),
 ])) as Record<Activation, string>;
@@ -52,11 +54,11 @@ function Plot({ frame: { picture: r, row, explorable } }: { frame: ReturnType<ty
 }
 
 export default function ActivationHero() {
-  const hero = useHero(TL, 'guess'), [guess, setGuess] = useState<number | null>(null), [explore, setExplore] = useState<Explore>(EXPLORE_START);
+  const hero = useHero(TL, 'guess'), [guess, setGuess] = useState<Guess | null>(null), [explore, setExplore] = useState<Explore>(EXPLORE_START);
   const selectId = useId();
   const f = activationFrame(hero.t, explore), { row, picture } = f;
-  const gap = guess === null ? null : Math.abs(guess - 100 * RIGHT.slope);
-  const comparison = gap === null ? '' : gap < .005 ? 'Your guess matched.' : `Your guess was ${n(gap, 2)} percentage points away.`;
+  const comparison = guess === 'Almost none' ? 'You picked almost none. The thin pipe shows how little gets through.'
+    : guess ? `You picked ${guess.toLowerCase()}. The thin pipe shows that almost none gets through.` : '';
   const changeExplore = (next: Explore) => { setExplore(next); hero.say(description(activationRow(next.activation, next.z))); };
 
   return <HeroShell hero={hero} name="activation" title="Watch first: when an activation quiets the backward signal" caption={f.caption} stops={STOPS} atRest={f.atRest} guessed={guess !== null}
@@ -65,13 +67,12 @@ export default function ActivationHero() {
       <div class="ach-heading"><strong>{ACTIVATIONS[picture.activation]}</strong><span>{row && <>Input {exact(row.z)} <span class="ach-output">· Output {exact(row.output)}</span></>}</span></div>
       <Plot frame={f} />
       <div class="ach-readout" data-board data-signal={row ? n(row.slope, 8) : undefined}>
-        {f.guessable ? <label class="ach-range role-guess"><span>How much signal gets through? <strong>{guess === null ? '—' : `${guess}%`}</strong></span>
-          <input type="range" min="0" max="100" step="1" value={guess ?? 50} onInput={event => {
-            const value = event.currentTarget.valueAsNumber;
-            setGuess(value);
-            hero.say(`Guess set at ${value} percent.`);
-          }} />
-        </label> : <>
+        {f.guessable ? <div class="ach-prediction role-guess" role="group" aria-label="Predict how much signal gets through">
+          {GUESSES.map(choice => <button key={choice} type="button" aria-pressed={guess === choice} onClick={() => {
+            setGuess(choice);
+            hero.say(`You picked ${choice.toLowerCase()}.`);
+          }}>{choice}</button>)}
+        </div> : <>
           {row ? <>
             <p class="ach-percent">{percentLabel(row.slope)} <span>gets through</span></p>
             <p class="ach-equation">{row.kink ? 'No unique tangent. Backward slope' : 'Local slope'} <b>{exact(row.slope)}</b></p>
