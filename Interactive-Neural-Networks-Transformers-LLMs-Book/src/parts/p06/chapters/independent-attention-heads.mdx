@@ -6,10 +6,13 @@ prerequisites: [IV-27]
 ---
 
 import IV28Lab from '../IV28Lab';
+import IndependentHeadsHero from '../hero/IndependentHeadsHero';
 import PythonSource from '../../../ui/PythonSource.astro';
 import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
 import python from '../../../../code/python/p06/iv28.py?raw';
 import headSource from '../../../../code/python/p06/head_reference.py?raw';
+
+<IndependentHeadsHero client:load />
 
 Two people can summarize the same list using different scoring rules. That is a useful analogy for multiple attention heads, with one important boundary: our heads are numerical paths, not people interpreting meaning. Each path compares its own queries and keys, normalizes its own scores, and uses the resulting probabilities to combine its own values. We will calculate both paths completely so that different-looking maps cannot hide an unchanged or fabricated output.
 
