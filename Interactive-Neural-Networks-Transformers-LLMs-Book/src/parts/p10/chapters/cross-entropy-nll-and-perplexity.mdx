@@ -6,10 +6,13 @@ prerequisites: [IV-41, VII.4, VII.7]
 ---
 
 import IV42Lab from '../IV42Lab';
+import LossHero from '../hero/LossHero';
 import PythonSource from '../../../ui/PythonSource.astro';
 import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
 import python from '../../../../code/python/p10/iv42.py?raw';
 import languageSource from '../../../../code/python/p10/language_reference.py?raw';
+
+<LossHero client:load />
 
 Two predictors can choose the same next token while assigning very different probabilities to the observed answer. We need a score that notices this difference, combines several observations and remains computable when probabilities are very small. We will derive that score directly from three editable logit rows, then show exactly how each score changes when a logit moves.
 

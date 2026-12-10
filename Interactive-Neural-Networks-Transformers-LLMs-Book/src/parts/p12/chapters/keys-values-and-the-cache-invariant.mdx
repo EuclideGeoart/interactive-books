@@ -6,6 +6,7 @@ prerequisites: [IV-44, IV-25]
 ---
 
 import IV48Lab from '../IV48Lab';
+import KVCacheHero from '../hero/KVCacheHero';
 import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
 import PythonSource from '../../../ui/PythonSource.astro';
 import wrapperSource from '../../../../code/python/p12/iv48.py?raw';
@@ -19,6 +20,8 @@ import tokenSource from '../../../../code/python/p09/token_reference.py?raw';
 import componentSource from '../../../../code/python/p07/component_reference.py?raw';
 import ffnSource from '../../../../code/python/p07/ffn_reference.py?raw';
 import headSource from '../../../../code/python/p06/head_reference.py?raw';
+
+<KVCacheHero client:load />
 
 Suppose a decoder has processed `ab`, and another a arrives. Earlier attention keys and values already exist. Can we retain those numbers and calculate only the new row? We can, provided we preserve exactly which prefix, positions and model produced them.
 

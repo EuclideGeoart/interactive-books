@@ -6,11 +6,14 @@ prerequisites: [IV-45, VIII.10]
 ---
 
 import IV46Lab from '../IV46Lab';
+import SamplingHero from '../hero/SamplingHero';
 import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
 import PythonSource from '../../../ui/PythonSource.astro';
 import wrapperSource from '../../../../code/python/p11/iv46.py?raw';
 import samplingSource from '../../../../code/python/p11/sampling_reference.py?raw';
 import choiceSource from '../../../../code/python/p11/choice_reference.py?raw';
+
+<SamplingHero client:load />
 
 A model can assign several possible next tokens positive probability. Always taking the largest score gives one kind of continuation; drawing from a distribution gives another. To understand that draw, we need to see which tokens remain eligible, how their probabilities change, and exactly where the random number lands.
 
