@@ -10,6 +10,30 @@ const TICKS = Array.from({ length: 12 }, (_, i) => i * 30);
 const SLOTS = Array.from({ length: MAX_POSITION + 1 }, (_, i) => i);
 const printed = (value: number) => { const { sign, text } = shown(value); return `${sign} ${text}`; };
 
+const LABEL_OFFSETS = [24, 33, 42].flatMap(radius => Array.from({ length: 8 }, (_, i) => {
+  const angle = i * Math.PI / 4;
+  return { x: radius * Math.cos(angle), y: radius * Math.sin(angle) };
+}));
+
+function handLabels(tips: readonly { x: number; y: number }[]) {
+  const options = tips.map((tip, index) => {
+    const halfWidth = index === 0 ? 20 : 14, halfHeight = 8;
+    return LABEL_OFFSETS.map(offset => ({ x: tip.x + offset.x, y: tip.y + offset.y, halfWidth }))
+      .filter(({ x, y }) => {
+        if (Math.abs(x) + halfWidth > 82 || Math.abs(y) + halfHeight > 82) return false;
+        return tips.every(end => {
+          const p = Math.max(0, Math.min(1, (x * end.x + y * end.y) / (end.x ** 2 + end.y ** 2)));
+          return Math.hypot(x - p * end.x, y - p * end.y) > Math.hypot(halfWidth, halfHeight) + 2;
+        });
+      });
+  });
+  for (const q of options[0]!) {
+    const k = options[1]!.find(k => Math.abs(q.x - k.x) > q.halfWidth + k.halfWidth + 2 || Math.abs(q.y - k.y) > 18);
+    if (k) return [q, k];
+  }
+  return [];
+}
+
 function Clock({ pair, frame }: { pair: typeof PAIRS[number]; frame: ReturnType<typeof rotaryFrame> }) {
   const { query, key } = frame.clocks[pair]!;
   const readout = frame.still?.pairs[pair];
@@ -18,6 +42,12 @@ function Clock({ pair, frame }: { pair: typeof PAIRS[number]; frame: ReturnType<
   const degrees = 180 / Math.PI;
   const radius = pair === 0 ? 34 : 24;
   const wedge = `M0 0 L${radius} 0 A${radius} ${radius} 0 0 ${gap < 0 ? 1 : 0} ${radius * Math.cos(gap)} ${-radius * Math.sin(gap)} Z`;
+  const hands = [query, key];
+  const lengths = hands.map(hand => hand.length * (pair === 0 ? 22 : 34));
+  const labels = pair === 0 && readout ? handLabels(hands.map((hand, i) => ({
+    x: lengths[i]! * Math.cos(hand.direction),
+    y: -lengths[i]! * Math.sin(hand.direction),
+  }))) : [];
   const name = PAIR_NAMES[pair];
   const description = readout
     ? `${name}. The query and key hands are about ${shown(Math.abs(gap) * degrees, 1).text} degrees apart.`
@@ -28,14 +58,16 @@ function Clock({ pair, frame }: { pair: typeof PAIRS[number]; frame: ReturnType<
       <circle class="rh-face" r="77" />
       {TICKS.map(angle => <line key={angle} class={angle % 90 === 0 ? 'rh-cardinal' : 'rh-tick'} x1={angle % 90 === 0 ? 65 : 71} x2="77" transform={`rotate(${angle})`} />)}
       <path class="rh-wedge" d={wedge} transform={`rotate(${-a * degrees})`} />
-      {[query, key].map((hand, i) => {
-        const length = hand.length * (pair === 0 ? 22 : 34);
+      {hands.map((hand, i) => {
+        const length = lengths[i]!;
         return <g key={i} class={`rh-hand role-${LANES[i]!.role}`} transform={`rotate(${-hand.direction * degrees})`}>
           <line x2={length - 8} stroke-dasharray={i === 1 ? '4 4' : undefined} />
           <path d={`M${length} 0 l-11 -5 v10 Z`} />
         </g>;
       })}
       <circle class="rh-pin" r="3" />
+      {labels.map(({ x, y }, i) => <text key={i} class={`rh-hand-label role-${LANES[i]!.role}`} x={x} y={y}
+        text-anchor="middle" dominant-baseline="central" aria-hidden="true">{LANES[i]!.name.toLowerCase()}</text>)}
     </svg>
     <p class="rh-pair-readout">{readout && (frame.revealed ? <>Pair dot {printed(readout.dot)}</> : <>Features {2 * pair}–{2 * pair + 1}</>)}</p>
   </figure>;
@@ -54,8 +86,7 @@ export default function RotaryHero() {
   };
   let caption: string = f.caption;
   if (f.id === 'read' && guess !== null) {
-    caption = guess === 1 ? 'You called it. The orange angles stay the same, and so does the score.' :
-      `You predicted a ${GUESSES[guess]!.toLowerCase()}. The angles stay the same, and so does the score.`;
+    caption = `${guess === 1 ? 'You called it' : `You predicted a ${GUESSES[guess]!.toLowerCase()}`}, and the score stayed the same. With these arrows, only the gap between the tokens matters.`;
   }
   if (f.id === 'meet' && row) caption = 'The tokens share a position. Their arrows still point in different directions.';
 
@@ -84,25 +115,14 @@ export default function RotaryHero() {
         })}
       </div>
       <div class="rh-readout" data-score={score ?? (row ? 'question' : 'moving')}>
-        {f.guessable ? <div class="rh-guess role-guess">
-          <input type="range" min="0" max="2" step="1" value={guess ?? 0} aria-label="Predict the score change"
-            aria-valuetext={GUESSES[guess ?? 0]}
-            onInput={event => setGuess(Number(event.currentTarget.value))}
-            onChange={event => commitGuess(Number(event.currentTarget.value))}
-            onClick={event => { if (guess === null) commitGuess(Number(event.currentTarget.value)); }}
-            onKeyDown={event => {
-              if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                commitGuess(Number(event.currentTarget.value));
-              }
-            }} />
-          <div class="rh-guess-labels" aria-hidden="true">{GUESSES.map(choice => <span key={choice}>{choice}</span>)}</div>
+        {f.guessable ? <div class="rh-guess role-guess" role="group" aria-label="Predict the score change">
+          {GUESSES.map((choice, i) => <button key={choice} type="button" aria-pressed={guess === i} onClick={() => commitGuess(i)}>{choice}</button>)}
         </div> : score && row ? <>
           <div><span class="rh-label">Key position − query position</span>
             <strong><span class="role-b">{row.positions.n}</span> − <span class="role-a">{row.positions.m}</span> = {shown(row.offset).text}</strong></div>
           <div><span class="rh-label">Match score</span><strong class="role-result">{score}</strong>
             <span class="rh-label">{f.id === 'shift' || f.id === 'read' ? `Before shift ${printed(BEFORE.score)}` : `Sum of pair dots ÷ ${shown(Math.sqrt(row.width)).text}`}</span></div>
-        </> : <span class="rh-label">{row ? 'Solid hand for the query. Dashed hand for the key.' : 'Arrow lengths stay fixed as the hands turn.'}</span>}
+        </> : <span class="rh-label">{row ? 'Both arrow lengths stay fixed.' : 'Arrow lengths stay fixed as the hands turn.'}</span>}
       </div>
     </div>
   </HeroShell>;

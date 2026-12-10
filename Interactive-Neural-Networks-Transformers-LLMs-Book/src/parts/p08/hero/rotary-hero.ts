@@ -45,7 +45,7 @@ export const TL = new Timeline([
   { id: 'turn', label: 'Turn', duration: 4, caption: 'Move a token along the sentence. Its arrows turn, one faster than the other.' },
   { id: 'guess', label: 'Predict', duration: 4, caption: `Move both tokens ${SHIFT} places forward. Will their match score fall, stay the same, or rise?` },
   { id: 'shift', label: 'Shift together', duration: 6, caption: 'Follow the orange angle as both tokens move forward.' },
-  { id: 'read', label: 'Read the score', duration: 5, caption: 'Both orange angles stayed the same. The same angles and lengths give the same dot products.' },
+  { id: 'read', label: 'Read the score', duration: 5, caption: 'Both orange angles and the score stayed the same. With these arrows, only the gap between the tokens matters.' },
   { id: 'meet', label: 'Move one', duration: 6, caption: 'Slide only the key back to the query’s position. Watch the angles open.' },
   { id: 'reverse', label: 'Reverse the order', duration: 6, caption: 'Move the key one more place back. It comes first now, so key minus query is negative.' },
   { id: 'explore', label: 'Explore', duration: 2, caption: 'Move either token. Try keeping the signed gap as you move both.' },

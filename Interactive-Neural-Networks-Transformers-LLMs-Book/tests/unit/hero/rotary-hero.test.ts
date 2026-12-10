@@ -74,6 +74,6 @@ describe('IV-36 hero: position turns the clock hands', () => {
     expect(html).toContain('data-score="question"');
     expect(html).toContain('Predict the score change');
     expect(html).not.toContain(shown(BEFORE.score).text);
-    expect(html).not.toContain('Both orange angles stayed the same');
+    expect(html).not.toContain('only the gap between the tokens matters');
   });
 });

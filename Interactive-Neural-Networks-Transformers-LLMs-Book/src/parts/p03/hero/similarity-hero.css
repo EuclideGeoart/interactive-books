@@ -1,0 +1,37 @@
+[data-hero-scene="similarity"] .hero-caption { min-height:3em; }
+.eh-layout { display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); align-items:start; gap:1rem; margin-top:.65rem; }
+.eh-layout .hero-plane { min-width:0; }
+.eh-layout .hp-tick { display:none; }
+.eh-layout .hp-label { font-size:21px; }
+.eh-layout .hp-grid { opacity:.4; }
+.eh-circle { fill:none; stroke:var(--muted); stroke-width:1.75; stroke-dasharray:4 5; }
+.eh-arc, .eh-winner { fill:none; stroke:var(--h-result); stroke-width:2.5; }
+.eh-guide { stroke:var(--role); stroke-width:1.8; stroke-dasharray:4 5; }
+.eh-projection { stroke:var(--role); stroke-width:5; stroke-linecap:round; }
+.eh-gap { stroke:var(--role); stroke-width:3; stroke-dasharray:5 5; }
+.eh-gap.eh-closest { stroke:var(--h-result); stroke-width:4; stroke-dasharray:none; }
+.eh-board { min-width:0; min-height:12rem; display:flex; flex-direction:column; padding:.75rem; background:var(--paper); border:1px solid var(--line); font-variant-numeric:tabular-nums; }
+.eh-board p { margin:0; }
+.eh-heading { padding-bottom:.4rem; border-bottom:1px solid var(--line); font-weight:700; }
+.eh-ranking { position:relative; height:6.75rem; }
+.eh-rank { position:absolute; inset:0 0 auto; display:flex; justify-content:space-between; align-items:center; height:2.25rem; padding:.25rem .55rem; border-bottom:1px solid var(--line); }
+.eh-rank b { color:var(--role); }
+.eh-ranking[data-moving=true] .eh-rank { border-color:transparent; }
+.eh-ranking[data-moving=true] .eh-rank b { width:.7rem; height:.7rem; border-radius:50%; background:var(--role); margin-left:calc(var(--lane) * 1.3rem); }
+.eh-rank[data-leader=true] { border-left:3px solid var(--h-result); color:var(--h-result); background:color-mix(in srgb,var(--h-result) 7%,var(--paper)); font-weight:700; }
+.eh-note { padding-top:.35rem; line-height:1.4; color:var(--muted); font-size:.8rem; }
+.eh-summary { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.3rem .6rem; padding:.3rem 0; border-bottom:1px solid var(--line); font-size:.88rem; }
+.eh-summary b { color:var(--role); }
+.eh-summary strong { color:var(--h-result); }
+.eh-board[data-explore=true] .eh-summary { grid-template-columns:minmax(0,1fr) max-content minmax(4.4rem,max-content); }
+.eh-leaders { text-align:right; color:var(--muted); font-size:.78rem; }
+[data-hero-scene="similarity"] .eh-board input[type=range] { accent-color:var(--h-guess); }
+.eh-guess-labels { position:relative; height:1.55em; margin-inline:7px; color:var(--role); font-size:.85rem; font-weight:650; }
+.eh-guess-labels > * { position:absolute; }
+.eh-guess-labels > :nth-child(2) { left:33.333%; transform:translateX(-50%); }
+.eh-guess-labels > :nth-child(3) { left:66.667%; transform:translateX(-50%); }
+.eh-guess-labels > :last-child { right:0; }
+@media(max-width:680px) {
+  [data-hero-scene="similarity"] .hero-caption { min-height:4.35em; }
+  .eh-layout { grid-template-columns:minmax(0,1fr); gap:.5rem; }
+}
