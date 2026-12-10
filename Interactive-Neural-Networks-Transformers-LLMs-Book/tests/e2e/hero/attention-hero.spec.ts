@@ -52,10 +52,11 @@ test.describe('normal motion', () => {
     await expect(scene.locator('[data-hero-play]')).toHaveText('Skip guess · continue');
   });
   test('focusing the guess stops autoplay from rewinding', async ({ page }) => {
+    // Autoplay needs half the scene on screen: a short window prevents it until the reader has taken control.
+    const size = page.viewportSize()!; await page.setViewportSize({ width: size.width, height: 300 });
     await page.goto('chapters/self-attention-complete-numerical-trace/'); const scene = page.locator('[data-hero-scene="attention"]'); await expect(scene).toHaveAttribute('data-hydrated', 'true');
-    // Claim control before the scene scrolls into view.
-    const guess = scene.getByRole('button', { name: /Your guess for the blend/ });
-    if (await scene.getAttribute('data-beat') !== 'guess') await scene.locator('[data-hero-scrub]').fill(String(TL.end('guess')));
-    await guess.focus(); await page.waitForTimeout(600); await expect(scene).toHaveAttribute('data-scene-time', TL.end('guess').toFixed(3)); await expect(guess).toBeFocused();
+    const guess = scene.getByRole('button', { name: /Your guess for the blend/ }); await guess.focus();
+    await page.setViewportSize({ width: size.width, height: 1400 }); await page.waitForTimeout(600);
+    await expect(scene).toHaveAttribute('data-scene-time', TL.end('guess').toFixed(3)); await expect(guess).toBeFocused();
   });
 });

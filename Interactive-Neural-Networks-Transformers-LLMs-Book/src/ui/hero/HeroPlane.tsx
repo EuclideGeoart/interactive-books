@@ -57,7 +57,7 @@ export function Handle({ value, limits, step, role, label, onChange, onCommit }:
   const snap = (v: number, lo: number, hi: number) => Number(clamp(Math.round(v / step) * step, lo, hi).toFixed(6));
   const move = (p: Pt) => { const next = { x: snap(p.x, limits.xMin, limits.xMax), y: snap(p.y, limits.yMin, limits.yMax) }; if (next.x !== latest.current.x || next.y !== latest.current.y) { latest.current = next; onChange(next); } };
   const finish = () => { if (active.current) { active.current = false; setDragging(false); onCommit(latest.current); } };
-  return <g class={`hp-handle role-${role}${dragging ? ' is-dragging' : ''}`} role="button" tabIndex={0} aria-roledescription="draggable point" aria-label={`${label}. Use arrow keys to move it, Enter to confirm.`}
+  return <g class={`hp-handle role-${role}${dragging ? ' is-dragging' : ''}`} role="button" tabindex={0} aria-roledescription="draggable point" aria-label={`${label}. Use arrow keys to move it, Enter to confirm.`}
     onPointerDown={event => { event.preventDefault(); event.currentTarget.focus(); event.currentTarget.setPointerCapture(event.pointerId); active.current = true; setDragging(true); }}
     onPointerMove={event => { if (active.current) { const p = world(event); if (p) move(p); } }} onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish}
     onKeyDown={event => {
