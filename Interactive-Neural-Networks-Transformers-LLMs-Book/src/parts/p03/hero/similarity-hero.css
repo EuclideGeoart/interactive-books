@@ -25,12 +25,9 @@
 .eh-summary strong { color:var(--h-result); }
 .eh-board[data-explore=true] .eh-summary { grid-template-columns:minmax(0,1fr) max-content minmax(4.4rem,max-content); }
 .eh-leaders { text-align:right; color:var(--muted); font-size:.78rem; }
-[data-hero-scene="similarity"] .eh-board input[type=range] { accent-color:var(--h-guess); }
-.eh-guess-labels { position:relative; height:1.55em; margin-inline:7px; color:var(--role); font-size:.85rem; font-weight:650; }
-.eh-guess-labels > * { position:absolute; }
-.eh-guess-labels > :nth-child(2) { left:33.333%; transform:translateX(-50%); }
-.eh-guess-labels > :nth-child(3) { left:66.667%; transform:translateX(-50%); }
-.eh-guess-labels > :last-child { right:0; }
+.eh-guess { display:flex; gap:.45rem; padding-top:.65rem; }
+.eh-guess button { min-width:44px; padding:.35rem .65rem; color:var(--role); border-color:var(--role); }
+.eh-guess button[aria-pressed=true] { background:var(--role); color:var(--surface); }
 @media(max-width:680px) {
   [data-hero-scene="similarity"] .hero-caption { min-height:4.35em; }
   .eh-layout { grid-template-columns:minmax(0,1fr); gap:.5rem; }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { render } from 'preact-render-to-string';
 import SimilarityHero from '../../../src/parts/p03/hero/SimilarityHero';
-import { CASES, CANDIDATES, RULERS, START_ROWS, STOPS, TL, caseStop, compare, rank, similarityFrame } from '../../../src/parts/p03/hero/similarity-hero';
+import { CASES, CANDIDATES, EXPLORE_START, LIMITS, RULERS, START_ROWS, STOPS, TL, caseStop, compare, rank, similarityFrame } from '../../../src/parts/p03/hero/similarity-hero';
 
 describe('IV-17 hero: ways to compare arrows', () => {
   it('gets each score from the chapter model and gives each ruler a distinct leader', () => {
@@ -41,7 +41,9 @@ describe('IV-17 hero: ways to compare arrows', () => {
   it('stops at every held picture and allows both coordinates to change during exploration', () => {
     STOPS.forEach(stop => expect(similarityFrame(stop).rows).not.toBeNull());
     expect(STOPS.at(-1)).toBe(TL.total);
-    for (const point of [{ x: -4, y: 4 }, { x: 4, y: -4 }]) {
+    expect(similarityFrame(TL.total).tips[0]).toEqual(EXPLORE_START);
+    expect(RULERS.map(key => rank(similarityFrame(TL.total).rows!, key)[0]!.index)).toEqual([0, 1, 2]);
+    for (const point of [{ x: LIMITS.xMin, y: LIMITS.yMax }, { x: LIMITS.xMax, y: LIMITS.yMin }, { x: 0, y: 0 }]) {
       const f = similarityFrame(TL.total, point);
       expect(f.explorable).toBe(true);
       expect(f.tips).toEqual([point, ...CANDIDATES.slice(1)]);
@@ -52,7 +54,7 @@ describe('IV-17 hero: ways to compare arrows', () => {
   it('server-renders only the uncommitted question', () => {
     const html = render(h(SimilarityHero, {}));
     expect(html).toContain('data-beat="guess"');
-    expect(html).toContain('aria-valuetext="No prediction"');
+    expect(html.match(/aria-pressed="false"/g)).toHaveLength(3);
     expect(html).not.toContain('data-leader');
     expect(html).not.toContain('leads by cosine');
   });

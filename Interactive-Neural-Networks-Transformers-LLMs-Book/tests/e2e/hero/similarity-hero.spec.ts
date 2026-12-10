@@ -14,15 +14,17 @@ test.describe('reduced motion', () => {
 
   test('predicts by keyboard, changes winners, and holds all four cases', async ({ page }) => {
     const scene = await open(page), board = scene.locator('[data-winner]'), next = scene.locator('[data-hero-next]');
-    const guess = scene.getByRole('slider', { name: 'Predict which arrow is most similar' });
-    await expect(guess).toHaveAttribute('aria-valuetext', 'No prediction');
-    await guess.press('ArrowRight');
+    const guesses = scene.getByRole('group', { name: 'Predict which arrow is most similar' });
+    await expect(guesses.getByRole('button', { pressed: false })).toHaveCount(3);
+    await guesses.getByRole('button', { name: 'B', exact: true }).press('Space');
+    await expect(guesses.getByRole('button', { pressed: true })).toHaveText('B');
     await expect(scene.locator('[data-hero-said]')).toHaveText('Prediction: B.');
     for (const [i, winner] of ['B', 'C', 'D'].entries()) {
       await next.click();
       await expect(board).toHaveAttribute('data-winner', winner);
       await expect(scene).toHaveAttribute('data-scene-time', STOPS[i + 2]!.toFixed(3));
     }
+    await expect(scene.locator('[data-hero-caption]')).toHaveText('Three rulers, three winners. “Most similar” depends on what you measure. Cosine agrees with your pick of B.');
     for (const [i, example] of CASES.entries()) {
       await next.click();
       await expect(scene).toHaveAttribute('data-at-rest', 'true');
@@ -38,17 +40,19 @@ test.describe('reduced motion', () => {
     const scene = await open(page);
     await scene.locator('[data-hero-chip="explore"]').click();
     const handle = scene.getByRole('button', { name: /Candidate B/ });
-    await handle.press('ArrowRight');
-    await expect(scene.locator('[data-hero-said]')).toContainText('B at (0.125, 0). Cosine = 1. Dot product = 0.125. Distance = 0.875.');
+    await expect(handle).toHaveAccessibleName(/0\.375, 0\.125/);
     await expect(scene.locator('[data-ruler="cosine"]')).toContainText('B › D › C');
+    for (let i = 0; i < 3; i++) await handle.press('ArrowLeft');
+    await handle.press('ArrowDown');
+    await expect(scene.locator('[data-hero-said]')).toContainText('B at (0, 0). Cosine Undefined. Dot product = 0. Distance = 1.');
     await handle.scrollIntoViewIfNeeded();
     const box = (await handle.locator('.hp-ring').boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
     await page.mouse.move(box.x + 45, box.y - 36, { steps: 4 });
     await page.mouse.up();
-    await expect(handle).not.toHaveAccessibleName(/0\.125, 0/);
-    await expect(scene.locator('[data-hero-said]')).not.toContainText('B at (0.125, 0)');
+    await expect(handle).not.toHaveAccessibleName(/\(0, 0\)/);
+    await expect(scene.locator('[data-hero-said]')).not.toContainText('B at (0, 0)');
   });
 
   test('fits and passes axe at each resting state', async ({ page }) => {

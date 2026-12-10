@@ -43,7 +43,7 @@ function Measures({ frame }: { frame: Frame }) {
 
 export default function SimilarityHero() {
   const hero = useHero(TL, 'guess');
-  const [guess, setGuess] = useState(0);
+  const [guess, setGuess] = useState<number | null>(null);
   const [b, setB] = useState(EXPLORE_START);
   const f = similarityFrame(hero.t, b);
   const { rows, ruler } = f;
@@ -51,10 +51,14 @@ export default function SimilarityHero() {
   const winner = order?.[0]?.index;
   let caption: string = f.caption;
   if (f.id === 'cosine' && rows) {
-    const result = 'B leads by cosine because it points exactly along A.';
-    caption = guess > 0 ? `You picked ${NAMES[guess - 1]}. ${result}` : result;
+    caption = 'B leads by cosine because it points exactly along A.';
   }
   if (f.id === 'dot' && rows) caption = 'C reaches farthest along A. Its length helps it earn the largest dot product.';
+  if (f.id === 'distance' && rows) {
+    const agreeingRuler = RULERS.find(key => rank(rows, key)[0]?.index === guess);
+    caption = 'Three rulers, three winners. “Most similar” depends on what you measure.';
+    if (agreeingRuler) caption += ` ${TITLES[agreeingRuler]} agrees with your pick of ${NAMES[guess!]}.`;
+  }
   const description = rows ? `Reference A at ${point(A)}. ${rows.map((_, i) => `${NAMES[i]} at ${point(f.tips[i]!)}`).join('. ')}.` : 'Arrows and comparison guides are moving.';
   const announce = (next: Pt) => {
     const row = compare(next);
@@ -62,7 +66,7 @@ export default function SimilarityHero() {
   };
 
   return <HeroShell hero={hero} name="similarity" title="Watch first: three ways to compare arrows" caption={caption} stops={STOPS}
-    guessed={guess > 0} atRest={rows !== null}
+    guessed={guess !== null} atRest={rows !== null}
     provenance={<>Hand-set two-feature vectors. Each comparison uses <code>deriveIV17</code>, the same calculation as the lab below.</>}>
     <div class="eh-layout">
       <HeroPlane window={f.view} axisNames={['', '']} label="Reference arrow A and its candidates" description={description}>
@@ -106,14 +110,12 @@ export default function SimilarityHero() {
           <p class="eh-note">{rows![0]!.cosine === null ? 'B has no direction.' : f.explorable ? 'Ranked best first' : ''}</p>
         </> : f.guessable ? <>
           <p class="eh-heading">Your prediction</p>
-          <input type="range" class="role-guess" min="0" max="3" step="1" value={guess}
-            aria-label="Predict which arrow is most similar" aria-valuetext={NAMES[guess - 1] ?? 'No prediction'}
-            onInput={event => setGuess(Number(event.currentTarget.value))}
-            onChange={event => {
-              const chosen = NAMES[Number(event.currentTarget.value) - 1];
-              hero.say(chosen ? `Prediction: ${chosen}.` : 'Prediction cleared.');
-            }} />
-          <div class="eh-guess-labels role-guess" aria-hidden="true">{['None', ...NAMES].map(name => <span key={name}>{name}</span>)}</div>
+          <div class="eh-guess role-guess" role="group" aria-label="Predict which arrow is most similar">
+            {NAMES.map((name, i) => <button key={name} type="button" aria-pressed={guess === i} onClick={() => {
+              setGuess(i);
+              hero.say(`Prediction: ${name}.`);
+            }}>{name}</button>)}
+          </div>
         </> : f.id === 'arrows' ? <>
           <p class="eh-heading">Candidate tips</p>
           {rows?.map((row, i) => <div key={i} class={`eh-summary role-${ROLES[i]}`}><b>{NAMES[i]}</b><span>{point(row.b)}</span></div>)}

@@ -8,10 +8,10 @@ export const NAMES = ['B', 'C', 'D'] as const;
 export const RULERS = ['cosine', 'dot', 'distance'] as const;
 export type Ruler = typeof RULERS[number];
 export const TITLES = { cosine: 'Cosine', dot: 'Dot product', distance: 'Distance' };
-export const EXPLORE_START = { x: 0, y: 0 };
-export const LIMITS = { xMin: -4, xMax: 4, yMin: -4, yMax: 4 };
+const ZERO = { x: 0, y: 0 };
+export const EXPLORE_START: Pt = { x: .375, y: .125 };
+export const LIMITS = { xMin: -1, xMax: 2, yMin: -1.5, yMax: 2 };
 const STORY_VIEW = { xMin: -1.45, xMax: 3.55, yMin: -2.25, yMax: 2.75 };
-const EXPLORE_VIEW = { xMin: -4.85, xMax: 4.85, yMin: -4.85, yMax: 4.85 };
 
 export function compare(b: Pt) {
   const result = deriveIV17({ a0: A.x, a1: A.y, b0: b.x, b1: b.y });
@@ -36,7 +36,7 @@ export const CASES = [
   { point: { x: 2, y: 0 }, label: 'Same direction', caption: 'B grew along the same ray. Cosine stayed the same while dot product and distance changed.' },
   { point: { x: 0, y: 1 }, label: 'Perpendicular', caption: 'B turns a quarter turn from A. Perpendicular directions have zero cosine.' },
   { point: { x: -1, y: 0 }, label: 'Opposite', caption: 'B points away from A. Dot product and cosine are negative, while distance is positive.' },
-  { point: EXPLORE_START, label: 'Zero vector', caption: 'B shrinks to a point with no direction, so cosine is undefined. Dot product and distance still work.' },
+  { point: ZERO, label: 'Zero vector', caption: 'B shrinks to a point with no direction, so cosine is undefined. Dot product and distance still work.' },
 ].map(example => ({ ...example, row: compare(example.point) }));
 
 export const TL = new Timeline([
@@ -68,7 +68,7 @@ export function similarityFrame(t: number, explore: Pt = EXPLORE_START) {
   const moving = cases ? caseProgress < 1 : id === 'explore' ? !explorable : ruler !== undefined && phase < 1;
   const unit = id === 'cosine' ? phase : id === 'dot' ? 1 - ease(p / .27) : 0;
   const tips = START_ROWS.map((row, i) => explorable && i === 0 ? explore
-    : single && i === 0 ? id === 'explore' ? EXPLORE_START : mix(from, example.point, caseProgress)
+    : single && i === 0 ? id === 'explore' ? mix(ZERO, EXPLORE_START, ease(p)) : mix(from, example.point, caseProgress)
     : mix(row.b, row.unitB!, unit));
   const rows = moving ? null : explorable ? [compare(explore), ...START_ROWS.slice(1)] : cases ? [example.row] : START_ROWS;
   const boardOrder = ruler ? rank(START_ROWS, ruler) : [];
@@ -79,11 +79,9 @@ export function similarityFrame(t: number, explore: Pt = EXPLORE_START) {
     return lerp(prior < 0 ? i : prior, next < 0 ? i : next, phase);
   });
   const zoom = id === 'explore' ? ease(p) : 0;
-  const view = { xMin: lerp(STORY_VIEW.xMin, EXPLORE_VIEW.xMin, zoom), xMax: lerp(STORY_VIEW.xMax, EXPLORE_VIEW.xMax, zoom),
-    yMin: lerp(STORY_VIEW.yMin, EXPLORE_VIEW.yMin, zoom), yMax: lerp(STORY_VIEW.yMax, EXPLORE_VIEW.yMax, zoom) };
   return {
     id, caption: cases && !moving ? example.caption : beat.caption, ruler, explorable, guessable: id === 'guess',
-    rows, tips, unit, places, view, caseLabel: cases && !moving ? example.label : null,
+    rows, tips, unit, places, view: STORY_VIEW, caseLabel: cases && !moving ? example.label : null,
     others: explorable || !single ? 1 : cases && caseIndex === 0 ? 1 - caseProgress : id === 'explore' ? zoom : 0,
     projection: id === 'dot' ? ease(window01(p, .27, .48)) : 0,
     bridges: id === 'distance' ? phase : 0,
