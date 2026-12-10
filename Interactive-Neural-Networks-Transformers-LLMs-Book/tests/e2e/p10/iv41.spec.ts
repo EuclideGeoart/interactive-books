@@ -106,7 +106,7 @@ test('IV41 native keyboard/mobile light+dark/named scoped tables and two exact r
 });
 
 test('protected IV25 bounded shared-inspector semantic headers and existing rendering regression — UNRUN', async ({ page }) => {
-  const lab = await openLab(page, 'IV-25', 'self-attention-complete-numerical-trace');
+  const lab = await openLab(page, 'IV-25', 'self-attention-complete-numerical-trace'); await lab.getByText('Open the full calculation', { exact: true }).click();
   await expect(lab.locator('output[data-output="B"]')).toHaveText('1'); await expect(lab.locator('output[data-output="T"]')).toHaveText('3');
   const details = await inspector(lab); await expect(details.getByRole('heading', { name: 'O', exact: true })).toBeVisible();
   for (const tensor of await details.locator('.tensor').all()) {

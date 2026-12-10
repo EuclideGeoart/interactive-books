@@ -294,7 +294,7 @@ export async function mobileTables(page: Page, lab: Locator) {
   }
 }
 export async function singleHeadReference(page: Page, slug: string, id: 'IV-28' | 'IV-29') {
-  const old = await openLab(page, 'IV-25', 'self-attention-complete-numerical-trace');
+  const old = await openLab(page, 'IV-25', 'self-attention-complete-numerical-trace'); await old.getByText('Open the full calculation', { exact: true }).click();
   const expected: Record<string, string[]> = {};
   for (const name of ['X', 'Q', 'K', 'V', 'raw', 'scores', 'allowed', 'logits', 'probabilities', 'O']) expected[name] = await tensorText(old, name);
   const lab = await openLab(page, id, slug); await edit(lab, { H: 1, Dk: 2, Dv: 2 });

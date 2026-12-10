@@ -613,7 +613,7 @@ test('IV66 production root OR subpath prerequisites ONE island SIX FULL Python b
   const lab = await openLab(page, 'IV-66', slug); await capture(lab);
   expect(new URL(page.url()).pathname).toBe(new URL(`chapters/${slug}/`, base).pathname);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('From Text to Output: Full-Stack LLM Capstone');
-  await expect(page.locator('.lesson-prose astro-island')).toHaveCount(1); await expect(page.locator('.lesson-lab')).toHaveCount(1);
+  await expect(page.locator('.lesson-prose astro-island:not(:has([data-hero-scene]))')).toHaveCount(1); await expect(page.locator('.lesson-lab')).toHaveCount(1);
   const prose = page.locator('.lesson-prose'); await expect(prose.locator('.exercises > fieldset')).toHaveCount(5); await pythonPanels(prose);
   const local = [
     ['IV-59 — Decoder-Only Transformer Anatomy', 'decoder-only-transformer-anatomy'],
