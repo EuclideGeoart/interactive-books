@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { render } from 'preact-render-to-string';
 import LoraHero from '../../../src/parts/p14/hero/LoraHero';
-import { EXAMPLE, EXPLORE_START, INITIAL, MODEL, STOPS, TARGET, TL, counts, exploreRow, loraFrame } from '../../../src/parts/p14/hero/lora-hero';
+import { BIG_SIDE, EXAMPLE, EXPLORE_START, INITIAL, MODEL, STOPS, TARGET, TL, counts, exploreRow, loraFrame } from '../../../src/parts/p14/hero/lora-hero';
 
 describe('IV-56 hero: a change made from two strips', () => {
   it('uses the chapter’s prepared grid, initialization and tied trainable counts', () => {
@@ -48,11 +48,14 @@ describe('IV-56 hero: a change made from two strips', () => {
     expect(EXAMPLE.delta[3]).toBe(-.5 * EXAMPLE.delta[1]);
   });
 
-  it('server-renders the prediction without the official count or an effective-grid answer', () => {
+  it('opens on the toy tie before asking for the large-grid count', () => {
     const html = render(h(LoraHero, {}));
-    expect(html).toContain('data-beat="guess"');
-    expect(html).not.toContain('data-count=');
+    expect(html).toContain('data-beat="count"');
+    expect(html).toContain('data-count="4/4"');
+    expect(TL.end('count')).toBeLessThan(TL.end('guess'));
+    expect(loraFrame(TL.start('grow') + 1).visibleSize).toBeLessThan(BIG_SIDE);
+    expect(loraFrame(TL.end('grow')).visibleSize).toBe(BIG_SIDE);
     expect(html).not.toContain('data-weights=');
-    expect(html).not.toContain('4 in the strips');
+    expect(html).not.toContain('8,192');
   });
 });

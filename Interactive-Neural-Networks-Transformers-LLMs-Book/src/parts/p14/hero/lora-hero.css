@@ -29,13 +29,12 @@
 .lah-range span { display: flex; justify-content: space-between; gap: .5rem; }
 [data-hero-scene="lora"] .lah-range input { display: block; accent-color: var(--role); }
 .lah-explore { display: flex; align-items: center; gap: 1rem; width: min(100%, 24rem); }
-.lah-pad { width: min(65%, 11rem); }
-.lah-pad p { font-size: .82rem; margin-bottom: .2rem; }
-.lah-pad .hp-tick { display: none; }
-.lah-pad .hp-name { font-size: 28px; }
-.lah-pad .hp-hit { r: 60px; }
-.lah-pad .hp-ring { r: 14px; }
-.lah-pad .hp-halo { r: 21px; }
+.lah-factor-sliders { flex: 1; min-width: 0; }
+.lah-factor-sliders .lah-range { display: block; }
+.lah-prediction { display: grid; width: min(100%, 19rem); gap: .28rem; }
+.lah-prediction button { color: var(--role); border-color: var(--role); min-height: 36px; }
+.lah-prediction button[aria-pressed=true] { box-shadow: inset 0 0 0 1px var(--role); background: color-mix(in srgb, var(--role) 11%, var(--surface)); }
+@media (pointer: coarse) { .lah-prediction button { min-height: 44px; } }
 .lah-scale { display: grid; gap: .25rem; font-size: .86rem; font-weight: 650; }
 @media (min-width: 900px) {
   .lah-stage { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); }

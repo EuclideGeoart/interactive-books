@@ -28,30 +28,31 @@ test.describe('reduced motion', () => {
     await expect(next).toHaveAttribute('aria-disabled', 'true');
   });
 
-  test('answers the prediction with model counts, then grows the formula grid', async ({ page }) => {
+  test('shows the toy tie first, then reveals the large-grid count and exposes the size slider', async ({ page }) => {
     const scene = await open(page), board = scene.locator('[data-board]');
-    await expect(board).not.toHaveAttribute('data-count');
-    await scene.getByRole('slider', { name: /Numbers to train/ }).press('ArrowRight');
-    await expect(scene.locator('[data-hero-said]')).toHaveText('You guessed 1.');
-    await scene.locator('[data-hero-chip="count"]').click();
     await expect(board).toHaveAttribute('data-count', '4/4');
-    await expect(board).toContainText('Your guess was off by 3.');
-    await scene.locator('[data-hero-chip="grow"]').click();
-    await expect(board).toHaveAttribute('data-count', '16/64');
-    await scene.getByRole('slider', { name: /Grid side/ }).press('End');
+    await scene.locator('[data-hero-next]').click();
+    await expect(board).not.toHaveAttribute('data-count');
+    const guesses = scene.getByRole('group', { name: /Predict the number/ });
+    await expect(guesses.getByRole('button', { pressed: false })).toHaveCount(3);
+    await guesses.getByRole('button', { name: 'About 800 thousand' }).press('Space');
+    await expect(scene.locator('[data-hero-said]')).toHaveText('You picked about 800 thousand.');
+    await scene.locator('[data-hero-next]').click();
     await expect(board).toHaveAttribute('data-count', '8192/16777216');
-    await expect(scene.locator('[data-hero-said]')).toContainText('4,096 per side.');
+    await expect(board).toContainText('About 800 thousand was too high.');
+    await scene.getByRole('slider', { name: /Grid side/ }).press('Home');
+    await expect(board).toHaveAttribute('data-count', '4/4');
+    await expect(scene.locator('[data-hero-said]')).toContainText('2 per side.');
   });
 
-  test('explores both strips with the keyboard and changes scale', async ({ page }) => {
+  test('edits both strip sliders and changes scale', async ({ page }) => {
     const scene = await open(page), board = scene.locator('[data-board]');
     await scene.locator('[data-hero-chip="explore"]').click();
-    const handle = scene.getByRole('button', { name: /Strip values A two/ });
-    await handle.press('ArrowLeft');
-    await handle.press('ArrowUp');
+    await scene.getByRole('slider', { name: /Second A entry/ }).press('ArrowLeft');
+    await scene.getByRole('slider', { name: /Second B entry/ }).press('ArrowRight');
     const changed = { ...EXPLORE_START, a: .75, b: -.25 };
     await expect(board).toHaveAttribute('data-weights', JSON.stringify(exploreRow(changed).weights));
-    await expect(scene.locator('[data-hero-said]')).toContainText('A two 0.75. B two −0.25.');
+    await expect(scene.locator('[data-hero-said]')).toContainText('Second B entry −0.25.');
     await scene.getByRole('combobox', { name: /Scale/ }).selectOption('2');
     await expect(board).toHaveAttribute('data-weights', JSON.stringify(exploreRow({ ...changed, alpha: 2 }).weights));
   });

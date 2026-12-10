@@ -1,9 +1,8 @@
-import { useId, useState } from 'preact/hooks';
-import { Handle, HeroPlane, type Pt } from '../../../ui/hero/HeroPlane';
-import { HeroShell, useHero } from '../../../ui/hero/HeroShell';
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
+import { HeroShell } from '../../../ui/hero/HeroShell';
+import { usePlayhead } from '../../../ui/hero/usePlayhead';
 import { shown } from '../../../ui/hero/format';
-import { lerp } from '../../../ui/hero/timeline';
-import { CELLS, EXPLORE_START, FACTORS, MODEL, SIZES, SIZE_START, STOPS, TARGET, TL, counts, exploreRow, loraFrame } from './lora-hero';
+import { BIG_SIDE, COUNT_GUESSES, EXPLORE_START, FACTORS, MODEL, SIZES, SIZE_START, STOPS, TARGET, TL, counts, exploreRow, loraFrame } from './lora-hero';
 import './lora-hero.css';
 
 type Frame = ReturnType<typeof loraFrame>;
@@ -13,7 +12,6 @@ const cellText = (value: number) => {
 };
 const integer = (value: number) => value.toLocaleString('en-US');
 const spoken = (value: number) => `${shown(value).sign === '≈' ? 'about ' : ''}${shown(value).text}`;
-const limits = { xMin: -2.35, xMax: 2.35, yMin: -1.65, yMax: 1.65 };
 const SIZE = 64;
 const X = 274, Y = 104;
 
@@ -48,12 +46,12 @@ function Lock({ x, y }: { x: number; y: number }) {
 }
 
 function CountDrawing({ f }: { f: Frame }) {
-  const count = counts(f.size), size = f.atRest ? f.size : f.visibleSize;
+  const size = f.id === 'guess' ? BIG_SIDE : f.visibleSize, count = counts(size);
   // At high density the lines are a schematic sample. The captions always give the exact counts.
-  const lines = Math.min(20, Math.floor(size)), extent = Math.min(150, 105 + size * 6), slot = extent / size;
+  const lines = Math.min(20, Math.floor(size)), extent = Math.min(150, 65 + 12 * Math.log2(size / 2)), slot = extent / size;
   const x = 278, y = 93;
-  const description = f.atRest
-    ? `${f.size} rows and columns. By formula, ${integer(count.full)} full trainables and ${integer(count.factors)} rank-one factor trainables.`
+  const description = f.id === 'guess' ? `A ${integer(size)} by ${integer(size)} grid beside its two thin strips.` : f.atRest
+    ? `${size} rows and columns. By formula, ${integer(count.full)} full trainables and ${integer(count.factors)} rank-one factor trainables.`
     : 'The weight grid gains rows and columns; the two strips grow in length.';
   return <svg class="lah-drawing" viewBox="0 0 440 270" role="img" aria-label={description}>
     <Caption x={105} y={48}>Full grid</Caption>
@@ -135,48 +133,57 @@ function WeightDrawing({ f }: { f: Frame }) {
 }
 
 export default function LoraHero() {
-  const hero = useHero(TL, 'guess'), [guess, setGuess] = useState<number | null>(null);
+  // The toy count is the opening still, including when motion is reduced.
+  const root = useRef<HTMLElement>(null), hold = TL.end('guess');
+  const head = usePlayhead(TL.total, { holds: [hold], autoplayRef: root, initial: TL.end('count') });
+  const [hydrated, setHydrated] = useState(false), [said, say] = useState('');
+  useEffect(() => setHydrated(true), []);
+  const hero = { ...head, root, hold, hydrated, said, say, timeline: TL, atHold: head.t === hold };
+  const [guess, setGuess] = useState<typeof COUNT_GUESSES[number] | null>(null);
   const [explore, setExplore] = useState(EXPLORE_START), [sizeIndex, setSizeIndex] = useState(SIZE_START);
   const f = loraFrame(hero.t, explore, sizeIndex), { row, id } = f;
-  const count = counts(f.size), gap = guess === null ? null : Math.abs(guess - MODEL.factors);
+  const formula = id === 'guess' || id === 'grow', count = counts(f.visibleSize);
+  useEffect(() => { if (id === 'guess') setSizeIndex(SIZE_START); }, [id]);
   const a = row.A[f.cell % 2], b = row.B[Math.floor(f.cell / 2)];
-  const point: Pt = { x: explore.a, y: explore.b };
+  const changeFactor = (factor: 'a' | 'b', value: number) => {
+    const next = { ...explore, [factor]: value };
+    setExplore(next);
+    hero.say(`Second ${factor.toUpperCase()} entry ${spoken(value)}. Bottom right weight ${spoken(exploreRow(next).weights[3])}.`);
+  };
 
-  return <HeroShell hero={hero} name="lora" title="Watch first: a change made from two strips" caption={f.caption} stops={STOPS} atRest={f.atRest} guessed={guess !== null}
+  return <div onFocusCapture={hero.claim} onPointerDownCapture={hero.claim}><HeroShell hero={hero} name="lora" title="Watch first: a change made from two strips" caption={f.caption} stops={STOPS} atRest={f.atRest} guessed={guess !== null}
     provenance={<>The toy values use <code>deriveIV56</code> and the chapter’s factor evaluator. The larger grids use the counting formula only. The base stays stored.</>}>
     <div class="lah-stage">
-      <div class="lah-key" aria-live="polite"><strong>{id === 'grow' ? 'Formula counts · square grids at rank one' : 'Chapter model · rank one'}</strong>
-        <span>{id === 'grow' ? 'Larger grids drawn schematically' : 'Locked base · trainable strips'}</span></div>
-      {id === 'grow' ? <CountDrawing f={f} /> : <WeightDrawing f={f} />}
+      <div class="lah-key" aria-live="polite"><strong>{formula ? 'Formula counts · square grids at rank one' : 'Chapter model · rank one'}</strong>
+        <span>{formula ? 'Larger grids drawn schematically' : 'Locked base · trainable strips'}</span></div>
+      {formula ? <CountDrawing f={f} /> : <WeightDrawing f={f} />}
       <div class="lah-readout" data-board
         data-count={id === 'count' ? `${MODEL.factors}/${MODEL.full}` : id === 'grow' && f.atRest ? `${count.factors}/${count.full}` : undefined}
         data-cell={id === 'multiply' && f.atRest ? f.cell : undefined}
         data-weights={(f.explorable || id === 'overlay') && f.atRest ? JSON.stringify(row.weights) : undefined}>
-        {f.guessable && <label class="lah-range role-guess"><span>Numbers to train in both strips <strong>{guess ?? '—'}</strong></span>
-          <input type="range" min="0" max="10" step="1" value={guess ?? 0} onInput={event => {
-            const value = event.currentTarget.valueAsNumber;
-            setGuess(value);
-            hero.say(`You guessed ${value}.`);
-          }} />
-        </label>}
+        {f.guessable && <div class="lah-prediction role-guess" role="group" aria-label="Predict the number of trainable strip values">
+          {COUNT_GUESSES.map(choice => <button key={choice} type="button" aria-pressed={guess === choice} onClick={() => {
+            setGuess(choice); hero.say(`You picked ${choice.toLowerCase()}.`);
+          }}>{choice}</button>)}
+        </div>}
         {id === 'setup' && <p><b class="role-b">B starts at zero.</b> Every change is zero, so the weights in use match the frozen base.</p>}
-        {id === 'count' && <><p class="lah-equation"><b class="role-b">{MODEL.factors} in the strips</b> = {MODEL.full} in the full grid</p>
-          {gap !== null && <p>{gap === 0 ? 'Your guess matched.' : `Your guess was off by ${gap}.`}</p>}
-        </>}
-        {id === 'grow' && f.atRest && <>
+        {id === 'count' && <><p class="lah-equation"><b class="role-b">{MODEL.factors} in the strips</b> = {MODEL.full} in the full grid</p><p>No saving on this grid.</p></>}
+        {id === 'grow' && <>
           <div class="lah-counts">
             <p>Full grid <b>{integer(count.full)}</b> <span>rows × columns</span></p>
             <p>Strips <b class="role-b">{integer(count.factors)}</b> <span>rank × (rows + columns)</span></p>
           </div>
-          <label class="lah-range role-ink"><span>Grid side <strong>{integer(f.size)}</strong></span>
-            <input type="range" min="0" max={SIZES.length - 1} step="1" value={sizeIndex} aria-valuetext={integer(f.size)} onFocus={hero.pause} onInput={event => {
-              const index = event.currentTarget.valueAsNumber, next = counts(SIZES[index]!);
-              hero.pause(); setSizeIndex(index);
-              hero.say(`${integer(SIZES[index]!)} per side. ${integer(next.full)} full grid trainables, ${integer(next.factors)} in the strips.`);
-            }} />
-          </label>
+          {f.atRest && <>
+            {guess && <p>{guess === COUNT_GUESSES[0] ? 'About 8 thousand was right.' : `${guess} was too high.`}</p>}
+            <label class="lah-range role-ink"><span>Grid side <strong>{integer(f.size)}</strong></span>
+              <input type="range" min="0" max={SIZES.length - 1} step="1" value={sizeIndex} aria-valuetext={integer(f.size)} onFocus={hero.pause} onInput={event => {
+                const index = event.currentTarget.valueAsNumber, next = counts(SIZES[index]!);
+                hero.pause(); setSizeIndex(index);
+                hero.say(`${integer(SIZES[index]!)} per side. ${integer(next.full)} full grid trainables, ${integer(next.factors)} in the strips.`);
+              }} />
+            </label>
+          </>}
         </>}
-        {id === 'grow' && !f.atRest && <p>The square fills out faster than the strips.</p>}
         {id === 'multiply' && <>
           <p>Green row entry × blue column entry</p>
           {f.atRest && <p class="lah-equation"><b class="role-b">{cellText(b)}</b> × <b class="role-a">{cellText(a)}</b> <b class="role-result">{shown(row.product[f.cell]).sign} {shown(row.product[f.cell]).text}</b></p>}
@@ -184,19 +191,14 @@ export default function LoraHero() {
         {id === 'overlay' && <><p class="lah-equation">Frozen base + <b class="role-result">change</b> = weights in use</p>
           {f.atRest && <p>At scale ×{row.scale}, top left {cellText(row.base[0])} + {cellText(row.delta[0])} {shown(row.weights[0]).sign} {shown(row.weights[0]).text}</p>}
         </>}
-        {id === 'limit' && <p>The needed rows have signs <b>+ +</b> and <b>− +</b>. In exact arithmetic, scaling a row can flip both signs or keep both.</p>}
+        {id === 'limit' && <p>The needed rows have signs <b>+ +</b> and <b>− +</b>. Scaling a nonzero row keeps both signs or flips both. A zero row adds no new direction.</p>}
         {id === 'explore' && !f.explorable && <p>The locked grid stays in place as the two strips change.</p>}
         {f.explorable && <div class="lah-explore">
-          <div class="lah-pad">
-            <p>Edit A₂ and B₂</p>
-            <HeroPlane window={limits} label="Factor values" description="Move horizontally to edit the second A entry and vertically to edit the second B entry." axisNames={['A₂', 'B₂']}>
-              <Handle value={point} limits={FACTORS} step={.25} role="ink" label={`Strip values A two ${spoken(point.x)}, B two ${spoken(point.y)}`}
-                onChange={next => setExplore(old => ({ ...old, a: next.x, b: next.y }))}
-                onCommit={next => {
-                  const edited = exploreRow({ a: next.x, b: next.y, alpha: explore.alpha });
-                  hero.say(`A two ${spoken(next.x)}. B two ${spoken(next.y)}. Bottom right weight ${spoken(edited.weights[3])}.`);
-                }} />
-            </HeroPlane>
+          <div class="lah-factor-sliders">
+            {(['a', 'b'] as const).map(factor => <label key={factor} class={`lah-range role-${factor}`}>
+              <span>Second {factor.toUpperCase()} entry <strong>{cellText(explore[factor])}</strong></span>
+              <input type="range" {...FACTORS[factor]} value={explore[factor]} onInput={event => changeFactor(factor, event.currentTarget.valueAsNumber)} />
+            </label>)}
           </div>
           <label class="lah-scale"><span>Scale (α/r)</span><select value={explore.alpha} onChange={event => {
             const alpha = Number(event.currentTarget.value);
@@ -207,5 +209,5 @@ export default function LoraHero() {
         </div>}
       </div>
     </div>
-  </HeroShell>;
+  </HeroShell></div>;
 }
