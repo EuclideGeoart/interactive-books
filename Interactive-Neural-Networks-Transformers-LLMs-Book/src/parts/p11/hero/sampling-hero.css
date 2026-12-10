@@ -1,0 +1,61 @@
+[data-hero-scene="sampling"] .hero-caption { min-height: 3em; }
+.sh-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  margin-top: .75rem;
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+.sh-picture { width: 100%; height: auto; max-height: 26rem; display: block; min-width: 0; color: var(--ink); }
+.sh-picture text { font: 11px system-ui, sans-serif; fill: var(--ink); }
+.sh-picture .sh-heading { font-size: 11.5px; font-weight: 650; }
+.sh-picture .sh-value, .sh-picture .sh-dial-value { font-size: 10px; font-variant-numeric: tabular-nums; }
+.sh-picture .sh-dial-label { font-size: 9px; font-weight: 600; }
+.sh-picture .sh-token { fill: var(--role); font-weight: 750; }
+.sh-picture .sh-piece-name { fill: var(--surface); font-weight: 750; }
+.sh-picture .sh-cut-label { fill: var(--muted); }
+.sh-track { fill: var(--soft); }
+.sh-strip, .sh-dial { fill: var(--soft); stroke: var(--muted); stroke-width: .8; }
+.sh-fill { fill: var(--role); }
+.sh-tail { opacity: .16; }
+.sh-dash { fill: none; stroke: var(--muted); stroke-width: 1; stroke-dasharray: 4 3; }
+.sh-crossing { fill: none; stroke: var(--ink); stroke-width: 1.4; }
+.sh-tick { stroke: var(--muted); stroke-width: 1.2; }
+.sh-needle { stroke: var(--h-c); stroke-linecap: round; stroke-width: 3; }
+.sh-dial-center { fill: var(--h-c); }
+.sh-p-line { stroke: var(--ink); stroke-width: 1.6; paint-order: stroke; }
+.sh-guess-mark { color: var(--h-guess); }
+.sh-draw { color: var(--h-result); }
+.sh-guess-mark path, .sh-draw path { fill: currentColor; stroke: currentColor; stroke-width: 1.6; paint-order: stroke; }
+.sh-picked { fill: none; stroke: var(--h-result); stroke-width: 2; }
+.sh-reading {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: .4rem;
+  padding: clamp(.85rem, 2vw, 1.3rem);
+  background: var(--surface);
+  border-inline-start: 1px solid var(--line);
+  font-size: .94rem;
+}
+.sh-reading p { margin: 0; }
+.sh-reading .role-c { color: var(--role); }
+.sh-equation { font-size: .85rem; color: var(--muted); }
+.sh-control { display: grid; width: 100%; font-size: .9rem; }
+.sh-explore-controls { width: 100%; display: grid; gap: .25rem .7rem; }
+.sh-control span { display: flex; justify-content: space-between; gap: .4rem; }
+.sh-control input { margin: 0; }
+.sh-prediction, .sh-guess-text { color: var(--h-guess); }
+.hero-scene .sh-prediction input { accent-color: var(--h-guess); }
+.sh-result span { display: block; font-size: .85rem; }
+.sh-result strong { color: var(--h-result); }
+@media (max-width: 690px) {
+  [data-hero-scene="sampling"] .hero-caption { min-height: 5.8em; }
+  .sh-stage { grid-template-columns: minmax(0, 1fr); }
+  .sh-explore-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sh-result span { display: inline; }
+  .sh-result strong { margin-inline-start: .4rem; }
+  .sh-reading { min-height: 10.3rem; padding: .6rem .8rem; gap: .25rem; border-inline-start: 0; border-top: 1px solid var(--line); }
+}
