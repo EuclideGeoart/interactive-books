@@ -6,11 +6,14 @@ prerequisites: [IV-38]
 ---
 
 import IV39Lab from '../IV39Lab';
+import BPEHero from '../hero/BPEHero';
 import PythonSource from '../../../ui/PythonSource.astro';
 import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
 import python from '../../../../code/python/p09/iv39.py?raw';
 import bpeSource from '../../../../code/python/p09/bpe_reference.py?raw';
 import tokenSource from '../../../../code/python/p09/token_reference.py?raw';
+
+<BPEHero client:load />
 
 Suppose a message repeats the same two bytes several times. We could give that pair a shared ID, then replace each occurrence with its shorter name. If the new names themselves repeat together, we could name that pair too. **Byte-pair encoding (BPE)** turns this idea into an explicit training procedure and an ordered list of rules that another text can reuse.
 

@@ -27,6 +27,12 @@ test.describe('reduced motion', () => {
         await expect(scene.getByText('6 pairs made', { exact: true })).toBeVisible();
         await expect(scene.getByText('Your prediction matched.')).toBeVisible();
       }
+      if (stop === TL.end('edit')) {
+        await expect(scene.locator('[data-kv-rebuild]')).toHaveAttribute('data-kv-rebuild', '6');
+        await expect(scene.getByText('3 + 3 = 6 pairs', { exact: true })).toBeVisible();
+        await expect(scene.locator('.kv-ghost')).toHaveCount(4);
+        await expect(scene.locator('[data-cache-token="a"]:not(.role-a), [data-cache-token="b"]:not(.role-b)')).toHaveCount(0);
+      }
       if (stop === TL.end('compare')) await expect(scene.locator('[data-probability-gap]')).toHaveAttribute('data-probability-gap', '0');
     }
   });

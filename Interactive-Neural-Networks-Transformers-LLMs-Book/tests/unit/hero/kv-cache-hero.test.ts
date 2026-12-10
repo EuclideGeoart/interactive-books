@@ -40,6 +40,12 @@ describe('IV-48 cache hero', () => {
     expect(cacheFrame(TL.total, { length: 1, edited: true }).run.text).toBe('b');
   });
 
+  it('adds one fresh rebuild to the work already done before the edit', () => {
+    expect(cacheFrame(TL.end('memory')).rebuild).toBeNull();
+    expect(cacheFrame(TL.end('edit')).rebuild).toEqual({ oldFull: 6, oldCached: 3, full: 3, cached: 3, fullTotal: 9, cachedTotal: 6 });
+    expect(cacheFrame(TL.total).rebuild).toBeNull();
+  });
+
   it('holds every stop and server-renders unselected predictions', () => {
     for (const stop of STOPS) expect(cacheFrame(stop).atRest).toBe(true);
     expect(cacheFrame(TL.start('third') + 1.5).atRest).toBe(false);

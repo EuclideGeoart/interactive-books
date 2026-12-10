@@ -63,13 +63,22 @@ export function cacheFrame(t: number, explore: Explore = EXPLORE_START) {
   const edit = id === 'edit' ? window01(elapsed, .55, 3.7) : id === 'explore' && !explorable ? 1 : 0;
   const edited = explorable ? explore.edited : edit >= .5;
   const run = (edited ? EDITED_RUNS : ORIGINAL_RUNS)[length - 1]!;
+  // One fresh IV-48 run for the edited text: one final full-prefix reference and cached appends from empty.
+  const beforeEdit = ORIGINAL_RUNS[length - 1]!;
+  const afterEdit = EDITED_RUNS[length - 1]!;
+  const rebuild = edit > 0 ? {
+    oldFull: beforeEdit.fullTotal, oldCached: beforeEdit.cachedRows,
+    full: afterEdit.fullRows, cached: afterEdit.cachedRows,
+    fullTotal: beforeEdit.fullTotal + afterEdit.fullRows,
+    cachedTotal: beforeEdit.cachedRows + afterEdit.cachedRows,
+  } : null;
   const previous = length > 1 ? (edited ? EDITED_RUNS : ORIGINAL_RUNS)[length - 2]! : null;
   const atRest = make === 1 && (edit === 0 || edit === 1);
   const caption = id === 'second' && atRest ? 'The first pair is already on the shelf. Starting over makes it a second time.'
-    : id === 'edit' && edit === 1 ? 'The fresh cache holds a new first pair. It now matches the edited text.'
+    : id === 'edit' && edit === 1 ? 'The old shelf was discarded. Building a fresh cache makes a pair for every token again.'
     : beat.caption;
   return {
-    id, caption, run, previous, arrival, make, edit, atRest, explorable,
+    id, caption, run, previous, arrival, make, edit, rebuild, atRest, explorable,
     guessable: id === 'guess', reveal: index >= 2,
     compare: index >= 4, memory: id === 'memory',
   };
