@@ -6,10 +6,13 @@ prerequisites: [IV-35, IV-25]
 ---
 
 import IV36Lab from '../IV36Lab';
+import RotaryHero from '../hero/RotaryHero';
 import PythonSource from '../../../ui/PythonSource.astro';
 import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
 import python from '../../../../code/python/p08/iv36.py?raw';
 import positionSource from '../../../../code/python/p08/position_reference.py?raw';
+
+<RotaryHero client:load />
 
 Two words can occur near each other or far apart. Attention's query/key comparison is a place to introduce that positional relationship. Instead of adding a position vector to the token input, rotary position embeddings turn pairs of query/key features through position-dependent angles. We will calculate the turns, then prove which relationship survives when both positions shift together.
 
