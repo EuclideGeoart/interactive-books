@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { render } from 'preact-render-to-string';
 import ReverseHero from '../../../src/parts/p02/hero/ReverseHero';
-import { ARRIVALS, CANCEL, EXPLORE_START, FLAT, MAIN, STOPS, TL, WEIGHT, reverseFrame, reverseRow } from '../../../src/parts/p02/hero/reverse-hero';
+import { ARRIVALS, CANCEL, EDGES, EXPLORE_START, FLAT, MAIN, MAX_PIPE_WIDTH, STOPS, TL, WEIGHT, reverseFrame, reverseRow } from '../../../src/parts/p02/hero/reverse-hero';
 
 describe('IV-07 hero: three paths meet at q', () => {
   it('matches the hand trace for the three worked cases', () => {
@@ -51,6 +51,8 @@ describe('IV-07 hero: three paths meet at q', () => {
       expect(row.edges.s_left.contribution).toBeCloseTo(error * q, 12);
       expect(row.edges.s_right.contribution).toBeCloseTo(error * q, 12);
       expect(f.sum).toBeCloseTo(total, 12);
+      expect(Math.abs(f.sum)).toBeLessThanOrEqual(f.sumScale);
+      for (const { id } of EDGES) expect(Math.abs(row.edges[id].contribution) * f.pipeScale).toBeLessThanOrEqual(MAX_PIPE_WIDTH);
       expect(row.adjoint('w')).toBeCloseTo(2 * total, 12);
       expect(row.adjoint('x')).toBeCloseTo(w * total, 12);
       expect(row.adjoint('b')).toBeCloseTo(error, 12);

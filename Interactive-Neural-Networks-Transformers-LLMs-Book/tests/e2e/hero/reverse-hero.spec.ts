@@ -36,12 +36,16 @@ test.describe('reduced motion', () => {
     await expect(scene.locator('[data-board]')).toHaveAttribute('data-equation', 'question');
     await scene.locator('[data-hero-chip="read"]').click();
     await expect(scene.locator('[data-hero-caption]')).toContainText('Your guess was 5.5 away.');
+    expect(await scene.locator('.rvh-factor').allTextContents()).toEqual(['×2', '×0.5', '×1', '×1', '×1']);
   });
 
   test('explore updates the four inputs by keyboard and pointer', async ({ page }) => {
     const scene = await open(page);
     await scene.locator('[data-hero-chip="explore"]').click();
     const weight = scene.getByRole('slider', { name: /Weight w/ }), board = scene.locator('[data-board]');
+    await weight.press('ArrowRight');
+    await expect(weight).toHaveValue(String(EXPLORE_START + WEIGHT.step));
+    await weight.press('ArrowLeft');
     await weight.press('ArrowLeft');
     const w = EXPLORE_START - WEIGHT.step;
     await expect(board).toHaveAttribute('data-equation', shown(reverseRow(w).adjoint('q')).text);
@@ -77,4 +81,7 @@ test('motion starts from forward and pauses before the answer', async ({ page })
   await scene.getByRole('button', { name: 'Show me' }).click();
   await expect(scene).toHaveAttribute('data-beat', 'seed');
   await expect(scene.locator('[data-board]')).toHaveAttribute('data-equation', 'question');
+  await expect(scene).toHaveAttribute('data-at-rest', 'false');
+  await expect(scene.locator('.rvh-name')).toHaveCount(10);
+  await expect(scene.locator('.rvh-value')).toHaveCount(0);
 });

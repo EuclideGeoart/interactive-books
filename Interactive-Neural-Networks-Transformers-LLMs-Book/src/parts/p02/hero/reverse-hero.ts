@@ -9,7 +9,7 @@ export const INPUTS = ['x', 'w', 'b', 'y'] as const;
 export const ARRIVALS = ['r_q', 's_left', 's_right'] as const;
 export const EDGES = DAG_EDGES;
 export const EXPLORE_START: number = DEFAULT_IV07.w;
-export const WEIGHT = { min: -.5, max: .5, step: .0625 };
+export const WEIGHT = { min: -.5, max: .75, step: .0625 };
 
 export function reverseRow(w: number, b: number = DEFAULT_IV07.b) {
   const result = deriveIV07({ ...DEFAULT_IV07, w, b });
@@ -27,10 +27,12 @@ export function reverseRow(w: number, b: number = DEFAULT_IV07.b) {
 export const MAIN = reverseRow(EXPLORE_START);
 export const FLAT = reverseRow(0, 0);
 export const CANCEL = reverseRow(-.25);
+const EXPLORE_MAX = reverseRow(WEIGHT.max);
+export const MAX_PIPE_WIDTH = 16;
 
 export const TL = new Timeline([
   { id: 'forward', label: 'Fill the graph', duration: 5, caption: 'Values travel forward. Each operation waits for its inputs, then stores a value.' },
-  { id: 'guess', label: 'Predict', duration: 2, caption: 'The stored value q feeds a sum once and a square twice. How fast does loss change if q nudges up?' },
+  { id: 'guess', label: 'Predict', duration: 2, caption: 'Nudge q up a tiny bit. How many times bigger is the change in loss?' },
   { id: 'seed', label: 'Send it back', duration: 5, caption: 'Start with one unit of sensitivity at loss. Each pipe multiplies the returning pulse by its own rate of change.' },
   { id: 'collect', label: 'Add at q', duration: 6, caption: 'The square reads the same value twice, so it sends back two pulses. Watch all three arrivals add at the junction.' },
   { id: 'read', label: 'Pass on the sum', duration: 4, caption: 'Only after the last arrival does the total travel farther back. The two outgoing pulses stretch by different amounts.' },
@@ -82,7 +84,7 @@ export function reverseFrame(t: number, w = EXPLORE_START) {
     collected: arrival === 1,
     row: atRest ? example : null, picture: example,
     // Magnify the small held cases so their relative widths stay readable.
-    pipeScale: id === 'flat' ? 3 : example === CANCEL ? 8 : 1.15,
-    sumScale: id === 'flat' ? 1 : example === CANCEL ? .25 : 6,
+    pipeScale: explorable ? MAX_PIPE_WIDTH / EXPLORE_MAX.adjoint('w') : id === 'flat' ? 3 : example === CANCEL ? 8 : 1.15,
+    sumScale: explorable ? EXPLORE_MAX.adjoint('q') : id === 'flat' ? 1 : example === CANCEL ? .25 : MAIN.adjoint('q'),
   };
 }
