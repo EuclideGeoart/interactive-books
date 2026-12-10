@@ -7,10 +7,13 @@ prerequisites: [IV-33]
 
 import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
 import IV62Lab from '../IV62Lab';
+import MoeHero from '../hero/MoeHero';
 import PythonSource from '../../../ui/PythonSource.astro';
 import decoderSupportSource from '../../../../code/python/p15/decoder_reference.py?raw';
 import moeReferenceSource from '../../../../code/python/p15/moe_reference.py?raw';
 import iv62Source from '../../../../code/python/p15/iv62.py?raw';
+
+<MoeHero client:load />
 
 A feed-forward network applies the same small network to every token. A **mixture of experts**, or MoE, keeps several networks and routes each token to a few of them. We will follow three two-number token vectors from router multiplication through the chosen networks to their combined output. The weights are hand-set: “expert” names a network's role, not evidence that it has learned a skill.
 

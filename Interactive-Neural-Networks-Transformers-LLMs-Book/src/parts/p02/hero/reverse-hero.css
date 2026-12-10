@@ -1,0 +1,40 @@
+[data-hero-scene="reverse"] .hero-caption { min-height: 3.2em; }
+.rvh-stage { margin-top: .75rem; background: var(--paper); border: 1px solid var(--line); }
+.rvh-key { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .05rem 1rem; padding: .65rem .85rem; border-bottom: 1px solid var(--line); font-size: .82rem; }
+.rvh-key span { color: var(--muted); }
+.rvh-graph { width: 100%; height: auto; display: block; margin: .4rem auto 0; }
+.rvh-pipe, .rvh-flow, .rvh-direction { fill: none; }
+.rvh-pipe { stroke: var(--line); stroke-width: 1.6; }
+.rvh-flow { stroke: var(--role); }
+.rvh-halo { opacity: .24; }
+.rvh-arrow { fill: var(--role); }
+.rvh-vessel { stroke: var(--role); stroke-width: 1.3; fill: var(--surface); }
+.rvh-fill { fill: color-mix(in srgb, var(--role) 13%, var(--surface)); }
+.rvh-name, .rvh-value { text-anchor: middle; fill: var(--role); }
+.rvh-name { font: italic 650 15px system-ui, sans-serif; }
+.rvh-value { font: 650 12.5px system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.rvh-readout { display: flex; flex-direction: column; justify-content: center; gap: .19rem; min-height: 6.7rem; border-top: 1px solid var(--line); padding: .5rem .85rem; }
+.rvh-total, .rvh-range span { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; font-size: .85rem; }
+.rvh-total > span { color: var(--h-result); }
+.rvh-track { position: relative; height: 1rem; background: var(--soft); border-radius: .2rem; }
+.rvh-track::after { position: absolute; content: ''; left: 50%; z-index: 1; top: -2px; bottom: -2px; border-left: 1px solid var(--ink); }
+.rvh-track span { position: absolute; z-index: 1; top: 0; left: .25rem; font: 650 .85rem/1rem system-ui; color: var(--ink); }
+.rvh-track span:last-child { left: auto; right: .25rem; }
+.rvh-track i { position: absolute; background: var(--h-result); inset-block: .13rem; }
+.rvh-range { display: block; color: var(--role); font-weight: 650; }
+[data-hero-scene="reverse"] .rvh-range input { display: block; accent-color: var(--role); }
+.rvh-factor { text-anchor: middle; fill: var(--role); font: 700 13.5px system-ui, sans-serif; paint-order: stroke; stroke: var(--paper); stroke-width: 4px; stroke-linejoin: round; }
+.rvh-explore { display: grid; align-content: center; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 1.1rem; }
+.rvh-explore .rvh-range { grid-column: 2; }
+.rvh-readout .rvh-equation { margin: 0; font-size: .9rem; }
+.rvh-equation b { color: var(--role, var(--ink)); }
+@media (max-width: 540px) {
+  [data-hero-scene="reverse"] .hero-caption { min-height: 4.35em; }
+  .rvh-stage { margin-inline: -.5rem; }
+  .rvh-explore { display: flex; }
+  .rvh-readout { min-height: 8.6rem; }
+  .rvh-total { flex-wrap: wrap; gap: .1rem .5rem; }
+  .rvh-key, .rvh-readout { padding-inline: .55rem; }
+}
+.rvh-origin { stroke: var(--line); stroke-width: 1.25; }
+.rvh-band { fill: var(--h-result); }

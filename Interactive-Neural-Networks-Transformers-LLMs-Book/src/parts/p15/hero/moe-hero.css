@@ -1,0 +1,47 @@
+[data-hero-scene="moe"] .hero-caption { min-height: 3.2em; }
+.moh-stage { background: var(--paper); border: 1px solid var(--line); margin-top: .75rem; }
+.moh-key { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .05rem 1rem; padding: .6rem .8rem; border-bottom: 1px solid var(--line); font-size: .83rem; }
+.moh-key span { color: var(--muted); }
+.moh-graph { display: block; width: 100%; max-width: 39rem; height: auto; margin: auto; }
+.moh-token, .moh-router, .moh-tag, .moh-join, .moh-expert { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+.moh-token { stroke: var(--h-a); }
+.moh-router, .moh-join { stroke: var(--h-result); }
+.moh-expert { fill: var(--soft); }
+.moh-lit { fill: var(--role); }
+.moh-pipe, .moh-flow, .moh-dispatch, .moh-block { fill: none; }
+.moh-pipe { stroke: var(--line); stroke-width: 1.7; }
+.moh-flow, .moh-dispatch { stroke: var(--role); }
+.moh-dispatch { stroke-width: 3; }
+.moh-dropped { stroke: var(--muted); }
+.moh-block { stroke: var(--ink); stroke-width: 2.5; paint-order: stroke; }
+.moh-label, .moh-small, .moh-plus { text-anchor: middle; fill: var(--ink); }
+.moh-label { font: 700 17px system-ui, sans-serif; }
+.moh-small { font: 600 14px system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.moh-active { fill: var(--role); }
+.moh-plus, .moh-result { fill: var(--h-result); }
+.moh-plus { font: 700 19px system-ui, sans-serif; }
+.moh-board { display: grid; align-content: center; justify-items: center; gap: .4rem; min-height: 10.1rem; padding: .55rem .85rem; border-top: 1px solid var(--line); }
+.moh-board p { max-width: 100%; margin: 0; font-size: .9rem; }
+.moh-board b { color: var(--role, var(--ink)); }
+.moh-board .moh-sum { font-weight: 650; font-variant-numeric: tabular-nums; }
+.moh-slot { fill: none; stroke: var(--muted); stroke-width: 1.15; }
+.moh-slot-filled { fill: var(--role); stroke: var(--role); }
+.moh-prediction { display: grid; width: min(100%, 19rem); gap: .28rem; }
+.moh-prediction button { color: var(--role); border-color: var(--role); min-height: 36px; }
+.moh-prediction button[aria-pressed=true] { box-shadow: inset 0 0 0 1px var(--role); background: color-mix(in srgb, var(--role) 11%, var(--surface)); }
+.moh-explore { display: grid; gap: .3rem; width: min(100%, 24rem); }
+.moh-range, .moh-select { font-size: .86rem; font-weight: 650; }
+.moh-range { color: var(--role); }
+.moh-range span, .moh-select { display: flex; align-items: baseline; justify-content: space-between; gap: .35rem; }
+[data-hero-scene="moe"] .moh-range input { display: block; accent-color: var(--role); }
+@media (pointer: coarse) { .moh-prediction button { min-height: 44px; } }
+@media (min-width: 900px) {
+  .moh-stage { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); }
+  .moh-key { grid-column: 1 / -1; }
+  .moh-board { border-top: 0; border-left: 1px solid var(--line); padding-inline: 1rem; }
+}
+@media (max-width: 540px) {
+  [data-hero-scene="moe"] .hero-caption { min-height: 5.8em; }
+  .moh-stage { margin-inline: -.5rem; }
+  .moh-key, .moh-board { padding-inline: .55rem; }
+}
