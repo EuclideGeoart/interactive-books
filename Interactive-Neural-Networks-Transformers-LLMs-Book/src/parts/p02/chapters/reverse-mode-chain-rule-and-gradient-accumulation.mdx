@@ -6,10 +6,13 @@ prerequisites: [IV-06, III.6, III.8]
 ---
 
 import IV07Lab from '../IV07Lab';
+import ReverseHero from '../hero/ReverseHero';
 import PythonSource from '../../../ui/PythonSource.astro';
 import PrerequisiteLink from '../../../ui/PrerequisiteLink.astro';
 import python from '../../../../code/python/p02/iv07.py?raw';
 import helpers from '../../../../code/python/p02/dag_reference.py?raw';
+
+<ReverseHero client:load />
 
 The forward calculation tells us the loss at the current inputs. To improve a model later, we also need to know how that loss responds to each parameter. Repeating a complete calculation for every possible tiny change would hide the useful structure already present in our graph.
 
